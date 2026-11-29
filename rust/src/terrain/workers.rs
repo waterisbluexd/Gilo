@@ -17,7 +17,7 @@ pub struct ChunkCoord {
     pub z: i32,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub struct GenerationJob {
     pub seed: u32,
     pub coord: ChunkCoord,
@@ -166,7 +166,7 @@ fn worker_loop(queue: Arc<SharedQueue>, results: mpsc::Sender<GenerationResult>)
             state.jobs.swap_remove(next_index)
         };
 
-        let data = generator::generate(job.seed, job.coord.x, job.coord.z, job.settings);
+        let data = generator::generate(job.seed, job.coord.x, job.coord.z, &job.settings);
         let mesh = Arc::new(mesh::build_mesh_data(&data));
         if results
             .send(GenerationResult {

@@ -1,9 +1,9 @@
 use godot::classes::{
     ArrayMesh, StandardMaterial3D,
     base_material_3d::Flags,
-    mesh::{ArrayType, PrimitiveType},
+    mesh::{ArrayCustomFormat, ArrayFormat, ArrayType, PrimitiveType},
 };
-use godot::obj::EngineEnum;
+use godot::obj::{EngineBitfield, EngineEnum};
 use godot::prelude::*;
 
 use super::generator::TerrainData;
@@ -13,6 +13,7 @@ pub struct MeshData {
     pub vertices: Vec<[f32; 3]>,
     pub normals: Vec<[f32; 3]>,
     pub colors: Vec<[f32; 4]>,
+    pub appearance: Vec<[f32; 4]>,
     pub uv2: Vec<[f32; 2]>,
     pub indices: Vec<i32>,
     pub min_height: f32,
@@ -27,6 +28,7 @@ pub fn build_mesh_data(data: &TerrainData) -> MeshData {
     let mut vertices = Vec::with_capacity(side * side);
     let mut normals = Vec::with_capacity(side * side);
     let mut colors = Vec::with_capacity(side * side);
+    let mut appearance = Vec::with_capacity(side * side);
     let mut uv2 = Vec::with_capacity(side * side);
     let mut indices = Vec::with_capacity(resolution * resolution * 6);
 
@@ -41,6 +43,7 @@ pub fn build_mesh_data(data: &TerrainData) -> MeshData {
             vertices.push([x, data.heights[index], z]);
             normals.push(normal);
             colors.push([weights[0], weights[1], weights[2], weights[3]]);
+            appearance.push(data.appearance[index]);
             uv2.push(data.surface_aux[index]);
         }
     }
@@ -63,6 +66,7 @@ pub fn build_mesh_data(data: &TerrainData) -> MeshData {
         vertices,
         normals,
         colors,
+        appearance,
         uv2,
         indices,
         min_height: data.min_height,
@@ -96,6 +100,11 @@ pub fn build_mesh(data: &MeshData) -> Gd<ArrayMesh> {
             .map(|value| Vector2::new(value[0], value[1]))
             .collect::<Vec<_>>(),
     );
+    let mut appearance_values = Vec::with_capacity(data.appearance.len() * 4);
+    for color in &data.appearance {
+        appearance_values.extend_from_slice(color);
+    }
+    let packed_appearance = PackedFloat32Array::from(appearance_values);
     let mut arrays = Array::<Variant>::new();
     arrays.resize(ArrayType::MAX.ord() as usize, &Variant::nil());
     arrays.set(
@@ -109,12 +118,21 @@ pub fn build_mesh(data: &MeshData) -> Gd<ArrayMesh> {
     arrays.set(ArrayType::COLOR.ord() as usize, &packed_colors.to_variant());
     arrays.set(ArrayType::TEX_UV2.ord() as usize, &packed_uv2.to_variant());
     arrays.set(
+        ArrayType::CUSTOM0.ord() as usize,
+        &packed_appearance.to_variant(),
+    );
+    arrays.set(
         ArrayType::INDEX.ord() as usize,
         &packed_indices.to_variant(),
     );
 
     let mut mesh = ArrayMesh::new_gd();
-    mesh.add_surface_from_arrays(PrimitiveType::TRIANGLES, &arrays);
+    let custom_format = ArrayFormat::from_ord(
+        (ArrayCustomFormat::RGBA_FLOAT.ord() as u64) << ArrayFormat::CUSTOM0_SHIFT.ord(),
+    );
+    mesh.add_surface_from_arrays_ex(PrimitiveType::TRIANGLES, &arrays)
+        .flags(custom_format)
+        .done();
 
     let mut material = StandardMaterial3D::new_gd();
     material.set_flag(Flags::ALBEDO_FROM_VERTEX_COLOR, true);

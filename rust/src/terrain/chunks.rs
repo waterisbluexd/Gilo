@@ -10,7 +10,11 @@ use godot::{
 };
 
 use super::{
-    generator::{self, TerrainSettings},
+    biomes::{
+        biome_resource::{GiloBiomeResource, default_biomes, snapshot_biomes},
+        biome_settings::{BaseTerrainSettings, TerrainSettings},
+    },
+    generator,
     mesh::{self, MeshData},
     workers::{ChunkCoord, GenerationJob, WorkerPool},
 };
@@ -23,7 +27,7 @@ const DEFAULT_CACHE_CAPACITY: i64 = 64;
 struct ChunkKey {
     seed: u32,
     coord: ChunkCoordKey,
-    settings: [u64; 4],
+    settings: u64,
 }
 
 #[derive(Clone, Copy, Eq, Hash, PartialEq)]
@@ -96,16 +100,16 @@ pub struct GiloChunkManager {
     view_margin_chunks: i64,
     #[export]
     max_stream_radius_chunks: i64,
-    #[export(range = (3.4, 11.0, 0.1))]
-    hill_size: f64,
-    #[export(range = (0.0, 0.8, 0.01))]
-    flat_tops: f64,
-    #[export(range = (0.0, 1.0, 0.01))]
-    soft_ledges: f64,
-    #[export(range = (0.5, 3.0, 0.01))]
-    bump_height: f64,
+    #[export(range = (-100.0, 100.0, 0.1))]
+    base_elevation: f64,
+    #[export(range = (0.0, 100.0, 0.1))]
+    base_elevation_variation: f64,
+    #[export(range = (0.0001, 1.0, 0.0001))]
+    base_noise_scale: f64,
+    #[export]
+    biomes: Array<Gd<GiloBiomeResource>>,
     workers: Option<WorkerPool>,
-    settings_signature: [u64; 4],
+    settings_signature: u64,
     generation_revision: u64,
     active_seed: u32,
     required: HashSet<ChunkKey>,
@@ -122,14 +126,17 @@ pub struct GiloChunkManager {
 impl GiloChunkManager {
     fn terrain_settings(&self) -> TerrainSettings {
         TerrainSettings {
-            hill_size: self.hill_size.clamp(3.4, 11.0),
-            flat_tops: self.flat_tops.clamp(0.0, 0.8),
-            soft_ledges: self.soft_ledges.clamp(0.0, 1.0),
-            bump_height: self.bump_height.clamp(0.5, 3.0),
+            base: BaseTerrainSettings {
+                elevation: self.base_elevation,
+                elevation_variation: self.base_elevation_variation,
+                noise_scale: self.base_noise_scale,
+            },
+            biomes: snapshot_biomes(&self.biomes),
         }
+        .sanitized()
     }
 
-    fn current_signature(&self) -> [u64; 4] {
+    fn current_signature(&self) -> u64 {
         self.terrain_settings().signature()
     }
 
@@ -332,7 +339,7 @@ impl GiloChunkManager {
         self.bootstrap_key = Some(key);
     }
 
-    fn default_signature(&self) -> [u64; 4] {
+    fn default_signature(&self) -> u64 {
         TerrainSettings::default().signature()
     }
 
@@ -464,12 +471,12 @@ impl INode3D for GiloChunkManager {
             cache_capacity_chunks: DEFAULT_CACHE_CAPACITY,
             view_margin_chunks: 1,
             max_stream_radius_chunks: 48,
-            hill_size: generator::DEFAULT_HILL_SIZE,
-            flat_tops: generator::DEFAULT_FLAT_TOPS,
-            soft_ledges: generator::DEFAULT_SOFT_LEDGES,
-            bump_height: generator::DEFAULT_BUMP_HEIGHT,
+            base_elevation: 0.0,
+            base_elevation_variation: 0.0,
+            base_noise_scale: 0.01,
+            biomes: default_biomes(),
             workers: None,
-            settings_signature: [0; 4],
+            settings_signature: 0,
             generation_revision: 0,
             active_seed: 42,
             required: HashSet::new(),

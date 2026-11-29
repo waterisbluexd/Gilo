@@ -11,12 +11,14 @@ varying vec3 world_position;
 varying vec3 world_normal;
 varying vec4 terrain_data;
 varying vec2 terrain_aux;
+varying vec4 terrain_appearance;
 
 void vertex() {
 	world_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	terrain_data = COLOR;
 	terrain_aux = UV2;
+	terrain_appearance = CUSTOM0;
 }
 
 void fragment() {
@@ -51,6 +53,6 @@ void fragment() {
 		}
 	}
 
-	ALBEDO = pal_col(palette, shade, FRAGCOORD.xy);
+	ALBEDO = pal_col(palette, shade, FRAGCOORD.xy) * terrain_appearance.rgb;
 	ROUGHNESS = 1.0;
 }

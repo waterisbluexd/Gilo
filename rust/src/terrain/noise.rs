@@ -1,3 +1,66 @@
+pub struct ValueNoise2 {
+    permutation: [u8; 512],
+}
+
+impl ValueNoise2 {
+    pub fn new(seed: u32) -> Self {
+        let mut permutation = [0_u8; 512];
+        for (index, value) in permutation.iter_mut().take(256).enumerate() {
+            *value = index as u8;
+        }
+        let mut state = seed.wrapping_mul(7919).wrapping_add(13);
+        for index in (1..256).rev() {
+            state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            let swap_index = ((state as f64 / 4_294_967_296.0) * (index + 1) as f64) as usize;
+            permutation.swap(index, swap_index);
+        }
+        for index in 0..256 {
+            permutation[index + 256] = permutation[index];
+        }
+        Self { permutation }
+    }
+
+    fn lattice(&self, x: i64, z: i64) -> f64 {
+        let x_index = x.rem_euclid(256) as usize;
+        let z_index = z.rem_euclid(256) as usize;
+        let index = (self.permutation[x_index] as usize + z_index) & 255;
+        self.permutation[index] as f64 / 255.0
+    }
+
+    pub fn noise(&self, x: f64, z: f64) -> f64 {
+        let x0 = x.floor() as i64;
+        let z0 = z.floor() as i64;
+        let fx = smooth_fraction(x - x0 as f64);
+        let fz = smooth_fraction(z - z0 as f64);
+        let top = lerp(self.lattice(x0, z0), self.lattice(x0 + 1, z0), fx);
+        let bottom = lerp(self.lattice(x0, z0 + 1), self.lattice(x0 + 1, z0 + 1), fx);
+        lerp(top, bottom, fz)
+    }
+
+    pub fn fbm(&self, x: f64, z: f64) -> f64 {
+        let mut amplitude = 1.0;
+        let mut frequency = 1.0;
+        let mut value = 0.0;
+        let mut weight = 0.0;
+        for _ in 0..3 {
+            value += self.noise(x * frequency, z * frequency) * amplitude;
+            weight += amplitude;
+            amplitude *= 0.45;
+            frequency *= 2.0;
+        }
+        value / weight
+    }
+}
+
+fn lerp(start: f64, end: f64, weight: f64) -> f64 {
+    start + (end - start) * weight
+}
+
+fn smooth_fraction(value: f64) -> f64 {
+    value * value * (3.0 - 2.0 * value)
+}
+
+#[cfg(test)]
 pub fn hash3(i: i64, j: i64, k: i64) -> f64 {
     let mut value = (i as u32).wrapping_mul(73_856_093)
         ^ (j as u32).wrapping_mul(19_349_663)
@@ -11,6 +74,7 @@ pub fn hash3(i: i64, j: i64, k: i64) -> f64 {
     ((value ^ (value >> 13)) & 4095) as f64 / 4095.0
 }
 
+#[cfg(test)]
 pub fn value_noise3(x: f64, y: f64, z: f64) -> f64 {
     let i = x.floor() as i64;
     let j = y.floor() as i64;
@@ -40,6 +104,7 @@ pub fn value_noise3(x: f64, y: f64, z: f64) -> f64 {
     y1 + (y2 - y1) * w
 }
 
+#[cfg(test)]
 pub fn fbm3(x: f64, y: f64, z: f64) -> f64 {
     value_noise3(x, y, z) * 0.65 + value_noise3(x * 2.1, y * 2.1, z * 2.1) * 0.35
 }
