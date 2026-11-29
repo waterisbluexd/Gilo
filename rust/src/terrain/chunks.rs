@@ -23,7 +23,7 @@ const DEFAULT_CACHE_CAPACITY: i64 = 64;
 struct ChunkKey {
     seed: u32,
     coord: ChunkCoordKey,
-    settings: [u64; 6],
+    settings: [u64; 4],
 }
 
 #[derive(Clone, Copy, Eq, Hash, PartialEq)]
@@ -96,20 +96,16 @@ pub struct GiloChunkManager {
     view_margin_chunks: i64,
     #[export]
     max_stream_radius_chunks: i64,
-    #[export]
-    biome_scale: f64,
-    #[export]
-    biome_blend_width: f64,
-    #[export]
-    biome_boundary_warp: f64,
-    #[export]
-    biome_coverage: f64,
-    #[export]
-    surface_bump_strength: f64,
-    #[export]
-    surface_bump_scale: f64,
+    #[export(range = (3.4, 11.0, 0.1))]
+    hill_size: f64,
+    #[export(range = (0.0, 0.8, 0.01))]
+    flat_tops: f64,
+    #[export(range = (0.0, 1.0, 0.01))]
+    soft_ledges: f64,
+    #[export(range = (0.5, 3.0, 0.01))]
+    bump_height: f64,
     workers: Option<WorkerPool>,
-    settings_signature: [u64; 6],
+    settings_signature: [u64; 4],
     generation_revision: u64,
     active_seed: u32,
     required: HashSet<ChunkKey>,
@@ -126,25 +122,15 @@ pub struct GiloChunkManager {
 impl GiloChunkManager {
     fn terrain_settings(&self) -> TerrainSettings {
         TerrainSettings {
-            biome_scale: self.biome_scale.clamp(8.0, 4096.0),
-            biome_blend_width: self.biome_blend_width.clamp(0.25, 64.0),
-            biome_boundary_warp: self.biome_boundary_warp.clamp(0.0, 2.0),
-            biome_coverage: self.biome_coverage.clamp(0.05, 0.95),
-            surface_bump_strength: self.surface_bump_strength.clamp(0.0, 0.12),
-            surface_bump_scale: self.surface_bump_scale.clamp(0.4, 8.0),
+            hill_size: self.hill_size.clamp(3.4, 11.0),
+            flat_tops: self.flat_tops.clamp(0.0, 0.8),
+            soft_ledges: self.soft_ledges.clamp(0.0, 1.0),
+            bump_height: self.bump_height.clamp(0.5, 3.0),
         }
     }
 
-    fn current_signature(&self) -> [u64; 6] {
-        let settings = self.terrain_settings();
-        [
-            settings.biome_scale.to_bits(),
-            settings.biome_blend_width.to_bits(),
-            settings.biome_boundary_warp.to_bits(),
-            settings.biome_coverage.to_bits(),
-            settings.surface_bump_strength.to_bits(),
-            settings.surface_bump_scale.to_bits(),
-        ]
+    fn current_signature(&self) -> [u64; 4] {
+        self.terrain_settings().signature()
     }
 
     fn key(&self, x: i32, z: i32) -> ChunkKey {
@@ -346,16 +332,8 @@ impl GiloChunkManager {
         self.bootstrap_key = Some(key);
     }
 
-    fn default_signature(&self) -> [u64; 6] {
-        let defaults = TerrainSettings::default();
-        [
-            defaults.biome_scale.to_bits(),
-            defaults.biome_blend_width.to_bits(),
-            defaults.biome_boundary_warp.to_bits(),
-            defaults.biome_coverage.to_bits(),
-            defaults.surface_bump_strength.to_bits(),
-            defaults.surface_bump_scale.to_bits(),
-        ]
+    fn default_signature(&self) -> [u64; 4] {
+        TerrainSettings::default().signature()
     }
 
     fn observe_height_bounds(&mut self, minimum: f32, maximum: f32) {
@@ -364,8 +342,8 @@ impl GiloChunkManager {
     }
 
     fn reset_height_bounds(&mut self) {
-        self.terrain_min_height = 0.02;
-        self.terrain_max_height = 3.0;
+        self.terrain_min_height = 0.06;
+        self.terrain_max_height = 2.4;
         if let Some(mesh) = &self.bootstrap_mesh {
             let bounds = mesh.get_aabb();
             self.observe_height_bounds(bounds.position.y, bounds.position.y + bounds.size.y);
@@ -465,7 +443,7 @@ fn viewport_dimensions(viewport: &Viewport, size: f32) -> (f32, f32) {
 }
 
 fn center_chunk(camera: &Gd<Camera3D>) -> (i32, i32) {
-    let bounds = camera_ground_bounds(camera, 0.02, 3.0);
+    let bounds = camera_ground_bounds(camera, 0.06, 2.4);
     (
         ((bounds.center.x + CHUNK_SIZE * 0.5) / CHUNK_SIZE).floor() as i32,
         ((bounds.center.y + CHUNK_SIZE * 0.5) / CHUNK_SIZE).floor() as i32,
@@ -486,14 +464,12 @@ impl INode3D for GiloChunkManager {
             cache_capacity_chunks: DEFAULT_CACHE_CAPACITY,
             view_margin_chunks: 1,
             max_stream_radius_chunks: 48,
-            biome_scale: generator::DEFAULT_BIOME_SCALE,
-            biome_blend_width: generator::DEFAULT_BIOME_BLEND_WIDTH,
-            biome_boundary_warp: generator::DEFAULT_BIOME_BOUNDARY_WARP,
-            biome_coverage: generator::DEFAULT_BIOME_COVERAGE,
-            surface_bump_strength: generator::DEFAULT_SURFACE_BUMP_STRENGTH,
-            surface_bump_scale: generator::DEFAULT_SURFACE_BUMP_SCALE,
+            hill_size: generator::DEFAULT_HILL_SIZE,
+            flat_tops: generator::DEFAULT_FLAT_TOPS,
+            soft_ledges: generator::DEFAULT_SOFT_LEDGES,
+            bump_height: generator::DEFAULT_BUMP_HEIGHT,
             workers: None,
-            settings_signature: [0; 6],
+            settings_signature: [0; 4],
             generation_revision: 0,
             active_seed: 42,
             required: HashSet::new(),
@@ -503,8 +479,8 @@ impl INode3D for GiloChunkManager {
             loaded: HashMap::new(),
             bootstrap_key: None,
             cache: MeshCache::default(),
-            terrain_min_height: 0.02,
-            terrain_max_height: 3.0,
+            terrain_min_height: 0.06,
+            terrain_max_height: 2.4,
         }
     }
 

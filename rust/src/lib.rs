@@ -17,24 +17,18 @@ struct GiloTerrain {
     #[export]
     #[var(set = set_chunk_coord)]
     chunk_coord: Vector2i,
-    #[export]
-    #[var(set = set_biome_scale)]
-    biome_scale: f64,
-    #[export]
-    #[var(set = set_biome_blend_width)]
-    biome_blend_width: f64,
-    #[export]
-    #[var(set = set_biome_boundary_warp)]
-    biome_boundary_warp: f64,
-    #[export]
-    #[var(set = set_biome_coverage)]
-    biome_coverage: f64,
-    #[export]
-    #[var(set = set_surface_bump_strength)]
-    surface_bump_strength: f64,
-    #[export]
-    #[var(set = set_surface_bump_scale)]
-    surface_bump_scale: f64,
+    #[export(range = (3.4, 11.0, 0.1))]
+    #[var(set = set_hill_size)]
+    hill_size: f64,
+    #[export(range = (0.0, 0.8, 0.01))]
+    #[var(set = set_flat_tops)]
+    flat_tops: f64,
+    #[export(range = (0.0, 1.0, 0.01))]
+    #[var(set = set_soft_ledges)]
+    soft_ledges: f64,
+    #[export(range = (0.5, 3.0, 0.01))]
+    #[var(set = set_bump_height)]
+    bump_height: f64,
     #[export]
     #[var(set = set_generate_in_editor)]
     generate_in_editor: bool,
@@ -54,12 +48,10 @@ impl GiloTerrain {
 
     fn regenerate_mesh(&mut self) -> (terrain::generator::TerrainData, u128) {
         let settings = terrain::generator::TerrainSettings {
-            biome_scale: self.biome_scale,
-            biome_blend_width: self.biome_blend_width,
-            biome_boundary_warp: self.biome_boundary_warp,
-            biome_coverage: self.biome_coverage,
-            surface_bump_strength: self.surface_bump_strength,
-            surface_bump_scale: self.surface_bump_scale,
+            hill_size: self.hill_size,
+            flat_tops: self.flat_tops,
+            soft_ledges: self.soft_ledges,
+            bump_height: self.bump_height,
         };
         let data = terrain::generator::generate(
             self.seed as u32,
@@ -97,38 +89,26 @@ impl GiloTerrain {
     }
 
     #[func]
-    pub fn set_biome_scale(&mut self, biome_scale: f64) {
-        self.biome_scale = biome_scale.clamp(8.0, 4096.0);
+    pub fn set_hill_size(&mut self, hill_size: f64) {
+        self.hill_size = hill_size.clamp(3.4, 11.0);
         self.regenerate_if_editor_enabled();
     }
 
     #[func]
-    pub fn set_biome_blend_width(&mut self, biome_blend_width: f64) {
-        self.biome_blend_width = biome_blend_width.clamp(0.25, 64.0);
+    pub fn set_flat_tops(&mut self, flat_tops: f64) {
+        self.flat_tops = flat_tops.clamp(0.0, 0.8);
         self.regenerate_if_editor_enabled();
     }
 
     #[func]
-    pub fn set_biome_boundary_warp(&mut self, biome_boundary_warp: f64) {
-        self.biome_boundary_warp = biome_boundary_warp.clamp(0.0, 2.0);
+    pub fn set_soft_ledges(&mut self, soft_ledges: f64) {
+        self.soft_ledges = soft_ledges.clamp(0.0, 1.0);
         self.regenerate_if_editor_enabled();
     }
 
     #[func]
-    pub fn set_biome_coverage(&mut self, biome_coverage: f64) {
-        self.biome_coverage = biome_coverage.clamp(0.05, 0.95);
-        self.regenerate_if_editor_enabled();
-    }
-
-    #[func]
-    pub fn set_surface_bump_strength(&mut self, surface_bump_strength: f64) {
-        self.surface_bump_strength = surface_bump_strength.clamp(0.0, 0.12);
-        self.regenerate_if_editor_enabled();
-    }
-
-    #[func]
-    pub fn set_surface_bump_scale(&mut self, surface_bump_scale: f64) {
-        self.surface_bump_scale = surface_bump_scale.clamp(0.4, 8.0);
+    pub fn set_bump_height(&mut self, bump_height: f64) {
+        self.bump_height = bump_height.clamp(0.5, 3.0);
         self.regenerate_if_editor_enabled();
     }
 
@@ -146,12 +126,10 @@ impl IMeshInstance3D for GiloTerrain {
             base,
             seed: 42,
             chunk_coord: Vector2i::ZERO,
-            biome_scale: terrain::generator::DEFAULT_BIOME_SCALE,
-            biome_blend_width: terrain::generator::DEFAULT_BIOME_BLEND_WIDTH,
-            biome_boundary_warp: terrain::generator::DEFAULT_BIOME_BOUNDARY_WARP,
-            biome_coverage: terrain::generator::DEFAULT_BIOME_COVERAGE,
-            surface_bump_strength: terrain::generator::DEFAULT_SURFACE_BUMP_STRENGTH,
-            surface_bump_scale: terrain::generator::DEFAULT_SURFACE_BUMP_SCALE,
+            hill_size: terrain::generator::DEFAULT_HILL_SIZE,
+            flat_tops: terrain::generator::DEFAULT_FLAT_TOPS,
+            soft_ledges: terrain::generator::DEFAULT_SOFT_LEDGES,
+            bump_height: terrain::generator::DEFAULT_BUMP_HEIGHT,
             generate_in_editor: false,
             editor_only: false,
         }

@@ -44,14 +44,6 @@ pub fn fbm3(x: f64, y: f64, z: f64) -> f64 {
     value_noise3(x, y, z) * 0.65 + value_noise3(x * 2.1, y * 2.1, z * 2.1) * 0.35
 }
 
-pub fn next_random(state: &mut u32) -> f64 {
-    *state = state.wrapping_add(0x6D2B_79F5);
-    let mut value = *state;
-    value = (value ^ (value >> 15)).wrapping_mul(value | 1);
-    value ^= value.wrapping_add((value ^ (value >> 7)).wrapping_mul(value | 61));
-    ((value ^ (value >> 14)) as u32) as f64 / 4_294_967_296.0
-}
-
 #[cfg(test)]
 mod tests {
     use super::{fbm3, hash3, value_noise3};

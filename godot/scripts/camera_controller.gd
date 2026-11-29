@@ -8,7 +8,7 @@ extends Camera3D
 @export var min_pitch_deg := 10.0
 @export var max_pitch_deg := 81.0
 @export var min_zoom := 0.15
-@export var max_zoom := 24.0
+@export var max_zoom := 1000.0
 @export var orbit_speed := 0.01                 # radians per pixel (same as the demo)
 @export var wheel_zoom_step := 1.12
 @export var invert_orbit := false

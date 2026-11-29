@@ -1,5 +1,6 @@
 pub mod chunks;
 pub mod generator;
 pub mod mesh;
-pub mod noise;
+#[cfg(test)]
+mod noise;
 pub mod workers;

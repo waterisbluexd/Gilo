@@ -13,6 +13,7 @@ pub struct MeshData {
     pub vertices: Vec<[f32; 3]>,
     pub normals: Vec<[f32; 3]>,
     pub colors: Vec<[f32; 4]>,
+    pub uv2: Vec<[f32; 2]>,
     pub indices: Vec<i32>,
     pub min_height: f32,
     pub max_height: f32,
@@ -26,6 +27,7 @@ pub fn build_mesh_data(data: &TerrainData) -> MeshData {
     let mut vertices = Vec::with_capacity(side * side);
     let mut normals = Vec::with_capacity(side * side);
     let mut colors = Vec::with_capacity(side * side);
+    let mut uv2 = Vec::with_capacity(side * side);
     let mut indices = Vec::with_capacity(resolution * resolution * 6);
 
     for row in 0..side {
@@ -34,11 +36,12 @@ pub fn build_mesh_data(data: &TerrainData) -> MeshData {
             let x = column as f32 * spacing - half_size;
             let index = row * side + column;
             let normal = data.normals[index];
-            let weights = data.biome_weights[index];
+            let weights = data.surface_data[index];
 
             vertices.push([x, data.heights[index], z]);
             normals.push(normal);
             colors.push([weights[0], weights[1], weights[2], weights[3]]);
+            uv2.push(data.surface_aux[index]);
         }
     }
 
@@ -60,6 +63,7 @@ pub fn build_mesh_data(data: &TerrainData) -> MeshData {
         vertices,
         normals,
         colors,
+        uv2,
         indices,
         min_height: data.min_height,
         max_height: data.max_height,
@@ -86,6 +90,12 @@ pub fn build_mesh(data: &MeshData) -> Gd<ArrayMesh> {
             .collect::<Vec<_>>(),
     );
     let packed_indices = PackedInt32Array::from(data.indices.clone());
+    let packed_uv2 = PackedVector2Array::from(
+        data.uv2
+            .iter()
+            .map(|value| Vector2::new(value[0], value[1]))
+            .collect::<Vec<_>>(),
+    );
     let mut arrays = Array::<Variant>::new();
     arrays.resize(ArrayType::MAX.ord() as usize, &Variant::nil());
     arrays.set(
@@ -97,6 +107,7 @@ pub fn build_mesh(data: &MeshData) -> Gd<ArrayMesh> {
         &packed_normals.to_variant(),
     );
     arrays.set(ArrayType::COLOR.ord() as usize, &packed_colors.to_variant());
+    arrays.set(ArrayType::TEX_UV2.ord() as usize, &packed_uv2.to_variant());
     arrays.set(
         ArrayType::INDEX.ord() as usize,
         &packed_indices.to_variant(),
