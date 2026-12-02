@@ -31,7 +31,7 @@ impl BiomeAppearance {
     }
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 #[allow(dead_code)]
 pub struct BiomeFields {
     pub elevation: f64,
@@ -50,7 +50,7 @@ pub struct BaseTerrainSettings {
 impl Default for BaseTerrainSettings {
     fn default() -> Self {
         Self {
-            elevation: 0.0,
+            elevation: 0.75,
             elevation_variation: 0.0,
             noise_scale: 0.01,
         }
@@ -75,30 +75,33 @@ impl BaseTerrainSettings {
 }
 
 #[derive(Clone, Debug)]
+pub enum BiomeProfile {
+    FlatMeadow(FlatMeadowSettings),
+}
+
+#[derive(Clone, Debug)]
 pub struct BiomeSettings {
     pub enabled: bool,
-    pub identifier: String,
     pub threshold_min: f64,
     pub threshold_max: f64,
     pub blend_width: f64,
     pub height_influence: f64,
     pub surface_variation_influence: f64,
     pub appearance: BiomeAppearance,
-    pub flat_meadow: FlatMeadowSettings,
+    pub profile: BiomeProfile,
 }
 
 impl Default for BiomeSettings {
     fn default() -> Self {
         Self {
             enabled: true,
-            identifier: "flat_meadow".to_owned(),
             threshold_min: 0.0,
             threshold_max: 1.0,
             blend_width: 0.1,
             height_influence: 1.0,
             surface_variation_influence: 1.0,
             appearance: BiomeAppearance::default(),
-            flat_meadow: FlatMeadowSettings::default(),
+            profile: BiomeProfile::FlatMeadow(FlatMeadowSettings::default()),
         }
     }
 }
@@ -110,13 +113,14 @@ impl BiomeSettings {
         self.blend_width = self.blend_width.clamp(0.0, 0.5);
         self.height_influence = self.height_influence.clamp(0.0, 4.0);
         self.surface_variation_influence = self.surface_variation_influence.clamp(0.0, 4.0);
-        self.flat_meadow = self.flat_meadow.sanitized();
+        self.profile = match self.profile {
+            BiomeProfile::FlatMeadow(settings) => BiomeProfile::FlatMeadow(settings.sanitized()),
+        };
         self
     }
 
     pub fn hash<H: Hasher>(&self, state: &mut H) {
         self.enabled.hash(state);
-        self.identifier.hash(state);
         for value in [
             self.threshold_min,
             self.threshold_max,
@@ -127,7 +131,12 @@ impl BiomeSettings {
             value.to_bits().hash(state);
         }
         self.appearance.hash(state);
-        self.flat_meadow.hash(state);
+        match self.profile {
+            BiomeProfile::FlatMeadow(settings) => {
+                0_u8.hash(state);
+                settings.hash(state);
+            }
+        }
     }
 }
 

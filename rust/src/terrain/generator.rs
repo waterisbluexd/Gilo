@@ -2,7 +2,7 @@ use std::time::Instant;
 
 pub use super::biomes::biome_settings::TerrainSettings;
 use super::{
-    biomes::{self, biome_blending::normalized_weights, biome_settings::BiomeFields},
+    biomes::{self, biome_blending::normalized_weights_into, biome_settings::BiomeFields},
     noise::ValueNoise2,
 };
 
@@ -31,7 +31,9 @@ pub struct TerrainData {
 
 struct WorldSampler {
     noise: ValueNoise2,
-    biome_generators: Vec<Option<Box<dyn biomes::BiomeGenerator>>>,
+    biome_generators: Vec<Box<dyn biomes::BiomeGenerator>>,
+    weights: Vec<f64>,
+    last_weight_fields: Option<BiomeFields>,
 }
 
 impl WorldSampler {
@@ -41,8 +43,17 @@ impl WorldSampler {
             biome_generators: settings
                 .biomes
                 .iter()
-                .map(|biome| biomes::create_generator(&biome.identifier, seed, biome))
+                .map(|biome| biomes::create_generator(seed, biome))
                 .collect(),
+            weights: Vec::with_capacity(settings.biomes.len()),
+            last_weight_fields: None,
+        }
+    }
+
+    fn prepare_weights(&mut self, settings: &TerrainSettings, fields: BiomeFields) {
+        if self.last_weight_fields != Some(fields) {
+            normalized_weights_into(&settings.biomes, fields, &mut self.weights);
+            self.last_weight_fields = Some(fields);
         }
     }
 
@@ -59,42 +70,51 @@ impl WorldSampler {
 
     fn height(&mut self, x: f64, z: f64, settings: &TerrainSettings) -> f64 {
         let fields = self.fields(x, z, settings);
-        let weights = normalized_weights(&settings.biomes, fields);
+        self.prepare_weights(settings, fields);
         let base_height =
             settings.base.elevation + (fields.elevation - 0.5) * settings.base.elevation_variation;
-        let mut height = 0.0;
-        let mut total_weight = 0.0;
-        for (index, (biome, weight)) in settings.biomes.iter().zip(weights).enumerate() {
+        let mut biome_contribution = 0.0;
+        for (index, (biome, weight)) in settings
+            .biomes
+            .iter()
+            .zip(self.weights.iter().copied())
+            .enumerate()
+        {
             if weight <= 0.0 {
                 continue;
             }
-            if let Some(generator) = self.biome_generators[index].as_mut() {
-                if biome.enabled {
-                    let profile = generator.height(x, z);
-                    height += profile * weight;
-                    total_weight += weight;
-                }
+            if biome.enabled {
+                biome_contribution +=
+                    self.biome_generators[index].height(x, z) * weight * biome.height_influence;
             }
         }
-        height + base_height * (1.0 - total_weight)
+        base_height + biome_contribution
     }
 
-    fn surface_data(&mut self, x: f64, z: f64, settings: &TerrainSettings) -> [f32; 4] {
-        let weights = normalized_weights(&settings.biomes, self.fields(x, z, settings));
+    fn surface_data(
+        &mut self,
+        x: f64,
+        z: f64,
+        settings: &TerrainSettings,
+        weights: &[f64],
+    ) -> [f32; 4] {
         let mut result = [0.0_f32; 4];
         let mut total = 0.0_f64;
-        for (index, (biome, weight)) in settings.biomes.iter().zip(weights).enumerate() {
+        for (index, (biome, weight)) in settings
+            .biomes
+            .iter()
+            .zip(weights.iter().copied())
+            .enumerate()
+        {
             if weight <= 0.0 {
                 continue;
             }
-            if let Some(generator) = self.biome_generators[index].as_mut() {
-                if biome.enabled {
-                    let data = generator.surface_data(x, z);
-                    for channel in 0..4 {
-                        result[channel] += data[channel] * weight as f32;
-                    }
-                    total += weight;
+            if biome.enabled {
+                let data = self.biome_generators[index].surface_data(x, z);
+                for channel in 0..4 {
+                    result[channel] += data[channel] * weight as f32;
                 }
+                total += weight;
             }
         }
         if total < 1.0 {
@@ -106,15 +126,14 @@ impl WorldSampler {
     fn appearance(
         &self,
         settings: &TerrainSettings,
-        fields: BiomeFields,
+        weights: &[f64],
         surface: [f32; 4],
         normal: [f32; 3],
         shadow: f32,
     ) -> [f32; 4] {
-        let weights = normalized_weights(&settings.biomes, fields);
         let mut tint = [1.0_f32; 4];
         let mut total_weight = 0.0_f32;
-        for (biome, weight) in settings.biomes.iter().zip(weights) {
+        for (biome, weight) in settings.biomes.iter().zip(weights.iter().copied()) {
             let weight = weight as f32;
             if weight <= 0.0 {
                 continue;
@@ -148,6 +167,8 @@ pub fn generate(seed: u32, chunk_x: i32, chunk_z: i32, settings: &TerrainSetting
     let spacing = CHUNK_SIZE / resolution as f64;
     let mut sampler = WorldSampler::new(seed, &settings);
     let mut padded_heights = vec![0.0_f32; padded_side * padded_side];
+    let biome_count = settings.biomes.len();
+    let mut vertex_weights = vec![0.0_f64; side * side * biome_count];
 
     for row in 0..padded_side {
         let world_z = chunk_z as f64 * CHUNK_SIZE + (row as f64 - 2.0) * spacing;
@@ -155,6 +176,12 @@ pub fn generate(seed: u32, chunk_x: i32, chunk_z: i32, settings: &TerrainSetting
             let world_x = chunk_x as f64 * CHUNK_SIZE + (column as f64 - 2.0) * spacing;
             padded_heights[row * padded_side + column] =
                 sampler.height(world_x, world_z, &settings) as f32;
+            if (2..side + 2).contains(&row) && (2..side + 2).contains(&column) {
+                let vertex_index = (row - 2) * side + column - 2;
+                let weight_start = vertex_index * biome_count;
+                vertex_weights[weight_start..weight_start + biome_count]
+                    .copy_from_slice(&sampler.weights);
+            }
         }
     }
 
@@ -233,10 +260,11 @@ pub fn generate(seed: u32, chunk_x: i32, chunk_z: i32, settings: &TerrainSetting
                 column as f64 / SHADOW_STRIDE as f64 + 1.0,
                 row as f64 / SHADOW_STRIDE as f64 + 1.0,
             );
-            let mut material = sampler.surface_data(world_x, world_z, &settings);
+            let weight_start = (row * side + column) * biome_count;
+            let weights = &vertex_weights[weight_start..weight_start + biome_count];
+            let mut material = sampler.surface_data(world_x, world_z, &settings, weights);
             material[3] = edge_curvature;
-            let fields = sampler.fields(world_x, world_z, &settings);
-            appearance.push(sampler.appearance(&settings, fields, material, normal, shadow));
+            appearance.push(sampler.appearance(&settings, weights, material, normal, shadow));
             surface_data.push(material);
             surface_aux.push([shadow, edge_curvature]);
         }
@@ -284,7 +312,9 @@ fn mix(start: f32, end: f32, weight: f32) -> f32 {
 
 #[cfg(test)]
 mod tests {
-    use super::{CHUNK_RESOLUTION, CHUNK_SIZE, TerrainSettings, generate};
+    use super::{CHUNK_RESOLUTION, CHUNK_SIZE, TerrainSettings, WorldSampler, generate};
+    use crate::terrain::biomes::biome_settings::{BiomeAppearance, BiomeFields, BiomeProfile};
+    use crate::terrain::biomes::flat_meadow::settings::FlatMeadowSettings;
 
     #[test]
     fn chunks_have_reference_dimensions_and_surface_channels() {
@@ -366,7 +396,10 @@ mod tests {
         );
 
         let mut changed = baseline.clone();
-        changed.biomes[0].flat_meadow.hill_size = 11.0;
+        changed.biomes[0].profile = BiomeProfile::FlatMeadow(FlatMeadowSettings {
+            hill_size: 11.0,
+            ..FlatMeadowSettings::default()
+        });
         assert_ne!(baseline.signature(), changed.signature());
         assert_ne!(
             baseline_terrain.heights,
@@ -384,5 +417,86 @@ mod tests {
             generate(11, 0, 0, &changed_appearance).appearance
         );
         assert_ne!(baseline.signature(), changed_appearance.signature());
+    }
+
+    #[test]
+    fn base_elevation_is_added_under_full_biome_coverage() {
+        let baseline = TerrainSettings::default();
+        let mut elevated = baseline.clone();
+        elevated.base.elevation += 3.25;
+        let mut baseline_sampler = WorldSampler::new(11, &baseline);
+        let mut elevated_sampler = WorldSampler::new(11, &elevated);
+
+        let baseline_height = baseline_sampler.height(4.5, -2.25, &baseline);
+        let elevated_height = elevated_sampler.height(4.5, -2.25, &elevated);
+
+        assert!((elevated_height - baseline_height - 3.25).abs() < 1e-10);
+    }
+
+    #[test]
+    fn biome_height_influence_scales_its_contribution() {
+        let influenced = TerrainSettings::default();
+        let mut base_only = influenced.clone();
+        base_only.biomes[0].height_influence = 0.0;
+        let mut influenced_sampler = WorldSampler::new(11, &influenced);
+        let mut base_sampler = WorldSampler::new(11, &base_only);
+
+        let influenced_height = influenced_sampler.height(4.5, -2.25, &influenced);
+        let base_height = base_sampler.height(4.5, -2.25, &base_only);
+
+        assert!((influenced_height - base_height).abs() > 0.1);
+    }
+
+    #[test]
+    fn base_elevation_variation_changes_height_under_full_biome_coverage() {
+        let baseline = TerrainSettings::default();
+        let mut varied = baseline.clone();
+        varied.base.elevation_variation = 12.0;
+        let mut baseline_sampler = WorldSampler::new(11, &baseline);
+        let mut varied_sampler = WorldSampler::new(11, &varied);
+
+        let baseline_height = baseline_sampler.height(4.5, -2.25, &baseline);
+        let varied_height = varied_sampler.height(4.5, -2.25, &varied);
+
+        assert!((varied_height - baseline_height).abs() > 0.01);
+    }
+
+    #[test]
+    fn biome_appearance_colors_blend_at_region_boundaries() {
+        let mut settings = TerrainSettings::default();
+        let mut low = settings.biomes[0].clone();
+        low.threshold_max = 0.5;
+        low.appearance = BiomeAppearance {
+            base: [0.2, 0.3, 0.4, 1.0],
+            secondary: [0.2, 0.3, 0.4, 1.0],
+            highlight: [0.2, 0.3, 0.4, 1.0],
+            shadow: [0.2, 0.3, 0.4, 1.0],
+        };
+        let mut high = low.clone();
+        high.threshold_min = 0.5;
+        high.threshold_max = 1.0;
+        high.appearance = BiomeAppearance {
+            base: [0.8, 0.7, 0.6, 1.0],
+            secondary: [0.8, 0.7, 0.6, 1.0],
+            highlight: [0.8, 0.7, 0.6, 1.0],
+            shadow: [0.8, 0.7, 0.6, 1.0],
+        };
+        settings.biomes = vec![low, high];
+        let fields = BiomeFields {
+            elevation: 0.5,
+            erosion: 0.0,
+            temperature: 0.0,
+            humidity: 0.0,
+        };
+        let mut sampler = WorldSampler::new(11, &settings);
+        sampler.prepare_weights(&settings, fields);
+        let weights = sampler.weights.clone();
+
+        let color = sampler.appearance(&settings, &weights, [0.5; 4], [0.0, 1.0, 0.0], 0.0);
+
+        assert!((color[0] - 0.5).abs() < 1e-6);
+        assert!((color[1] - 0.5).abs() < 1e-6);
+        assert!((color[2] - 0.5).abs() < 1e-6);
+        assert!((color[3] - 1.0).abs() < 1e-6);
     }
 }

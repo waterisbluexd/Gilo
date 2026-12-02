@@ -1,18 +1,16 @@
 use godot::{classes::Resource, prelude::*};
 
 use super::{
-    biome_settings::{BiomeAppearance, BiomeSettings},
-    flat_meadow::settings::GiloFlatMeadowSettings,
+    biome_settings::{BiomeAppearance, BiomeProfile, BiomeSettings},
+    flat_meadow::settings::{FlatMeadowSettings, GiloFlatMeadowSettings},
 };
 
 #[derive(GodotClass)]
 #[class(tool, base = Resource)]
-pub struct GiloBiomeResource {
+pub struct GiloBiomeSettings {
     base: Base<Resource>,
     #[export]
     pub enabled: bool,
-    #[export]
-    pub identifier: GString,
     #[export(range = (0.0, 1.0, 0.01))]
     pub threshold_min: f64,
     #[export(range = (0.0, 1.0, 0.01))]
@@ -31,17 +29,14 @@ pub struct GiloBiomeResource {
     pub highlight_color: Color,
     #[export]
     pub shadow_color: Color,
-    #[export]
-    pub flat_meadow_settings: Option<Gd<GiloFlatMeadowSettings>>,
 }
 
 #[godot_api]
-impl IResource for GiloBiomeResource {
+impl IResource for GiloBiomeSettings {
     fn init(base: Base<Resource>) -> Self {
         Self {
             base,
             enabled: true,
-            identifier: "flat_meadow".into(),
             threshold_min: 0.0,
             threshold_max: 1.0,
             blend_width: 0.1,
@@ -51,21 +46,14 @@ impl IResource for GiloBiomeResource {
             secondary_color: Color::WHITE,
             highlight_color: Color::WHITE,
             shadow_color: Color::WHITE,
-            flat_meadow_settings: None,
         }
     }
 }
 
-impl GiloBiomeResource {
-    pub fn snapshot(&self) -> BiomeSettings {
-        let meadow = self
-            .flat_meadow_settings
-            .as_ref()
-            .map(|settings| settings.bind().snapshot())
-            .unwrap_or_default();
+impl GiloBiomeSettings {
+    fn snapshot(&self, profile: BiomeProfile) -> BiomeSettings {
         BiomeSettings {
             enabled: self.enabled,
-            identifier: self.identifier.to_string(),
             threshold_min: self.threshold_min,
             threshold_max: self.threshold_max,
             blend_width: self.blend_width,
@@ -77,18 +65,104 @@ impl GiloBiomeResource {
                 highlight: color_array(self.highlight_color),
                 shadow: color_array(self.shadow_color),
             },
-            flat_meadow: meadow,
+            profile,
         }
         .sanitized()
     }
 }
 
-pub fn snapshot_biomes(biomes: &Array<Gd<GiloBiomeResource>>) -> Vec<BiomeSettings> {
+#[derive(GodotClass)]
+#[class(tool, base = Resource)]
+pub struct GiloFlatMeadowBiome {
+    base: Base<Resource>,
+    #[export]
+    pub biome_settings: Option<Gd<GiloBiomeSettings>>,
+    #[export]
+    pub flat_meadow_settings: Option<Gd<GiloFlatMeadowSettings>>,
+}
+
+#[godot_api]
+impl IResource for GiloFlatMeadowBiome {
+    fn init(base: Base<Resource>) -> Self {
+        Self {
+            base,
+            biome_settings: None,
+            flat_meadow_settings: None,
+        }
+    }
+}
+
+impl GiloFlatMeadowBiome {
+    pub fn snapshot(&self) -> BiomeSettings {
+        let profile = BiomeProfile::FlatMeadow(
+            self.flat_meadow_settings
+                .as_ref()
+                .map(|settings| settings.bind().snapshot())
+                .unwrap_or_else(FlatMeadowSettings::default),
+        );
+        self.biome_settings
+            .as_ref()
+            .map(|settings| settings.bind().snapshot(profile.clone()))
+            .unwrap_or(BiomeSettings {
+                profile,
+                ..BiomeSettings::default()
+            })
+            .sanitized()
+    }
+}
+
+#[derive(GodotClass)]
+#[class(tool, base = Resource)]
+pub struct GiloTerrainConfig {
+    base: Base<Resource>,
+    #[export(range = (-100.0, 100.0, 0.1))]
+    pub base_elevation: f64,
+    #[export(range = (0.0, 100.0, 0.1))]
+    pub base_elevation_variation: f64,
+    #[export(range = (0.0001, 1.0, 0.0001))]
+    pub base_noise_scale: f64,
+    #[export]
+    pub biomes: Array<Gd<Resource>>,
+}
+
+#[godot_api]
+impl IResource for GiloTerrainConfig {
+    fn init(base: Base<Resource>) -> Self {
+        Self {
+            base,
+            base_elevation: 0.75,
+            base_elevation_variation: 0.0,
+            base_noise_scale: 0.01,
+            biomes: default_biomes(),
+        }
+    }
+}
+
+impl GiloTerrainConfig {
+    pub fn snapshot(&self) -> super::biome_settings::TerrainSettings {
+        super::biome_settings::TerrainSettings {
+            base: super::biome_settings::BaseTerrainSettings {
+                elevation: self.base_elevation,
+                elevation_variation: self.base_elevation_variation,
+                noise_scale: self.base_noise_scale,
+            },
+            biomes: snapshot_biomes(&self.biomes),
+        }
+        .sanitized()
+    }
+}
+
+pub fn snapshot_biomes(biomes: &Array<Gd<Resource>>) -> Vec<BiomeSettings> {
     let snapshots: Vec<_> = biomes
         .iter_shared()
-        .map(|biome| biome.bind().snapshot())
+        .filter_map(|resource| {
+            resource
+                .try_cast::<GiloFlatMeadowBiome>()
+                .ok()
+                .map(|biome| biome.bind().snapshot())
+        })
         .collect();
-    if snapshots.is_empty() {
+    if snapshots.is_empty() && biomes.len() == 0 {
         vec![BiomeSettings::default()]
     } else {
         snapshots
@@ -99,9 +173,11 @@ fn color_array(color: Color) -> [f32; 4] {
     [color.r, color.g, color.b, color.a]
 }
 
-pub fn default_biomes() -> Array<Gd<GiloBiomeResource>> {
-    let mut biome = GiloBiomeResource::new_gd();
+pub fn default_biomes() -> Array<Gd<Resource>> {
+    let mut biome = GiloFlatMeadowBiome::new_gd();
+    biome.bind_mut().biome_settings = Some(GiloBiomeSettings::new_gd());
     biome.bind_mut().flat_meadow_settings = Some(GiloFlatMeadowSettings::new_gd());
+    let biome: Gd<Resource> = biome.upcast();
     let mut biomes = Array::new();
     biomes.push(&biome);
     biomes

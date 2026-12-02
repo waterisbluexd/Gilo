@@ -26,18 +26,22 @@ pub fn biome_weight(biome: &BiomeSettings, fields: BiomeFields) -> f64 {
     low * high
 }
 
-pub fn normalized_weights(biomes: &[BiomeSettings], fields: BiomeFields) -> Vec<f64> {
-    let mut weights: Vec<_> = biomes
-        .iter()
-        .map(|biome| biome_weight(biome, fields) * biome.height_influence)
-        .collect();
-    let total: f64 = weights.iter().sum();
+pub fn normalized_weights_into(
+    biomes: &[BiomeSettings],
+    fields: BiomeFields,
+    weights: &mut Vec<f64>,
+) {
+    weights.resize(biomes.len(), 0.0);
+    let mut total = 0.0;
+    for (biome, weight) in biomes.iter().zip(weights.iter_mut()) {
+        *weight = biome_weight(biome, fields);
+        total += *weight;
+    }
     if total > 1.0 {
-        for weight in &mut weights {
+        for weight in weights {
             *weight /= total;
         }
     }
-    weights
 }
 
 fn smoothstep(edge0: f64, edge1: f64, value: f64) -> f64 {
@@ -47,7 +51,7 @@ fn smoothstep(edge0: f64, edge1: f64, value: f64) -> f64 {
 
 #[cfg(test)]
 mod tests {
-    use super::{biome_weight, normalized_weights};
+    use super::{biome_weight, normalized_weights_into};
     use crate::terrain::biomes::biome_settings::{BiomeFields, BiomeSettings};
 
     #[test]
@@ -75,7 +79,8 @@ mod tests {
     fn overlapping_biomes_are_normalized() {
         let first = BiomeSettings::default();
         let second = BiomeSettings::default();
-        let weights = normalized_weights(
+        let mut weights = Vec::new();
+        normalized_weights_into(
             &[first, second],
             BiomeFields {
                 elevation: 0.5,
@@ -83,7 +88,39 @@ mod tests {
                 temperature: 0.0,
                 humidity: 0.0,
             },
+            &mut weights,
         );
         assert_eq!(weights, vec![0.5, 0.5]);
+    }
+
+    #[test]
+    fn normalized_weights_change_smoothly_across_biome_edges() {
+        let low = BiomeSettings {
+            threshold_max: 0.5,
+            blend_width: 0.1,
+            ..BiomeSettings::default()
+        };
+        let high = BiomeSettings {
+            threshold_min: 0.5,
+            blend_width: 0.1,
+            ..BiomeSettings::default()
+        };
+        let biomes = [low, high];
+        let fields = |elevation| BiomeFields {
+            elevation,
+            erosion: 0.0,
+            temperature: 0.0,
+            humidity: 0.0,
+        };
+        let mut before = Vec::new();
+        let mut at = Vec::new();
+        let mut after = Vec::new();
+        normalized_weights_into(&biomes, fields(0.499), &mut before);
+        normalized_weights_into(&biomes, fields(0.5), &mut at);
+        normalized_weights_into(&biomes, fields(0.501), &mut after);
+
+        assert!(before[0] > at[0] && at[0] > after[0]);
+        assert!((before[0] - after[0]).abs() < 0.02);
+        assert!((at.iter().sum::<f64>() - 1.0).abs() < 1e-12);
     }
 }

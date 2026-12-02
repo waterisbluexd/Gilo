@@ -10,10 +10,7 @@ use godot::{
 };
 
 use super::{
-    biomes::{
-        biome_resource::{GiloBiomeResource, default_biomes, snapshot_biomes},
-        biome_settings::{BaseTerrainSettings, TerrainSettings},
-    },
+    biomes::{biome_resource::GiloTerrainConfig, biome_settings::TerrainSettings},
     generator,
     mesh::{self, MeshData},
     workers::{ChunkCoord, GenerationJob, WorkerPool},
@@ -100,14 +97,8 @@ pub struct GiloChunkManager {
     view_margin_chunks: i64,
     #[export]
     max_stream_radius_chunks: i64,
-    #[export(range = (-100.0, 100.0, 0.1))]
-    base_elevation: f64,
-    #[export(range = (0.0, 100.0, 0.1))]
-    base_elevation_variation: f64,
-    #[export(range = (0.0001, 1.0, 0.0001))]
-    base_noise_scale: f64,
     #[export]
-    biomes: Array<Gd<GiloBiomeResource>>,
+    config: Option<Gd<GiloTerrainConfig>>,
     workers: Option<WorkerPool>,
     settings_signature: u64,
     generation_revision: u64,
@@ -125,15 +116,10 @@ pub struct GiloChunkManager {
 
 impl GiloChunkManager {
     fn terrain_settings(&self) -> TerrainSettings {
-        TerrainSettings {
-            base: BaseTerrainSettings {
-                elevation: self.base_elevation,
-                elevation_variation: self.base_elevation_variation,
-                noise_scale: self.base_noise_scale,
-            },
-            biomes: snapshot_biomes(&self.biomes),
-        }
-        .sanitized()
+        self.config
+            .as_ref()
+            .map(|config| config.bind().snapshot())
+            .unwrap_or_default()
     }
 
     fn current_signature(&self) -> u64 {
@@ -471,10 +457,7 @@ impl INode3D for GiloChunkManager {
             cache_capacity_chunks: DEFAULT_CACHE_CAPACITY,
             view_margin_chunks: 1,
             max_stream_radius_chunks: 48,
-            base_elevation: 0.0,
-            base_elevation_variation: 0.0,
-            base_noise_scale: 0.01,
-            biomes: default_biomes(),
+            config: None,
             workers: None,
             settings_signature: 0,
             generation_revision: 0,

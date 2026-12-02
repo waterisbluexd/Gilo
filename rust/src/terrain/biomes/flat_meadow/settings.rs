@@ -4,6 +4,7 @@ use godot::{classes::Resource, prelude::*};
 
 #[derive(Clone, Copy, Debug)]
 pub struct FlatMeadowSettings {
+    /// Neutral local baseline; values above or below 5 shift the biome profile.
     pub base_height: f64,
     pub height_variation: f64,
     pub noise_scale: f64,

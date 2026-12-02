@@ -85,7 +85,7 @@ impl FlatMeadowGenerator {
         let stepped_height =
             (lower_step + smoothstep(0.38, 0.62, step_position - lower_step)) * step_height;
         let height = lerp(base_height, stepped_height, settings.soft_ledges).max(-4.6) + 5.0;
-        height.max(0.4) * settings.bump_height / WORLD_SCALE
+        (height.max(0.4) - 5.0) * settings.bump_height / WORLD_SCALE
     }
 
     pub fn surface_data(&self, world_x: f64, world_z: f64) -> [f32; 4] {
