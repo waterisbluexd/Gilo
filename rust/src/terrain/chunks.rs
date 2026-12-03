@@ -1,7 +1,7 @@
 use std::{
-    collections::{HashMap, HashSet, VecDeque, hash_map::DefaultHasher},
-    hash::{Hash, Hasher},
+    collections::{HashMap, HashSet, VecDeque},
     sync::Arc,
+    time::Instant,
 };
 
 use godot::{
@@ -11,12 +11,11 @@ use godot::{
 
 use super::{
     biomes::{biome_resource::GiloTerrainConfig, biome_settings::TerrainSettings},
-    generator,
+    generator::{self, ChunkConfig},
     mesh::{self, MeshData},
     workers::{ChunkCoord, GenerationJob, WorkerPool},
 };
 
-const CHUNK_SIZE: f32 = generator::CHUNK_SIZE as f32;
 const DEFAULT_WORKERS: i64 = 2;
 const DEFAULT_CACHE_CAPACITY: i64 = 64;
 
@@ -25,6 +24,8 @@ struct ChunkKey {
     seed: u32,
     coord: ChunkCoordKey,
     settings: u64,
+    chunk_size_bits: u64,
+    chunk_resolution: usize,
 }
 
 #[derive(Clone, Copy, Eq, Hash, PartialEq)]
@@ -81,6 +82,10 @@ pub struct GiloChunkManager {
     base: Base<Node3D>,
     #[export]
     seed: i64,
+    #[export(range = (1.0, 512.0, 1.0))]
+    chunk_size: f64,
+    #[export(range = (1.0, 512.0, 1.0))]
+    chunk_resolution: i64,
     #[export]
     camera_path: NodePath,
     #[export]
@@ -99,10 +104,13 @@ pub struct GiloChunkManager {
     max_stream_radius_chunks: i64,
     #[export]
     config: Option<Gd<GiloTerrainConfig>>,
+    #[export]
+    profiling_enabled: bool,
     workers: Option<WorkerPool>,
     settings_signature: u64,
     generation_revision: u64,
     active_seed: u32,
+    active_chunk_config: ChunkConfig,
     required: HashSet<ChunkKey>,
     generating: HashSet<ChunkKey>,
     pending_keys: HashSet<ChunkKey>,
@@ -112,6 +120,46 @@ pub struct GiloChunkManager {
     cache: MeshCache,
     terrain_min_height: f32,
     terrain_max_height: f32,
+    generation_profile: ProfileCounter,
+    mesh_data_profile: ProfileCounter,
+    upload_profile: ProfileCounter,
+    fill_started: Option<Instant>,
+    last_fill_micros: u128,
+}
+
+#[derive(Default)]
+struct ProfileCounter {
+    total_micros: u128,
+    maximum_micros: u128,
+    samples: u64,
+}
+
+impl ProfileCounter {
+    fn record(&mut self, micros: u128) {
+        self.total_micros += micros;
+        self.maximum_micros = self.maximum_micros.max(micros);
+        self.samples += 1;
+    }
+
+    fn average_millis(&self) -> f64 {
+        if self.samples == 0 {
+            0.0
+        } else {
+            self.total_micros as f64 / self.samples as f64 / 1000.0
+        }
+    }
+
+    fn maximum_millis(&self) -> f64 {
+        self.maximum_micros as f64 / 1000.0
+    }
+}
+
+fn is_current_revision(result_revision: u64, current_revision: u64) -> bool {
+    result_revision == current_revision
+}
+
+fn advance_generation_revision(revision: u64) -> u64 {
+    revision.wrapping_add(1)
 }
 
 impl GiloChunkManager {
@@ -120,6 +168,14 @@ impl GiloChunkManager {
             .as_ref()
             .map(|config| config.bind().snapshot())
             .unwrap_or_default()
+    }
+
+    fn chunk_config(&self) -> ChunkConfig {
+        ChunkConfig {
+            size: self.chunk_size,
+            resolution: self.chunk_resolution.max(1) as usize,
+        }
+        .sanitized()
     }
 
     fn current_signature(&self) -> u64 {
@@ -131,14 +187,9 @@ impl GiloChunkManager {
             seed: self.seed as u32,
             coord: ChunkCoordKey { x, z },
             settings: self.settings_signature,
+            chunk_size_bits: self.active_chunk_config.size.to_bits(),
+            chunk_resolution: self.active_chunk_config.resolution,
         }
-    }
-
-    fn current_revision(&self) -> u64 {
-        let mut hasher = DefaultHasher::new();
-        (self.seed as u32).hash(&mut hasher);
-        self.settings_signature.hash(&mut hasher);
-        hasher.finish()
     }
 
     fn camera(&self) -> Option<Gd<Camera3D>> {
@@ -150,7 +201,8 @@ impl GiloChunkManager {
 
     fn required_chunks(&self, camera: &Gd<Camera3D>) -> HashSet<ChunkKey> {
         let bounds = camera_ground_bounds(camera, self.terrain_min_height, self.terrain_max_height);
-        let to_chunk = |world: f32| ((world + CHUNK_SIZE * 0.5) / CHUNK_SIZE).floor() as i32;
+        let chunk_size = self.active_chunk_config.size as f32;
+        let to_chunk = |world: f32| ((world + chunk_size * 0.5) / chunk_size).floor() as i32;
         let margin = self.view_margin_chunks.clamp(0, 8) as i32;
         let max_radius = self.max_stream_radius_chunks.clamp(1, 64) as i32;
         let center_x = to_chunk(bounds.center.x);
@@ -168,8 +220,35 @@ impl GiloChunkManager {
         required
     }
 
+    fn visible_chunks(&self, camera: &Gd<Camera3D>) -> HashSet<ChunkKey> {
+        let bounds = camera_ground_bounds(camera, self.terrain_min_height, self.terrain_max_height);
+        let chunk_size = self.active_chunk_config.size as f32;
+        let to_chunk = |world: f32| ((world + chunk_size * 0.5) / chunk_size).floor() as i32;
+        let max_radius = self.max_stream_radius_chunks.clamp(1, 64) as i32;
+        let center_x = to_chunk(bounds.center.x);
+        let center_z = to_chunk(bounds.center.y);
+        let min_x = to_chunk(bounds.min.x).max(center_x - max_radius);
+        let max_x = to_chunk(bounds.max.x).min(center_x + max_radius);
+        let min_z = to_chunk(bounds.min.y).max(center_z - max_radius);
+        let max_z = to_chunk(bounds.max.y).min(center_z + max_radius);
+        let mut visible = HashSet::new();
+        for z in min_z..=max_z {
+            for x in min_x..=max_x {
+                let key = self.key(x, z);
+                if self.required.contains(&key) {
+                    visible.insert(key);
+                }
+            }
+        }
+        visible
+    }
+
     fn update_stream(&mut self, camera: &Gd<Camera3D>) {
+        if self.profiling_enabled && self.fill_started.is_none() {
+            self.fill_started = Some(Instant::now());
+        }
         self.required = self.required_chunks(camera);
+        let visible = self.profiling_enabled.then(|| self.visible_chunks(camera));
         let required_coords: HashSet<_> = self
             .required
             .iter()
@@ -185,7 +264,11 @@ impl GiloChunkManager {
         let obsolete: Vec<_> = self
             .loaded
             .keys()
-            .filter(|key| !self.required.contains(key))
+            .filter(|key| {
+                !self.required.contains(key)
+                    && (key.chunk_size_bits != self.active_chunk_config.size.to_bits()
+                        || !required_coords.contains(&(key.coord.x, key.coord.z)))
+            })
             .copied()
             .collect();
         for key in obsolete {
@@ -204,15 +287,20 @@ impl GiloChunkManager {
             received.extend(workers.drain_results());
         }
         for result in received {
-            if result.revision != revision {
+            if !is_current_revision(result.revision, revision) {
                 continue;
             }
-            let key = ChunkKey {
-                seed: result.seed,
-                coord: result.coord.into(),
-                settings: self.settings_signature,
-            };
+            let key = self.key(result.coord.x, result.coord.z);
+            if result.seed != key.seed {
+                continue;
+            }
             self.generating.remove(&key);
+            if self.profiling_enabled {
+                self.generation_profile.record(result.generation_micros);
+                if result.profiled {
+                    self.mesh_data_profile.record(result.mesh_data_micros);
+                }
+            }
             self.observe_height_bounds(result.mesh.min_height, result.mesh.max_height);
             if !self.required.contains(&key) {
                 continue;
@@ -223,6 +311,7 @@ impl GiloChunkManager {
             self.pending_uploads.push_back((key, result.mesh));
         }
 
+        let settings = self.terrain_settings();
         let mut needed: Vec<_> = self
             .required
             .iter()
@@ -234,7 +323,7 @@ impl GiloChunkManager {
             })
             .collect();
         needed.sort_unstable_by_key(|key| {
-            let (camera_x, camera_z) = center_chunk(camera);
+            let (camera_x, camera_z) = center_chunk(camera, self.active_chunk_config.size as f32);
             let dx = key.coord.x as i64 - camera_x as i64;
             let dz = key.coord.z as i64 - camera_z as i64;
             dx * dx + dz * dz
@@ -247,7 +336,7 @@ impl GiloChunkManager {
                 self.pending_uploads.push_back((key, mesh_data));
                 continue;
             }
-            let (camera_x, camera_z) = center_chunk(camera);
+            let (camera_x, camera_z) = center_chunk(camera, self.active_chunk_config.size as f32);
             let dx = key.coord.x as i64 - camera_x as i64;
             let dz = key.coord.z as i64 - camera_z as i64;
             let job = GenerationJob {
@@ -256,9 +345,11 @@ impl GiloChunkManager {
                     x: key.coord.x,
                     z: key.coord.z,
                 },
-                settings: self.terrain_settings(),
+                settings: settings.clone(),
+                chunk_config: self.active_chunk_config,
                 revision,
                 priority: (dx * dx + dz * dz) as u64,
+                profile: self.profiling_enabled,
             };
             if self
                 .workers
@@ -280,7 +371,24 @@ impl GiloChunkManager {
             if !self.required.contains(&key) {
                 continue;
             }
+            let upload_started = self.profiling_enabled.then(Instant::now);
             self.attach_chunk(key, &mesh_data);
+            if let Some(started) = upload_started {
+                self.upload_profile.record(started.elapsed().as_micros());
+            }
+        }
+        if self.profiling_enabled
+            && self.fill_started.is_some()
+            && visible
+                .as_ref()
+                .is_some_and(|chunks| chunks.iter().all(|key| self.loaded.contains_key(key)))
+        {
+            self.last_fill_micros = self
+                .fill_started
+                .take()
+                .expect("checked fill timer")
+                .elapsed()
+                .as_micros();
         }
     }
 
@@ -300,12 +408,23 @@ impl GiloChunkManager {
             instance.set_material_override(material);
         }
         instance.set_position(Vector3::new(
-            key.coord.x as f32 * CHUNK_SIZE,
+            key.coord.x as f32 * self.active_chunk_config.size as f32,
             0.0,
-            key.coord.z as f32 * CHUNK_SIZE,
+            key.coord.z as f32 * self.active_chunk_config.size as f32,
         ));
         self.base_mut().add_child(&instance);
         self.loaded.insert(key, instance);
+        let replaced: Vec<_> = self
+            .loaded
+            .keys()
+            .filter(|loaded_key| loaded_key.coord == key.coord && **loaded_key != key)
+            .copied()
+            .collect();
+        for old_key in replaced {
+            if let Some(mut old_chunk) = self.loaded.remove(&old_key) {
+                old_chunk.queue_free();
+            }
+        }
         if self.bootstrap_key == Some(key) {
             self.bootstrap_key = None;
         }
@@ -435,11 +554,11 @@ fn viewport_dimensions(viewport: &Viewport, size: f32) -> (f32, f32) {
     (size * aspect * 0.5, size * 0.5)
 }
 
-fn center_chunk(camera: &Gd<Camera3D>) -> (i32, i32) {
+fn center_chunk(camera: &Gd<Camera3D>, chunk_size: f32) -> (i32, i32) {
     let bounds = camera_ground_bounds(camera, 0.06, 2.4);
     (
-        ((bounds.center.x + CHUNK_SIZE * 0.5) / CHUNK_SIZE).floor() as i32,
-        ((bounds.center.y + CHUNK_SIZE * 0.5) / CHUNK_SIZE).floor() as i32,
+        ((bounds.center.x + chunk_size * 0.5) / chunk_size).floor() as i32,
+        ((bounds.center.y + chunk_size * 0.5) / chunk_size).floor() as i32,
     )
 }
 
@@ -449,6 +568,8 @@ impl INode3D for GiloChunkManager {
         Self {
             base,
             seed: 42,
+            chunk_size: generator::DEFAULT_CHUNK_SIZE,
+            chunk_resolution: generator::DEFAULT_CHUNK_RESOLUTION as i64,
             camera_path: NodePath::default(),
             terrain_material: None,
             bootstrap_mesh: None,
@@ -458,10 +579,12 @@ impl INode3D for GiloChunkManager {
             view_margin_chunks: 1,
             max_stream_radius_chunks: 48,
             config: None,
+            profiling_enabled: false,
             workers: None,
             settings_signature: 0,
             generation_revision: 0,
             active_seed: 42,
+            active_chunk_config: ChunkConfig::default(),
             required: HashSet::new(),
             generating: HashSet::new(),
             pending_keys: HashSet::new(),
@@ -471,6 +594,11 @@ impl INode3D for GiloChunkManager {
             cache: MeshCache::default(),
             terrain_min_height: 0.06,
             terrain_max_height: 2.4,
+            generation_profile: ProfileCounter::default(),
+            mesh_data_profile: ProfileCounter::default(),
+            upload_profile: ProfileCounter::default(),
+            fill_started: None,
+            last_fill_micros: 0,
         }
     }
 
@@ -478,8 +606,10 @@ impl INode3D for GiloChunkManager {
         if Engine::singleton().is_editor_hint() {
             return;
         }
+        self.base_mut().add_to_group("gilo_chunk_managers");
         self.settings_signature = self.current_signature();
-        self.generation_revision = self.current_revision();
+        self.active_chunk_config = self.chunk_config();
+        self.generation_revision = 1;
         self.active_seed = self.seed as u32;
         self.reset_height_bounds();
         self.workers = Some(WorkerPool::new(self.worker_count.clamp(1, 4) as usize));
@@ -491,22 +621,125 @@ impl INode3D for GiloChunkManager {
             return;
         }
         let signature = self.current_signature();
-        if signature != self.settings_signature || self.seed as u32 != self.active_seed {
+        let chunk_config = self.chunk_config();
+        if signature != self.settings_signature
+            || self.seed as u32 != self.active_seed
+            || chunk_config != self.active_chunk_config
+        {
+            let same_chunk_size =
+                chunk_config.size.to_bits() == self.active_chunk_config.size.to_bits();
             self.settings_signature = signature;
-            self.generation_revision = self.current_revision();
+            self.generation_revision = advance_generation_revision(self.generation_revision);
             self.active_seed = self.seed as u32;
+            self.active_chunk_config = chunk_config;
             self.required.clear();
             self.generating.clear();
             self.pending_uploads.clear();
             self.pending_keys.clear();
             self.bootstrap_key = None;
+            self.fill_started = None;
             self.reset_height_bounds();
-            for (_, mut chunk) in self.loaded.drain() {
-                chunk.queue_free();
+            if !same_chunk_size {
+                for (_, mut chunk) in self.loaded.drain() {
+                    chunk.queue_free();
+                }
             }
         }
         if let Some(camera) = self.camera() {
             self.update_stream(&camera);
         }
+    }
+}
+
+#[godot_api]
+impl GiloChunkManager {
+    #[func]
+    pub fn get_streaming_stats(&self) -> Dictionary<StringName, Variant> {
+        let mut stats = Dictionary::new();
+        if !self.profiling_enabled {
+            return stats;
+        }
+        let (queued, generating) = self
+            .workers
+            .as_ref()
+            .map(WorkerPool::queue_stats)
+            .unwrap_or_default();
+        stats.set("chunk_size", &self.active_chunk_config.size.to_variant());
+        stats.set(
+            "chunk_resolution",
+            &(self.active_chunk_config.resolution as i64).to_variant(),
+        );
+        stats.set("loaded_chunks", &(self.loaded.len() as i64).to_variant());
+        stats.set("queued_jobs", &(queued as i64).to_variant());
+        stats.set("generating_chunks", &(generating as i64).to_variant());
+        stats.set(
+            "generation_average_ms",
+            &self.generation_profile.average_millis().to_variant(),
+        );
+        stats.set(
+            "generation_maximum_ms",
+            &self.generation_profile.maximum_millis().to_variant(),
+        );
+        stats.set(
+            "mesh_data_average_ms",
+            &self.mesh_data_profile.average_millis().to_variant(),
+        );
+        stats.set(
+            "mesh_data_maximum_ms",
+            &self.mesh_data_profile.maximum_millis().to_variant(),
+        );
+        stats.set(
+            "mesh_upload_average_ms",
+            &self.upload_profile.average_millis().to_variant(),
+        );
+        stats.set(
+            "mesh_upload_maximum_ms",
+            &self.upload_profile.maximum_millis().to_variant(),
+        );
+        stats.set(
+            "total_visible_fill_ms",
+            &(self
+                .fill_started
+                .map(|started| started.elapsed().as_micros())
+                .unwrap_or(self.last_fill_micros) as f64
+                / 1000.0)
+                .to_variant(),
+        );
+        stats
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ChunkCoordKey, ChunkKey, advance_generation_revision, is_current_revision};
+
+    #[test]
+    fn changed_generation_revision_rejects_stale_results() {
+        let previous = 18;
+        let current = advance_generation_revision(previous);
+        assert_ne!(previous, current);
+        assert!(!is_current_revision(previous, current));
+        assert!(is_current_revision(current, current));
+    }
+
+    #[test]
+    fn cache_identity_distinguishes_geometry_configurations() {
+        let base = ChunkKey {
+            seed: 4,
+            coord: ChunkCoordKey { x: -1, z: 2 },
+            settings: 9,
+            chunk_size_bits: 32.0_f64.to_bits(),
+            chunk_resolution: 128,
+        };
+        let changed_size = ChunkKey {
+            chunk_size_bits: 24.0_f64.to_bits(),
+            ..base
+        };
+        let changed_resolution = ChunkKey {
+            chunk_resolution: 64,
+            ..base
+        };
+        assert!(base != changed_size);
+        assert!(base != changed_resolution);
     }
 }

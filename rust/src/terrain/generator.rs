@@ -6,11 +6,45 @@ use super::{
     noise::ValueNoise2,
 };
 
-pub const CHUNK_RESOLUTION: usize = 128;
-pub const CHUNK_SIZE: f64 = 32.0;
+pub const DEFAULT_CHUNK_RESOLUTION: usize = 128;
+pub const DEFAULT_CHUNK_SIZE: f64 = 32.0;
+pub const MIN_CHUNK_RESOLUTION: usize = 1;
+pub const MAX_CHUNK_RESOLUTION: usize = 512;
+pub const MIN_CHUNK_SIZE: f64 = 1.0;
+pub const MAX_CHUNK_SIZE: f64 = 512.0;
 const WORLD_SCALE: f64 = 10.0;
 const SHADOW_STRIDE: usize = 2;
 const SHADOW_MARGIN: usize = 2;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ChunkConfig {
+    pub size: f64,
+    pub resolution: usize,
+}
+
+impl Default for ChunkConfig {
+    fn default() -> Self {
+        Self {
+            size: DEFAULT_CHUNK_SIZE,
+            resolution: DEFAULT_CHUNK_RESOLUTION,
+        }
+    }
+}
+
+impl ChunkConfig {
+    pub fn sanitized(self) -> Self {
+        Self {
+            size: if self.size.is_finite() {
+                self.size.clamp(MIN_CHUNK_SIZE, MAX_CHUNK_SIZE)
+            } else {
+                DEFAULT_CHUNK_SIZE
+            },
+            resolution: self
+                .resolution
+                .clamp(MIN_CHUNK_RESOLUTION, MAX_CHUNK_RESOLUTION),
+        }
+    }
+}
 
 #[derive(Clone)]
 pub struct TerrainData {
@@ -199,21 +233,34 @@ impl WorldSampler {
 }
 
 pub fn generate(seed: u32, chunk_x: i32, chunk_z: i32, settings: &TerrainSettings) -> TerrainData {
+    generate_with_config(seed, chunk_x, chunk_z, settings, ChunkConfig::default())
+}
+
+pub fn generate_with_config(
+    seed: u32,
+    chunk_x: i32,
+    chunk_z: i32,
+    settings: &TerrainSettings,
+    config: ChunkConfig,
+) -> TerrainData {
     let started = Instant::now();
     let settings = settings.clone().sanitized();
-    let resolution = CHUNK_RESOLUTION;
+    let config = config.sanitized();
+    let resolution = config.resolution;
     let side = resolution + 1;
     let padded_side = side + 4;
-    let spacing = CHUNK_SIZE / resolution as f64;
+    let spacing = config.size / resolution as f64;
+    let origin_x = chunk_x as f64 * config.size - config.size * 0.5;
+    let origin_z = chunk_z as f64 * config.size - config.size * 0.5;
     let mut sampler = WorldSampler::new(seed, &settings);
     let mut padded_heights = vec![0.0_f32; padded_side * padded_side];
     let biome_count = settings.biomes.len();
     let mut vertex_weights = vec![0.0_f64; side * side * biome_count];
 
     for row in 0..padded_side {
-        let world_z = chunk_z as f64 * CHUNK_SIZE + (row as f64 - 2.0) * spacing;
+        let world_z = origin_z + (row as f64 - 2.0) * spacing;
         for column in 0..padded_side {
-            let world_x = chunk_x as f64 * CHUNK_SIZE + (column as f64 - 2.0) * spacing;
+            let world_x = origin_x + (column as f64 - 2.0) * spacing;
             padded_heights[row * padded_side + column] =
                 sampler.height(world_x, world_z, &settings) as f32;
             if (2..side + 2).contains(&row) && (2..side + 2).contains(&column) {
@@ -237,10 +284,10 @@ pub fn generate(seed: u32, chunk_x: i32, chunk_z: i32, settings: &TerrainSetting
     let mut shadow_samples = vec![0.0_f32; shadow_side * shadow_side];
     for shadow_row in 0..shadow_side {
         let grid_row = shadow_row as i64 * SHADOW_STRIDE as i64 - SHADOW_MARGIN as i64;
-        let world_z = chunk_z as f64 * CHUNK_SIZE + grid_row as f64 * spacing;
+        let world_z = origin_z + grid_row as f64 * spacing;
         for shadow_column in 0..shadow_side {
             let grid_column = shadow_column as i64 * SHADOW_STRIDE as i64 - SHADOW_MARGIN as i64;
-            let world_x = chunk_x as f64 * CHUNK_SIZE + grid_column as f64 * spacing;
+            let world_x = origin_x + grid_column as f64 * spacing;
             let terrain_height = sampler.height(world_x, world_z, &settings);
             let mut in_shadow = false;
             for step in 1..=12 {
@@ -259,9 +306,9 @@ pub fn generate(seed: u32, chunk_x: i32, chunk_z: i32, settings: &TerrainSetting
     }
 
     for row in 0..side {
-        let world_z = chunk_z as f64 * CHUNK_SIZE + row as f64 * spacing;
+        let world_z = origin_z + row as f64 * spacing;
         for column in 0..side {
-            let world_x = chunk_x as f64 * CHUNK_SIZE + column as f64 * spacing;
+            let world_x = origin_x + column as f64 * spacing;
             let index = (row + 2) * padded_side + column + 2;
             let height = padded_heights[index];
             let slope_x =
@@ -320,7 +367,7 @@ pub fn generate(seed: u32, chunk_x: i32, chunk_z: i32, settings: &TerrainSetting
 
     TerrainData {
         resolution,
-        size: CHUNK_SIZE as f32,
+        size: config.size as f32,
         chunk_x,
         chunk_z,
         heights,
@@ -374,16 +421,19 @@ fn smoothstep(edge0: f32, edge1: f32, value: f32) -> f32 {
 
 #[cfg(test)]
 mod tests {
-    use super::{CHUNK_RESOLUTION, CHUNK_SIZE, TerrainSettings, WorldSampler, generate};
+    use super::{
+        ChunkConfig, DEFAULT_CHUNK_RESOLUTION, DEFAULT_CHUNK_SIZE, TerrainSettings, WorldSampler,
+        generate, generate_with_config,
+    };
     use crate::terrain::biomes::biome_settings::{BiomeAppearance, BiomeFields, BiomeProfile};
     use crate::terrain::biomes::flat_meadow::settings::FlatMeadowSettings;
 
     #[test]
     fn chunks_have_reference_dimensions_and_surface_channels() {
         let terrain = generate(11, 0, 0, &TerrainSettings::default());
-        let expected_samples = (CHUNK_RESOLUTION + 1) * (CHUNK_RESOLUTION + 1);
+        let expected_samples = (DEFAULT_CHUNK_RESOLUTION + 1) * (DEFAULT_CHUNK_RESOLUTION + 1);
         assert_eq!(terrain.resolution, 128);
-        assert_eq!(terrain.size, 32.0);
+        assert_eq!(terrain.size, DEFAULT_CHUNK_SIZE as f32);
         assert_eq!(terrain.heights.len(), expected_samples);
         assert_eq!(terrain.normals.len(), expected_samples);
         assert_eq!(terrain.surface_data.len(), expected_samples);
@@ -411,9 +461,9 @@ mod tests {
         let center = generate(11, 0, 0, &settings);
         let east = generate(11, 1, 0, &settings);
         let north = generate(11, 0, -1, &settings);
-        let side = CHUNK_RESOLUTION + 1;
+        let side = DEFAULT_CHUNK_RESOLUTION + 1;
         for row in 0..side {
-            let center_index = row * side + CHUNK_RESOLUTION;
+            let center_index = row * side + DEFAULT_CHUNK_RESOLUTION;
             let east_index = row * side;
             assert_eq!(center.heights[center_index], east.heights[east_index]);
             assert_eq!(center.normals[center_index], east.normals[east_index]);
@@ -429,7 +479,7 @@ mod tests {
         }
         for column in 0..side {
             let center_index = column;
-            let north_index = CHUNK_RESOLUTION * side + column;
+            let north_index = DEFAULT_CHUNK_RESOLUTION * side + column;
             assert_eq!(center.heights[center_index], north.heights[north_index]);
             assert_eq!(center.normals[center_index], north.normals[north_index]);
             assert_eq!(
@@ -445,7 +495,43 @@ mod tests {
                 north.appearance[north_index]
             );
         }
-        assert_eq!(center.size, CHUNK_SIZE as f32);
+        assert_eq!(center.size, DEFAULT_CHUNK_SIZE as f32);
+    }
+
+    #[test]
+    fn configured_chunks_use_requested_dimensions_and_share_edges_at_signed_coords() {
+        let settings = TerrainSettings::default();
+        for config in [
+            ChunkConfig {
+                size: 12.5,
+                resolution: 8,
+            },
+            ChunkConfig {
+                size: 47.0,
+                resolution: 31,
+            },
+        ] {
+            let west = generate_with_config(23, -3, 2, &settings, config);
+            let east = generate_with_config(23, -2, 2, &settings, config);
+            let north = generate_with_config(23, -3, 1, &settings, config);
+            let side = config.resolution + 1;
+            assert_eq!(west.resolution, config.resolution);
+            assert_eq!(west.size, config.size as f32);
+            assert_eq!(west.heights.len(), side * side);
+
+            for row in 0..side {
+                let west_edge = row * side + config.resolution;
+                let east_edge = row * side;
+                assert_eq!(west.heights[west_edge], east.heights[east_edge]);
+                assert_eq!(west.normals[west_edge], east.normals[east_edge]);
+            }
+            for column in 0..side {
+                let south_edge = column;
+                let north_edge = config.resolution * side + column;
+                assert_eq!(west.heights[south_edge], north.heights[north_edge]);
+                assert_eq!(west.normals[south_edge], north.normals[north_edge]);
+            }
+        }
     }
 
     #[test]

@@ -140,3 +140,40 @@ pub fn build_mesh(data: &MeshData) -> Gd<ArrayMesh> {
     mesh.surface_set_material(0, &material);
     mesh
 }
+
+#[cfg(test)]
+mod tests {
+    use super::build_mesh_data;
+    use crate::terrain::generator::{ChunkConfig, TerrainSettings, generate_with_config};
+
+    #[test]
+    fn configured_resolution_has_expected_vertices_indices_and_extent() {
+        for config in [
+            ChunkConfig {
+                size: 18.0,
+                resolution: 6,
+            },
+            ChunkConfig {
+                size: 41.0,
+                resolution: 17,
+            },
+        ] {
+            let terrain = generate_with_config(9, -2, 3, &TerrainSettings::default(), config);
+            let mesh = build_mesh_data(&terrain);
+            let side = config.resolution + 1;
+            assert_eq!(mesh.vertices.len(), side * side);
+            assert_eq!(
+                mesh.indices.len(),
+                config.resolution * config.resolution * 6
+            );
+            assert_eq!(mesh.vertices[0][0], -(config.size as f32) * 0.5);
+            assert_eq!(mesh.vertices[0][2], -(config.size as f32) * 0.5);
+            assert_eq!(mesh.vertices[side * side - 1][0], config.size as f32 * 0.5);
+            assert_eq!(mesh.vertices[side * side - 1][2], config.size as f32 * 0.5);
+            assert_eq!(
+                terrain.triangle_count,
+                config.resolution * config.resolution * 2
+            );
+        }
+    }
+}

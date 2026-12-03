@@ -2,10 +2,11 @@ use std::{
     collections::HashSet,
     sync::{Arc, Condvar, Mutex, mpsc},
     thread::{self, JoinHandle},
+    time::Instant,
 };
 
 use super::{
-    generator::{self, TerrainSettings},
+    generator::{self, ChunkConfig, TerrainSettings},
     mesh::{self, MeshData},
 };
 
@@ -22,19 +23,46 @@ pub struct GenerationJob {
     pub seed: u32,
     pub coord: ChunkCoord,
     pub settings: TerrainSettings,
+    pub chunk_config: ChunkConfig,
     pub revision: u64,
     pub priority: u64,
+    pub profile: bool,
 }
 
 pub struct GenerationResult {
     pub seed: u32,
     pub coord: ChunkCoord,
     pub revision: u64,
+    pub generation_micros: u128,
+    pub mesh_data_micros: u128,
+    pub profiled: bool,
     pub mesh: Arc<MeshData>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+struct JobIdentity {
+    seed: u32,
+    coord: ChunkCoord,
+    revision: u64,
+}
+
+impl From<&GenerationJob> for JobIdentity {
+    fn from(job: &GenerationJob) -> Self {
+        Self {
+            seed: job.seed,
+            coord: job.coord,
+            revision: job.revision,
+        }
+    }
+}
+
+fn reserve_job_identity(active_jobs: &mut HashSet<JobIdentity>, job: &GenerationJob) -> bool {
+    active_jobs.insert(JobIdentity::from(job))
 }
 
 struct QueueState {
     jobs: Vec<GenerationJob>,
+    active_jobs: HashSet<JobIdentity>,
     shutdown: bool,
 }
 
@@ -54,6 +82,7 @@ impl WorkerPool {
         let queue = Arc::new(SharedQueue {
             state: Mutex::new(QueueState {
                 jobs: Vec::new(),
+                active_jobs: HashSet::new(),
                 shutdown: false,
             }),
             available: Condvar::new(),
@@ -89,6 +118,9 @@ impl WorkerPool {
         if state.shutdown || state.jobs.len() >= MAX_QUEUED_JOBS {
             return false;
         }
+        if !reserve_job_identity(&mut state.active_jobs, &job) {
+            return false;
+        }
         state.jobs.push(job);
         self.queue.available.notify_one();
         true
@@ -106,19 +138,36 @@ impl WorkerPool {
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let mut retained = Vec::with_capacity(state.jobs.len());
         let mut discarded = Vec::new();
+        let mut discarded_identities = Vec::new();
         for job in state.jobs.drain(..) {
             if job.revision == revision && required.contains(&(job.coord.x, job.coord.z)) {
                 retained.push(job);
             } else {
+                discarded_identities.push(JobIdentity::from(&job));
                 discarded.push(job);
             }
         }
         state.jobs = retained;
+        for identity in discarded_identities {
+            state.active_jobs.remove(&identity);
+        }
         discarded
     }
 
     pub fn drain_results(&self) -> impl Iterator<Item = GenerationResult> + '_ {
         self.results.try_iter()
+    }
+
+    pub fn queue_stats(&self) -> (usize, usize) {
+        let state = self
+            .queue
+            .state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        (
+            state.jobs.len(),
+            state.active_jobs.len().saturating_sub(state.jobs.len()),
+        )
     }
 }
 
@@ -166,18 +215,66 @@ fn worker_loop(queue: Arc<SharedQueue>, results: mpsc::Sender<GenerationResult>)
             state.jobs.swap_remove(next_index)
         };
 
-        let data = generator::generate(job.seed, job.coord.x, job.coord.z, &job.settings);
+        let identity = JobIdentity::from(&job);
+        let data = generator::generate_with_config(
+            job.seed,
+            job.coord.x,
+            job.coord.z,
+            &job.settings,
+            job.chunk_config,
+        );
+        let mesh_started = job.profile.then(Instant::now);
         let mesh = Arc::new(mesh::build_mesh_data(&data));
+        let mesh_data_micros = mesh_started
+            .map(|started| started.elapsed().as_micros())
+            .unwrap_or_default();
+        queue
+            .state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .active_jobs
+            .remove(&identity);
         if results
             .send(GenerationResult {
                 seed: job.seed,
                 coord: job.coord,
                 revision: job.revision,
+                generation_micros: data.generation_micros,
+                mesh_data_micros,
+                profiled: job.profile,
                 mesh,
             })
             .is_err()
         {
             return;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashSet;
+
+    use super::{GenerationJob, reserve_job_identity};
+    use crate::terrain::generator::{ChunkConfig, TerrainSettings};
+
+    fn job(revision: u64) -> GenerationJob {
+        GenerationJob {
+            seed: 7,
+            coord: super::ChunkCoord { x: -3, z: 4 },
+            settings: TerrainSettings::default(),
+            chunk_config: ChunkConfig::default(),
+            revision,
+            priority: 0,
+            profile: false,
+        }
+    }
+
+    #[test]
+    fn queued_or_running_chunk_identity_cannot_be_submitted_twice() {
+        let mut active_jobs = HashSet::new();
+        assert!(reserve_job_identity(&mut active_jobs, &job(11)));
+        assert!(!reserve_job_identity(&mut active_jobs, &job(11)));
+        assert!(reserve_job_identity(&mut active_jobs, &job(12)));
     }
 }
