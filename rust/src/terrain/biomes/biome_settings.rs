@@ -13,10 +13,10 @@ pub struct BiomeAppearance {
 impl Default for BiomeAppearance {
     fn default() -> Self {
         Self {
-            base: [1.0; 4],
-            secondary: [1.0; 4],
-            highlight: [1.0; 4],
-            shadow: [1.0; 4],
+            base: [0.3451, 0.6314, 0.1804, 1.0],
+            secondary: [0.8314, 0.7216, 0.2431, 1.0],
+            highlight: [0.9412, 0.8627, 0.4471, 1.0],
+            shadow: [0.0941, 0.2392, 0.1098, 1.0],
         }
     }
 }

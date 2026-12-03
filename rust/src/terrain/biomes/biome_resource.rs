@@ -42,10 +42,10 @@ impl IResource for GiloBiomeSettings {
             blend_width: 0.1,
             height_influence: 1.0,
             surface_variation_influence: 1.0,
-            base_color: Color::WHITE,
-            secondary_color: Color::WHITE,
-            highlight_color: Color::WHITE,
-            shadow_color: Color::WHITE,
+            base_color: Color::from_rgba(0.3451, 0.6314, 0.1804, 1.0),
+            secondary_color: Color::from_rgba(0.8314, 0.7216, 0.2431, 1.0),
+            highlight_color: Color::from_rgba(0.9412, 0.8627, 0.4471, 1.0),
+            shadow_color: Color::from_rgba(0.0941, 0.2392, 0.1098, 1.0),
         }
     }
 }

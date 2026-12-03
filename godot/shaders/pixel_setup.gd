@@ -29,7 +29,9 @@ func _ready() -> void:
 			img.set_pixel(x, y, Color(PALETTES[y][x]))
 	var tex := ImageTexture.create_from_image(img)
 	var off := Vector3(fmod(pixel_seed * 0.137, 97.0), fmod(pixel_seed * 0.291, 89.0), fmod(pixel_seed * 0.373, 83.0))
-	for m in [terrain_mat] + prop_mats:
+	if terrain_mat:
+		terrain_mat.set_shader_parameter("seed_off", off)
+	for m in prop_mats:
 		if m:
 			m.set_shader_parameter("palette_tex", tex)
 			m.set_shader_parameter("seed_off", off)

@@ -130,31 +130,71 @@ impl WorldSampler {
         surface: [f32; 4],
         normal: [f32; 3],
         shadow: f32,
+        height: f32,
+        edge_curvature: f32,
     ) -> [f32; 4] {
-        let mut tint = [1.0_f32; 4];
+        let mut color = [0.0_f32; 3];
+        let mut rock_weight = 0.0_f32;
         let mut total_weight = 0.0_f32;
-        for (biome, weight) in settings.biomes.iter().zip(weights.iter().copied()) {
-            let weight = weight as f32;
-            if weight <= 0.0 {
+        for (biome, biome_weight) in settings.biomes.iter().zip(weights.iter().copied()) {
+            let biome_weight = biome_weight as f32;
+            if biome_weight <= 0.0 {
                 continue;
             }
             let appearance = biome.appearance;
-            let secondary_weight =
-                (surface[0] * biome.surface_variation_influence as f32).clamp(0.0, 1.0);
-            let highlight_weight = normal[1].clamp(0.0, 1.0) * (1.0 - shadow * 0.5);
-            for channel in 0..4 {
-                let base = mix(
-                    appearance.base[channel],
-                    appearance.secondary[channel],
-                    secondary_weight,
-                );
-                let lit = mix(appearance.shadow[channel], base, 1.0 - shadow);
-                let color = mix(lit, appearance.highlight[channel], highlight_weight);
-                tint[channel] += (color - 1.0) * weight;
+            let variation = biome.surface_variation_influence as f32;
+            let gold_signal = (surface[0] - 0.5) * 1.1 * variation
+                + ((height - 0.35) * 0.6).clamp(-0.3, 0.3)
+                + edge_curvature.clamp(-0.2, 0.2);
+            let golden_coverage = match &biome.profile {
+                super::biomes::biome_settings::BiomeProfile::FlatMeadow(profile) => {
+                    profile.golden_coverage as f32
+                }
+            };
+            let gold_threshold = 0.35 - golden_coverage * 0.7;
+            let gold_weight =
+                smoothstep(gold_threshold - 0.045, gold_threshold + 0.045, gold_signal);
+            let ground = mix_color(appearance.base, appearance.secondary, gold_weight);
+            let green_shadow =
+                (1.0 - gold_weight) * (1.0 - smoothstep(-0.18, -0.10, edge_curvature)) * 0.8;
+            let shadow_weight = (shadow * 0.35 + green_shadow).clamp(0.0, 0.85);
+            let lit_ground = mix_color(ground, appearance.shadow, shadow_weight);
+            let highlight_weight = smoothstep(0.975, 0.995, surface[1])
+                * normal[1].clamp(0.0, 1.0)
+                * (1.0 - shadow * 0.5);
+            let ground_color = mix_color(lit_ground, appearance.highlight, highlight_weight);
+
+            let (rock_base, rock_secondary) = match &biome.profile {
+                super::biomes::biome_settings::BiomeProfile::FlatMeadow(profile) => {
+                    (profile.rock_base_color, profile.rock_secondary_color)
+                }
+            };
+            let rock_color = mix_color(
+                rock_base,
+                rock_secondary,
+                smoothstep(0.45, 0.55, surface[2]),
+            );
+            let rock_threshold = 0.84 + (surface[1] - 0.5) * 0.06;
+            let rock_mix =
+                1.0 - smoothstep(rock_threshold - 0.035, rock_threshold + 0.035, normal[1]);
+            let biome_color = mix_color(ground_color, rock_color, rock_mix);
+            for channel in 0..3 {
+                color[channel] += biome_color[channel] * biome_weight;
             }
-            total_weight += weight;
+            rock_weight += rock_mix * biome_weight;
+            total_weight += biome_weight;
         }
-        if total_weight == 0.0 { [1.0; 4] } else { tint }
+        if total_weight < 1.0 {
+            let fallback = settings
+                .biomes
+                .first()
+                .map(|biome| biome.appearance.base)
+                .unwrap_or([0.3451, 0.6314, 0.1804, 1.0]);
+            for channel in 0..3 {
+                color[channel] += fallback[channel] * (1.0 - total_weight);
+            }
+        }
+        [color[0], color[1], color[2], rock_weight.clamp(0.0, 1.0)]
     }
 }
 
@@ -264,7 +304,15 @@ pub fn generate(seed: u32, chunk_x: i32, chunk_z: i32, settings: &TerrainSetting
             let weights = &vertex_weights[weight_start..weight_start + biome_count];
             let mut material = sampler.surface_data(world_x, world_z, &settings, weights);
             material[3] = edge_curvature;
-            appearance.push(sampler.appearance(&settings, weights, material, normal, shadow));
+            appearance.push(sampler.appearance(
+                &settings,
+                weights,
+                material,
+                normal,
+                shadow,
+                height,
+                edge_curvature,
+            ));
             surface_data.push(material);
             surface_aux.push([shadow, edge_curvature]);
         }
@@ -308,6 +356,20 @@ fn normalize(vector: [f64; 3]) -> [f64; 3] {
 
 fn mix(start: f32, end: f32, weight: f32) -> f32 {
     start + (end - start) * weight
+}
+
+fn mix_color(start: [f32; 4], end: [f32; 4], weight: f32) -> [f32; 4] {
+    [
+        mix(start[0], end[0], weight),
+        mix(start[1], end[1], weight),
+        mix(start[2], end[2], weight),
+        mix(start[3], end[3], weight),
+    ]
+}
+
+fn smoothstep(edge0: f32, edge1: f32, value: f32) -> f32 {
+    let t = ((value - edge0) / (edge1 - edge0)).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
 }
 
 #[cfg(test)]
@@ -492,11 +554,49 @@ mod tests {
         sampler.prepare_weights(&settings, fields);
         let weights = sampler.weights.clone();
 
-        let color = sampler.appearance(&settings, &weights, [0.5; 4], [0.0, 1.0, 0.0], 0.0);
+        let color = sampler.appearance(
+            &settings,
+            &weights,
+            [0.5; 4],
+            [0.0, 1.0, 0.0],
+            0.0,
+            0.35,
+            0.0,
+        );
 
         assert!((color[0] - 0.5).abs() < 1e-6);
         assert!((color[1] - 0.5).abs() < 1e-6);
         assert!((color[2] - 0.5).abs() < 1e-6);
-        assert!((color[3] - 1.0).abs() < 1e-6);
+        assert_eq!(color[3], 0.0);
+    }
+
+    #[test]
+    fn steep_surfaces_use_the_biome_owned_rock_palette() {
+        let settings = TerrainSettings::default();
+        let mut sampler = WorldSampler::new(11, &settings);
+        let fields = BiomeFields {
+            elevation: 0.5,
+            erosion: 0.0,
+            temperature: 0.0,
+            humidity: 0.0,
+        };
+        sampler.prepare_weights(&settings, fields);
+
+        let color = sampler.appearance(
+            &settings,
+            &sampler.weights,
+            [0.5, 0.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+            0.0,
+            0.35,
+            0.0,
+        );
+
+        let super::super::biomes::biome_settings::BiomeProfile::FlatMeadow(profile) =
+            &settings.biomes[0].profile;
+        assert!(color[3] > 0.99);
+        assert!((color[0] - profile.rock_base_color[0]).abs() < 1e-6);
+        assert!((color[1] - profile.rock_base_color[1]).abs() < 1e-6);
+        assert!((color[2] - profile.rock_base_color[2]).abs() < 1e-6);
     }
 }
