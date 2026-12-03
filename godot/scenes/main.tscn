@@ -5,6 +5,7 @@
 [ext_resource type="Script" uid="uid://c6icr6bfoh6h4" path="res://scripts/UI/Debugger/debug_output_panel.gd" id="3_tipki"]
 [ext_resource type="Script" uid="uid://biq73jgafexx8" path="res://scripts/camera_controller.gd" id="4_85g3d"]
 [ext_resource type="FontFile" uid="uid://c05qvvi3tfqgl" path="res://resources/fonts/Monocraft-ttf/weights/Monocraft-Light.ttf" id="4_tefeu"]
+[ext_resource type="Shader" uid="uid://bbb6i4mwroxop" path="res://shaders/tilt_shift.gdshader" id="5_tefeu"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_terrain"]
 render_priority = 0
@@ -23,6 +24,15 @@ bg_color = Color(0.101960786, 0.101960786, 0.101960786, 0.77254903)
 
 [sub_resource type="Theme" id="Theme_lquwl"]
 Panel/styles/panel = SubResource("StyleBoxFlat_1bvp3")
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_tefeu"]
+shader = ExtResource("5_tefeu")
+shader_parameter/limit = 0.1650000078375
+shader_parameter/blur = 1.2770000606575
+shader_parameter/intensity = 0.14
+shader_parameter/debug = false
+
+[sub_resource type="ViewportTexture" id="ViewportTexture_tefeu"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_o6xl0"]
 render_priority = 0
@@ -101,6 +111,18 @@ theme_override_constants/margin_bottom = 14
 layout_mode = 2
 theme_override_fonts/normal_font = ExtResource("4_tefeu")
 
+[node name="TextureRect" type="TextureRect" parent="UI/CanvasLayer/Control" unique_id=118614093]
+texture_filter = 1
+material = SubResource("ShaderMaterial_tefeu")
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = SubResource("ViewportTexture_tefeu")
+
 [node name="Render" type="Node" parent="." unique_id=1437934213]
 
 [node name="SubViewportContainer" type="SubViewportContainer" parent="Render" unique_id=448043703]
@@ -145,7 +167,7 @@ profiling_enabled = true
 [node name="House_example" type="Node" parent="." unique_id=433550656]
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="House_example" unique_id=1132416789]
-transform = Transform3D(0.21213204, 0, 0.21213204, 0, 0.3, 0, -0.21213204, 0, 0.21213204, 0.00201869, 0.9630328, -0.0072903633)
+transform = Transform3D(0.35355338, 0, 0.35355338, 0, 0.5, 0, -0.35355338, 0, 0.35355338, 0.00201869, 0.2630328, -0.0072903633)
 mesh = SubResource("BoxMesh_ffe5y")
 surface_material_override/0 = SubResource("StandardMaterial3D_006t5")
 
