@@ -546,7 +546,7 @@ mod tests {
 
         let mut changed = baseline.clone();
         changed.biomes[0].profile = BiomeProfile::FlatMeadow(FlatMeadowSettings {
-            landform_spacing: 11.0,
+            broad_variation_strength: 1.1,
             ..FlatMeadowSettings::default()
         });
         assert_ne!(baseline.signature(), changed.signature());

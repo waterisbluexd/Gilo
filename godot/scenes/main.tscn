@@ -14,6 +14,15 @@ shader_parameter/seed_off = Vector3(32.885, 44.055, 75.665)
 shader_parameter/pixel_world = 0.03
 shader_parameter/light_dir = Vector3(-0.45, 0.052, -0.612)
 shader_parameter/edge_light = 1.0
+shader_parameter/grass_broad_scale = 0.22
+shader_parameter/grass_medium_scale = 0.6
+shader_parameter/grass_fine_scale = 0.9
+shader_parameter/grass_broad_influence = 0.1
+shader_parameter/grass_medium_influence = 0.04
+shader_parameter/grass_fine_influence = 0.05
+shader_parameter/grass_dither_strength = 0.22
+shader_parameter/grass_dither_pixel_size = 0.12
+shader_parameter/grass_texture_contrast = 1.0
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_1bvp3"]
 content_margin_left = 0.0
@@ -41,20 +50,31 @@ shader_parameter/seed_off = Vector3(0, 0, 0)
 shader_parameter/pixel_world = 0.03
 shader_parameter/light_dir = Vector3(-0.45, 0.62, -0.55)
 shader_parameter/edge_light = 0.7
+shader_parameter/grass_broad_scale = 0.22
+shader_parameter/grass_medium_scale = 0.6
+shader_parameter/grass_fine_scale = 0.9
+shader_parameter/grass_broad_influence = 0.1
+shader_parameter/grass_medium_influence = 0.04
+shader_parameter/grass_fine_influence = 0.05
+shader_parameter/grass_dither_strength = 0.22
+shader_parameter/grass_dither_pixel_size = 0.12
+shader_parameter/grass_texture_contrast = 1.0
 
 [sub_resource type="GiloBiomeSettings" id="GiloBiomeSettings_tefeu"]
+blend_width = 0.27
+height_influence = 1.28
+surface_variation_influence = 0.0
 base_color = Color(0.6117647, 0.6666667, 0.03137255, 1)
 secondary_color = Color(0.53333336, 0.58431375, 0.02745098, 1)
 highlight_color = Color(0.6102935, 0.66798496, 0.03249211, 1)
 
 [sub_resource type="GiloFlatMeadowSettings" id="GiloFlatMeadowSettings_o6xl0"]
-landform_radius_min = 0.2
-landform_radius_max = 0.2
-landform_height_variation = 0.0
-landform_aspect_min = 0.7000000000000001
-landform_aspect_max = 0.98
-broad_variation_strength = 1.19
-terrain_height_scale = 1.34
+medium_variation_strength = 0.0
+fine_variation_strength = 0.0
+plateau_influence = 0.0
+plateau_softness = 0.08
+terrain_height_scale = 3.0
+noise_scale = 8.0
 
 [sub_resource type="GiloFlatMeadowBiome" id="GiloFlatMeadowBiome_tipki"]
 biome_settings = SubResource("GiloBiomeSettings_tefeu")

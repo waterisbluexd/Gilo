@@ -6,14 +6,6 @@ use godot::{classes::Resource, prelude::*};
 pub struct FlatMeadowSettings {
     /// Neutral local baseline; values above or below 5 shift the biome profile.
     pub base_height: f64,
-    pub landform_spacing: f64,
-    pub landform_radius_min: f64,
-    pub landform_radius_max: f64,
-    pub landform_height_variation: f64,
-    pub landform_aspect_min: f64,
-    pub landform_aspect_max: f64,
-    pub landform_core_fraction: f64,
-    pub domain_warp_strength: f64,
     pub broad_variation_strength: f64,
     pub medium_variation_strength: f64,
     pub fine_variation_strength: f64,
@@ -30,14 +22,6 @@ impl Default for FlatMeadowSettings {
     fn default() -> Self {
         Self {
             base_height: 5.0,
-            landform_spacing: 8.5,
-            landform_radius_min: 0.38,
-            landform_radius_max: 0.68,
-            landform_height_variation: 1.2,
-            landform_aspect_min: 0.78,
-            landform_aspect_max: 1.28,
-            landform_core_fraction: 0.28,
-            domain_warp_strength: 0.12,
             broad_variation_strength: 0.48,
             medium_variation_strength: 0.10,
             fine_variation_strength: 0.025,
@@ -56,18 +40,6 @@ impl FlatMeadowSettings {
     pub fn sanitized(self) -> Self {
         Self {
             base_height: self.base_height.clamp(-20.0, 40.0),
-            landform_spacing: self.landform_spacing.clamp(3.4, 24.0),
-            landform_radius_min: self.landform_radius_min.clamp(0.2, 0.75),
-            landform_radius_max: self
-                .landform_radius_max
-                .clamp(self.landform_radius_min.clamp(0.2, 0.75), 0.82),
-            landform_height_variation: self.landform_height_variation.clamp(0.0, 3.0),
-            landform_aspect_min: self.landform_aspect_min.clamp(0.65, 1.0),
-            landform_aspect_max: self
-                .landform_aspect_max
-                .clamp(self.landform_aspect_min.clamp(0.65, 1.0), 1.45),
-            landform_core_fraction: self.landform_core_fraction.clamp(0.0, 0.7),
-            domain_warp_strength: self.domain_warp_strength.clamp(0.0, 0.35),
             broad_variation_strength: self.broad_variation_strength.clamp(0.0, 1.5),
             medium_variation_strength: self.medium_variation_strength.clamp(0.0, 0.4),
             fine_variation_strength: self.fine_variation_strength.clamp(0.0, 0.15),
@@ -84,14 +56,6 @@ impl FlatMeadowSettings {
     pub fn hash<H: Hasher>(self, state: &mut H) {
         let value = self.sanitized();
         value.base_height.to_bits().hash(state);
-        value.landform_spacing.to_bits().hash(state);
-        value.landform_radius_min.to_bits().hash(state);
-        value.landform_radius_max.to_bits().hash(state);
-        value.landform_height_variation.to_bits().hash(state);
-        value.landform_aspect_min.to_bits().hash(state);
-        value.landform_aspect_max.to_bits().hash(state);
-        value.landform_core_fraction.to_bits().hash(state);
-        value.domain_warp_strength.to_bits().hash(state);
         value.broad_variation_strength.to_bits().hash(state);
         value.medium_variation_strength.to_bits().hash(state);
         value.fine_variation_strength.to_bits().hash(state);
@@ -114,22 +78,6 @@ pub struct GiloFlatMeadowSettings {
     base: Base<Resource>,
     #[export(range = (-20.0, 40.0, 0.1))]
     pub base_height: f64,
-    #[export(range = (3.4, 24.0, 0.1))]
-    pub landform_spacing: f64,
-    #[export(range = (0.2, 0.75, 0.01))]
-    pub landform_radius_min: f64,
-    #[export(range = (0.2, 0.82, 0.01))]
-    pub landform_radius_max: f64,
-    #[export(range = (0.0, 3.0, 0.01))]
-    pub landform_height_variation: f64,
-    #[export(range = (0.65, 1.0, 0.01))]
-    pub landform_aspect_min: f64,
-    #[export(range = (0.65, 1.45, 0.01))]
-    pub landform_aspect_max: f64,
-    #[export(range = (0.0, 0.7, 0.01))]
-    pub landform_core_fraction: f64,
-    #[export(range = (0.0, 0.35, 0.01))]
-    pub domain_warp_strength: f64,
     #[export(range = (0.0, 1.5, 0.01))]
     pub broad_variation_strength: f64,
     #[export(range = (0.0, 0.4, 0.01))]
@@ -159,14 +107,6 @@ impl IResource for GiloFlatMeadowSettings {
         Self {
             base,
             base_height: defaults.base_height,
-            landform_spacing: defaults.landform_spacing,
-            landform_radius_min: defaults.landform_radius_min,
-            landform_radius_max: defaults.landform_radius_max,
-            landform_height_variation: defaults.landform_height_variation,
-            landform_aspect_min: defaults.landform_aspect_min,
-            landform_aspect_max: defaults.landform_aspect_max,
-            landform_core_fraction: defaults.landform_core_fraction,
-            domain_warp_strength: defaults.domain_warp_strength,
             broad_variation_strength: defaults.broad_variation_strength,
             medium_variation_strength: defaults.medium_variation_strength,
             fine_variation_strength: defaults.fine_variation_strength,
@@ -185,14 +125,6 @@ impl GiloFlatMeadowSettings {
     pub fn snapshot(&self) -> FlatMeadowSettings {
         FlatMeadowSettings {
             base_height: self.base_height,
-            landform_spacing: self.landform_spacing,
-            landform_radius_min: self.landform_radius_min,
-            landform_radius_max: self.landform_radius_max,
-            landform_height_variation: self.landform_height_variation,
-            landform_aspect_min: self.landform_aspect_min,
-            landform_aspect_max: self.landform_aspect_max,
-            landform_core_fraction: self.landform_core_fraction,
-            domain_warp_strength: self.domain_warp_strength,
             broad_variation_strength: self.broad_variation_strength,
             medium_variation_strength: self.medium_variation_strength,
             fine_variation_strength: self.fine_variation_strength,
