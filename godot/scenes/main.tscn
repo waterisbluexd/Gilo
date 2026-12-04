@@ -14,15 +14,6 @@ shader_parameter/seed_off = Vector3(32.885, 44.055, 75.665)
 shader_parameter/pixel_world = 0.03
 shader_parameter/light_dir = Vector3(-0.45, 0.052, -0.612)
 shader_parameter/edge_light = 1.0
-shader_parameter/grass_broad_scale = 0.22
-shader_parameter/grass_medium_scale = 0.6
-shader_parameter/grass_fine_scale = 0.9
-shader_parameter/grass_broad_influence = 0.1
-shader_parameter/grass_medium_influence = 0.04
-shader_parameter/grass_fine_influence = 0.05
-shader_parameter/grass_dither_strength = 0.22
-shader_parameter/grass_dither_pixel_size = 0.12
-shader_parameter/grass_texture_contrast = 1.0
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_1bvp3"]
 content_margin_left = 0.0
@@ -50,15 +41,6 @@ shader_parameter/seed_off = Vector3(0, 0, 0)
 shader_parameter/pixel_world = 0.03
 shader_parameter/light_dir = Vector3(-0.45, 0.62, -0.55)
 shader_parameter/edge_light = 0.7
-shader_parameter/grass_broad_scale = 0.22
-shader_parameter/grass_medium_scale = 0.6
-shader_parameter/grass_fine_scale = 0.9
-shader_parameter/grass_broad_influence = 0.1
-shader_parameter/grass_medium_influence = 0.04
-shader_parameter/grass_fine_influence = 0.05
-shader_parameter/grass_dither_strength = 0.22
-shader_parameter/grass_dither_pixel_size = 0.12
-shader_parameter/grass_texture_contrast = 1.0
 
 [sub_resource type="GiloBiomeSettings" id="GiloBiomeSettings_tefeu"]
 blend_width = 0.27
@@ -181,6 +163,7 @@ smoothing = 10.25
 [node name="Meshes" type="Node" parent="." unique_id=144886688]
 
 [node name="GiloChunkManager" type="GiloChunkManager" parent="Meshes" unique_id=453746174]
+chunk_resolution = 64
 camera_path = NodePath("../../Render/SubViewportContainer/SubViewport/Camera_Pivot/Camera3D")
 terrain_material = SubResource("ShaderMaterial_o6xl0")
 config = SubResource("GiloTerrainConfig_tefeu")
@@ -189,7 +172,7 @@ profiling_enabled = true
 [node name="House_example" type="Node" parent="." unique_id=433550656]
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="House_example" unique_id=1132416789]
-transform = Transform3D(0.35355338, 0, 0.35355338, 0, 0.5, 0, -0.35355338, 0, 0.35355338, 0.00201869, 1.7630328, -0.0072903633)
+transform = Transform3D(0.35355338, 0, 0.35355338, 0, 0.5, 0, -0.35355338, 0, 0.35355338, 0.00201869, 2.4330316, -0.0072903633)
 mesh = SubResource("BoxMesh_ffe5y")
 surface_material_override/0 = SubResource("StandardMaterial3D_006t5")
 

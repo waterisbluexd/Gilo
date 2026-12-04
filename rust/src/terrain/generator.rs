@@ -13,8 +13,9 @@ pub const MAX_CHUNK_RESOLUTION: usize = 512;
 pub const MIN_CHUNK_SIZE: f64 = 1.0;
 pub const MAX_CHUNK_SIZE: f64 = 512.0;
 const WORLD_SCALE: f64 = 10.0;
-const SHADOW_STRIDE: usize = 2;
+const SHADOW_STRIDE: usize = 4;
 const SHADOW_MARGIN: usize = 2;
+const SHADOW_RAY_STEPS: usize = 6;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ChunkConfig {
@@ -290,7 +291,7 @@ pub fn generate_with_config(
             let world_x = origin_x + grid_column as f64 * spacing;
             let terrain_height = sampler.height(world_x, world_z, &settings);
             let mut in_shadow = false;
-            for step in 1..=12 {
+            for step in 1..=SHADOW_RAY_STEPS {
                 let distance = step as f64 * 1.5 / WORLD_SCALE;
                 let sample_x = world_x + light[0] * distance;
                 let sample_z = world_z + light[2] * distance;
@@ -344,8 +345,8 @@ pub fn generate_with_config(
             let shadow = sample_shadow_grid(
                 &shadow_samples,
                 shadow_side,
-                column as f64 / SHADOW_STRIDE as f64 + 1.0,
-                row as f64 / SHADOW_STRIDE as f64 + 1.0,
+                (column as f64 + SHADOW_MARGIN as f64) / SHADOW_STRIDE as f64,
+                (row as f64 + SHADOW_MARGIN as f64) / SHADOW_STRIDE as f64,
             );
             let weight_start = (row * side + column) * biome_count;
             let weights = &vertex_weights[weight_start..weight_start + biome_count];

@@ -18,6 +18,7 @@ use super::{
 
 const DEFAULT_WORKERS: i64 = 2;
 const DEFAULT_CACHE_CAPACITY: i64 = 64;
+const UNLOAD_HYSTERESIS_CHUNKS: i32 = 2;
 
 #[derive(Clone, Copy, Eq, Hash, PartialEq)]
 struct ChunkKey {
@@ -74,6 +75,17 @@ impl MeshCache {
             }
         }
     }
+}
+
+fn cache_completed_mesh(
+    cache: &mut MeshCache,
+    key: ChunkKey,
+    mesh: Arc<MeshData>,
+    required: bool,
+    capacity: usize,
+) -> bool {
+    cache.insert(key, mesh, capacity);
+    required
 }
 
 #[derive(GodotClass)]
@@ -205,8 +217,12 @@ impl GiloChunkManager {
         let to_chunk = |world: f32| ((world + chunk_size * 0.5) / chunk_size).floor() as i32;
         let margin = self.view_margin_chunks.clamp(0, 8) as i32;
         let max_radius = self.max_stream_radius_chunks.clamp(1, 64) as i32;
-        let center_x = to_chunk(bounds.center.x);
-        let center_z = to_chunk(bounds.center.y);
+        let view_center = camera_ground_center(
+            camera,
+            (self.terrain_min_height + self.terrain_max_height) * 0.5,
+        );
+        let center_x = to_chunk(view_center.x);
+        let center_z = to_chunk(view_center.y);
         let min_x = (to_chunk(bounds.min.x) - margin).max(center_x - max_radius);
         let max_x = (to_chunk(bounds.max.x) + margin).min(center_x + max_radius);
         let min_z = (to_chunk(bounds.min.y) - margin).max(center_z - max_radius);
@@ -225,8 +241,12 @@ impl GiloChunkManager {
         let chunk_size = self.active_chunk_config.size as f32;
         let to_chunk = |world: f32| ((world + chunk_size * 0.5) / chunk_size).floor() as i32;
         let max_radius = self.max_stream_radius_chunks.clamp(1, 64) as i32;
-        let center_x = to_chunk(bounds.center.x);
-        let center_z = to_chunk(bounds.center.y);
+        let view_center = camera_ground_center(
+            camera,
+            (self.terrain_min_height + self.terrain_max_height) * 0.5,
+        );
+        let center_x = to_chunk(view_center.x);
+        let center_z = to_chunk(view_center.y);
         let min_x = to_chunk(bounds.min.x).max(center_x - max_radius);
         let max_x = to_chunk(bounds.max.x).min(center_x + max_radius);
         let min_z = to_chunk(bounds.min.y).max(center_z - max_radius);
@@ -254,6 +274,15 @@ impl GiloChunkManager {
             .iter()
             .map(|key| (key.coord.x, key.coord.z))
             .collect();
+        let required_bounds: Option<(i32, i32, i32, i32)> =
+            required_coords.iter().fold(None, |bounds, (x, z)| {
+                Some(match bounds {
+                    Some((min_x, max_x, min_z, max_z)) => {
+                        (min_x.min(*x), max_x.max(*x), min_z.min(*z), max_z.max(*z))
+                    }
+                    None => (*x, *x, *z, *z),
+                })
+            });
         if let Some(workers) = &self.workers {
             let discarded = workers.retain_queued(self.generation_revision, &required_coords);
             for job in discarded {
@@ -265,9 +294,16 @@ impl GiloChunkManager {
             .loaded
             .keys()
             .filter(|key| {
+                let outside_retention =
+                    required_bounds.map_or(true, |(min_x, max_x, min_z, max_z)| {
+                        key.coord.x < min_x - UNLOAD_HYSTERESIS_CHUNKS
+                            || key.coord.x > max_x + UNLOAD_HYSTERESIS_CHUNKS
+                            || key.coord.z < min_z - UNLOAD_HYSTERESIS_CHUNKS
+                            || key.coord.z > max_z + UNLOAD_HYSTERESIS_CHUNKS
+                    });
                 !self.required.contains(key)
                     && (key.chunk_size_bits != self.active_chunk_config.size.to_bits()
-                        || !required_coords.contains(&(key.coord.x, key.coord.z)))
+                        || outside_retention)
             })
             .copied()
             .collect();
@@ -302,11 +338,16 @@ impl GiloChunkManager {
                 }
             }
             self.observe_height_bounds(result.mesh.min_height, result.mesh.max_height);
-            if !self.required.contains(&key) {
+            let capacity = self.cache_capacity_chunks.clamp(1, 512) as usize;
+            if !cache_completed_mesh(
+                &mut self.cache,
+                key,
+                result.mesh.clone(),
+                self.required.contains(&key),
+                capacity,
+            ) {
                 continue;
             }
-            let capacity = self.cache_capacity_chunks.clamp(1, 512) as usize;
-            self.cache.insert(key, result.mesh.clone(), capacity);
             self.pending_keys.insert(key);
             self.pending_uploads.push_back((key, result.mesh));
         }
@@ -322,8 +363,10 @@ impl GiloChunkManager {
                     && !self.generating.contains(key)
             })
             .collect();
+        let center_height = (self.terrain_min_height + self.terrain_max_height) * 0.5;
+        let (camera_x, camera_z) =
+            center_chunk(camera, self.active_chunk_config.size as f32, center_height);
         needed.sort_unstable_by_key(|key| {
-            let (camera_x, camera_z) = center_chunk(camera, self.active_chunk_config.size as f32);
             let dx = key.coord.x as i64 - camera_x as i64;
             let dz = key.coord.z as i64 - camera_z as i64;
             dx * dx + dz * dz
@@ -336,7 +379,6 @@ impl GiloChunkManager {
                 self.pending_uploads.push_back((key, mesh_data));
                 continue;
             }
-            let (camera_x, camera_z) = center_chunk(camera, self.active_chunk_config.size as f32);
             let dx = key.coord.x as i64 - camera_x as i64;
             let dz = key.coord.z as i64 - camera_z as i64;
             let job = GenerationJob {
@@ -465,10 +507,24 @@ impl GiloChunkManager {
 
 #[derive(Clone, Copy)]
 struct GroundBounds {
-    center: Vector2,
     min: Vector2,
     max: Vector2,
 }
+
+const FRUSTUM_EDGES: [(usize, usize); 12] = [
+    (0, 1),
+    (1, 2),
+    (2, 3),
+    (3, 0),
+    (4, 5),
+    (5, 6),
+    (6, 7),
+    (7, 4),
+    (0, 4),
+    (1, 5),
+    (2, 6),
+    (3, 7),
+];
 
 fn camera_ground_bounds(camera: &Gd<Camera3D>, min_height: f32, max_height: f32) -> GroundBounds {
     let position = camera.get_global_position();
@@ -481,67 +537,74 @@ fn camera_ground_bounds(camera: &Gd<Camera3D>, min_height: f32, max_height: f32)
     let (half_width, half_height) = viewport
         .map(|viewport| viewport_dimensions(&viewport, camera.get_size()))
         .unwrap_or((camera.get_size() * 8.0 / 9.0, camera.get_size() * 0.5));
-    let mut min = Vector2::new(f32::INFINITY, f32::INFINITY);
-    let mut max = Vector2::new(f32::NEG_INFINITY, f32::NEG_INFINITY);
+    let mut corners = [Vector3::ZERO; 8];
     let near = camera.get_near();
     let far = camera.get_far();
-    let corners = [
-        Vector2::new(-1.0, -1.0),
-        Vector2::new(1.0, -1.0),
-        Vector2::new(1.0, 1.0),
-        Vector2::new(-1.0, 1.0),
-    ];
-    for terrain_height in [min_height, max_height] {
-        let mut polygon = corners.to_vec();
-        let mut clipped = Vec::with_capacity(8);
-        for index in 0..polygon.len() {
-            let current = polygon[index];
-            let previous = polygon[(index + polygon.len() - 1) % polygon.len()];
-            let current_y = position.y
-                + forward.y * near
-                + right.y * half_width * current.x
-                + up.y * half_height * current.y;
-            let previous_y = position.y
-                + forward.y * near
-                + right.y * half_width * previous.x
-                + up.y * half_height * previous.y;
-            let current_inside = current_y >= terrain_height;
-            let previous_inside = previous_y >= terrain_height;
-            if current_inside != previous_inside {
-                let t = (terrain_height - previous_y) / (current_y - previous_y);
-                clipped.push(previous + (current - previous) * t);
-            }
-            if current_inside {
-                clipped.push(current);
-            }
+    let screen_corners = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)];
+    for (depth_index, depth) in [near, far].into_iter().enumerate() {
+        let center = position + forward * depth;
+        for (index, (x, y)) in screen_corners.iter().copied().enumerate() {
+            corners[depth_index * 4 + index] =
+                center + right * (half_width * x) + up * (half_height * y);
         }
-        polygon.clear();
-        polygon.extend(clipped);
-        for screen_point in polygon {
-            let corner = position
-                + forward * near
-                + right * (half_width * screen_point.x)
-                + up * (half_height * screen_point.y);
-            let distance = (terrain_height - corner.y) / forward.y;
-            if distance < 0.0 || distance + near > far {
-                continue;
+    }
+
+    let fallback = camera_ground_center(camera, (min_height + max_height) * 0.5);
+    frustum_ground_bounds(&corners, min_height, max_height, fallback)
+}
+
+fn frustum_ground_bounds(
+    corners: &[Vector3; 8],
+    min_height: f32,
+    max_height: f32,
+    fallback: Vector2,
+) -> GroundBounds {
+    let mut min = Vector2::new(f32::INFINITY, f32::INFINITY);
+    let mut max = Vector2::new(f32::NEG_INFINITY, f32::NEG_INFINITY);
+    for terrain_height in [min_height, max_height] {
+        for (start, end) in FRUSTUM_EDGES {
+            let first = corners[start];
+            let second = corners[end];
+            let first_delta = first.y - terrain_height;
+            let second_delta = second.y - terrain_height;
+            if first_delta == 0.0 {
+                include_ground_point(first, &mut min, &mut max);
             }
-            let ground = corner + forward * distance;
-            min.x = min.x.min(ground.x);
-            min.y = min.y.min(ground.z);
-            max.x = max.x.max(ground.x);
-            max.y = max.y.max(ground.z);
+            if second_delta == 0.0 {
+                include_ground_point(second, &mut min, &mut max);
+            }
+            if (first_delta < 0.0 && second_delta > 0.0)
+                || (first_delta > 0.0 && second_delta < 0.0)
+            {
+                let amount = first_delta / (first_delta - second_delta);
+                include_ground_point(first + (second - first) * amount, &mut min, &mut max);
+            }
         }
     }
     if !min.x.is_finite() {
-        min = Vector2::new(position.x, position.z);
-        max = min;
+        min = fallback;
+        max = fallback;
     }
-    GroundBounds {
-        center: (min + max) * 0.5,
-        min,
-        max,
-    }
+    GroundBounds { min, max }
+}
+
+fn include_ground_point(point: Vector3, min: &mut Vector2, max: &mut Vector2) {
+    min.x = min.x.min(point.x);
+    min.y = min.y.min(point.z);
+    max.x = max.x.max(point.x);
+    max.y = max.y.max(point.z);
+}
+
+fn camera_ground_center(camera: &Gd<Camera3D>, terrain_height: f32) -> Vector2 {
+    let position = camera.get_global_position();
+    let forward = -camera.get_global_basis().transposed().rows[2];
+    let distance = if forward.y.abs() > f32::EPSILON {
+        ((terrain_height - position.y) / forward.y).clamp(camera.get_near(), camera.get_far())
+    } else {
+        camera.get_near()
+    };
+    let point = position + forward * distance;
+    Vector2::new(point.x, point.z)
 }
 
 fn viewport_dimensions(viewport: &Viewport, size: f32) -> (f32, f32) {
@@ -554,11 +617,11 @@ fn viewport_dimensions(viewport: &Viewport, size: f32) -> (f32, f32) {
     (size * aspect * 0.5, size * 0.5)
 }
 
-fn center_chunk(camera: &Gd<Camera3D>, chunk_size: f32) -> (i32, i32) {
-    let bounds = camera_ground_bounds(camera, 0.06, 2.4);
+fn center_chunk(camera: &Gd<Camera3D>, chunk_size: f32, terrain_height: f32) -> (i32, i32) {
+    let center = camera_ground_center(camera, terrain_height);
     (
-        ((bounds.center.x + chunk_size * 0.5) / chunk_size).floor() as i32,
-        ((bounds.center.y + chunk_size * 0.5) / chunk_size).floor() as i32,
+        ((center.x + chunk_size * 0.5) / chunk_size).floor() as i32,
+        ((center.y + chunk_size * 0.5) / chunk_size).floor() as i32,
     )
 }
 
@@ -711,7 +774,13 @@ impl GiloChunkManager {
 
 #[cfg(test)]
 mod tests {
-    use super::{ChunkCoordKey, ChunkKey, advance_generation_revision, is_current_revision};
+    use super::{
+        ChunkCoordKey, ChunkKey, MeshCache, advance_generation_revision, cache_completed_mesh,
+        frustum_ground_bounds, is_current_revision,
+    };
+    use crate::terrain::mesh::MeshData;
+    use godot::prelude::{Vector2, Vector3};
+    use std::sync::Arc;
 
     #[test]
     fn changed_generation_revision_rejects_stale_results() {
@@ -741,5 +810,55 @@ mod tests {
         };
         assert!(base != changed_size);
         assert!(base != changed_resolution);
+    }
+
+    #[test]
+    fn completed_mesh_is_cached_even_when_no_longer_required() {
+        let key = ChunkKey {
+            seed: 4,
+            coord: ChunkCoordKey { x: 2, z: -3 },
+            settings: 9,
+            chunk_size_bits: 32.0_f64.to_bits(),
+            chunk_resolution: 128,
+        };
+        let mesh = Arc::new(MeshData {
+            vertices: Vec::new(),
+            normals: Vec::new(),
+            colors: Vec::new(),
+            appearance: Vec::new(),
+            uv2: Vec::new(),
+            indices: Vec::new(),
+            min_height: 0.0,
+            max_height: 0.0,
+        });
+        let mut cache = MeshCache::default();
+
+        assert!(!cache_completed_mesh(
+            &mut cache,
+            key,
+            Arc::clone(&mesh),
+            false,
+            4,
+        ));
+        assert!(Arc::ptr_eq(&cache.get(key).unwrap(), &mesh));
+    }
+
+    #[test]
+    fn ground_bounds_include_intersections_at_the_far_frustum_face() {
+        let corners = [
+            Vector3::new(-1.0, 1.0, 1.0),
+            Vector3::new(1.0, 1.0, 1.0),
+            Vector3::new(1.0, 1.0, 3.0),
+            Vector3::new(-1.0, 1.0, 3.0),
+            Vector3::new(-3.0, -1.0, 7.0),
+            Vector3::new(3.0, -1.0, 7.0),
+            Vector3::new(3.0, -1.0, 9.0),
+            Vector3::new(-3.0, -1.0, 9.0),
+        ];
+
+        let bounds = frustum_ground_bounds(&corners, 0.0, 0.0, Vector2::ZERO);
+
+        assert_eq!(bounds.min, Vector2::new(-2.0, 4.0));
+        assert_eq!(bounds.max, Vector2::new(2.0, 6.0));
     }
 }
