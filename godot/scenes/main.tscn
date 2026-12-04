@@ -48,15 +48,19 @@ secondary_color = Color(0.53333336, 0.58431375, 0.02745098, 1)
 highlight_color = Color(0.6102935, 0.66798496, 0.03249211, 1)
 
 [sub_resource type="GiloFlatMeadowSettings" id="GiloFlatMeadowSettings_o6xl0"]
-hill_size = 11.0
-soft_ledges = 0.0
+landform_radius_min = 0.2
+landform_radius_max = 0.2
+landform_height_variation = 0.0
+landform_aspect_min = 0.7000000000000001
+landform_aspect_max = 0.98
+broad_variation_strength = 1.19
+terrain_height_scale = 1.34
 
 [sub_resource type="GiloFlatMeadowBiome" id="GiloFlatMeadowBiome_tipki"]
 biome_settings = SubResource("GiloBiomeSettings_tefeu")
 flat_meadow_settings = SubResource("GiloFlatMeadowSettings_o6xl0")
 
 [sub_resource type="GiloTerrainConfig" id="GiloTerrainConfig_tefeu"]
-base_elevation = -0.5999999999999943
 biomes = Array[Resource]([SubResource("GiloFlatMeadowBiome_tipki")])
 
 [sub_resource type="BoxMesh" id="BoxMesh_ffe5y"]
@@ -88,7 +92,7 @@ mouse_filter = 2
 
 [node name="debug_output_panel" type="Panel" parent="UI/CanvasLayer/Control" unique_id=709629028]
 top_level = true
-custom_minimum_size = Vector2(500, 400)
+custom_minimum_size = Vector2(700, 300)
 layout_mode = 0
 offset_right = 40.0
 offset_bottom = 40.0
@@ -157,8 +161,6 @@ smoothing = 10.25
 [node name="Meshes" type="Node" parent="." unique_id=144886688]
 
 [node name="GiloChunkManager" type="GiloChunkManager" parent="Meshes" unique_id=453746174]
-chunk_size = 14.0
-chunk_resolution = 64
 camera_path = NodePath("../../Render/SubViewportContainer/SubViewport/Camera_Pivot/Camera3D")
 terrain_material = SubResource("ShaderMaterial_o6xl0")
 config = SubResource("GiloTerrainConfig_tefeu")
@@ -167,7 +169,7 @@ profiling_enabled = true
 [node name="House_example" type="Node" parent="." unique_id=433550656]
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="House_example" unique_id=1132416789]
-transform = Transform3D(0.35355338, 0, 0.35355338, 0, 0.5, 0, -0.35355338, 0, 0.35355338, 0.00201869, 0.2630328, -0.0072903633)
+transform = Transform3D(0.35355338, 0, 0.35355338, 0, 0.5, 0, -0.35355338, 0, 0.35355338, 0.00201869, 1.7630328, -0.0072903633)
 mesh = SubResource("BoxMesh_ffe5y")
 surface_material_override/0 = SubResource("StandardMaterial3D_006t5")
 
