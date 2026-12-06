@@ -19,6 +19,7 @@ use super::{
 const DEFAULT_WORKERS: i64 = 2;
 const DEFAULT_CACHE_CAPACITY: i64 = 64;
 const UNLOAD_HYSTERESIS_CHUNKS: i32 = 2;
+const PROFILE_WINDOW_SAMPLES: usize = 120;
 
 #[derive(Clone, Copy, Eq, Hash, PartialEq)]
 struct ChunkKey {
@@ -102,6 +103,7 @@ pub struct GiloChunkManager {
     camera_path: NodePath,
     #[export]
     terrain_material: Option<Gd<Material>>,
+    fallback_material: Option<Gd<Material>>,
     #[export]
     bootstrap_mesh: Option<Gd<Mesh>>,
     #[export]
@@ -128,6 +130,8 @@ pub struct GiloChunkManager {
     pending_keys: HashSet<ChunkKey>,
     pending_uploads: VecDeque<(ChunkKey, Arc<MeshData>)>,
     loaded: HashMap<ChunkKey, Gd<MeshInstance3D>>,
+    loaded_triangle_counts: HashMap<ChunkKey, usize>,
+    total_loaded_triangles: usize,
     bootstrap_key: Option<ChunkKey>,
     cache: MeshCache,
     terrain_min_height: f32,
@@ -135,34 +139,63 @@ pub struct GiloChunkManager {
     generation_profile: ProfileCounter,
     mesh_data_profile: ProfileCounter,
     upload_profile: ProfileCounter,
+    conversion_profile: ProfileCounter,
+    array_mesh_profile: ProfileCounter,
+    instance_profile: ProfileCounter,
+    scene_tree_profile: ProfileCounter,
+    update_stream_profile: ProfileCounter,
+    attached_count_profile: ProfileCounter,
+    attached_chunks_this_frame: usize,
     fill_started: Option<Instant>,
     last_fill_micros: u128,
 }
 
-#[derive(Default)]
 struct ProfileCounter {
-    total_micros: u128,
-    maximum_micros: u128,
-    samples: u64,
+    samples: VecDeque<u128>,
 }
 
 impl ProfileCounter {
+    fn new() -> Self {
+        Self {
+            samples: VecDeque::new(),
+        }
+    }
+
     fn record(&mut self, micros: u128) {
-        self.total_micros += micros;
-        self.maximum_micros = self.maximum_micros.max(micros);
-        self.samples += 1;
+        if self.samples.len() == PROFILE_WINDOW_SAMPLES {
+            self.samples.pop_front();
+        }
+        self.samples.push_back(micros);
     }
 
     fn average_millis(&self) -> f64 {
-        if self.samples == 0 {
+        if self.samples.is_empty() {
             0.0
         } else {
-            self.total_micros as f64 / self.samples as f64 / 1000.0
+            self.samples.iter().sum::<u128>() as f64 / self.samples.len() as f64 / 1000.0
         }
     }
 
     fn maximum_millis(&self) -> f64 {
-        self.maximum_micros as f64 / 1000.0
+        self.samples.iter().copied().max().unwrap_or_default() as f64 / 1000.0
+    }
+
+    fn average_value(&self) -> f64 {
+        if self.samples.is_empty() {
+            0.0
+        } else {
+            self.samples.iter().sum::<u128>() as f64 / self.samples.len() as f64
+        }
+    }
+
+    fn maximum_value(&self) -> f64 {
+        self.samples.iter().copied().max().unwrap_or_default() as f64
+    }
+}
+
+impl Default for ProfileCounter {
+    fn default() -> Self {
+        Self::new()
     }
 }
 
@@ -264,6 +297,10 @@ impl GiloChunkManager {
     }
 
     fn update_stream(&mut self, camera: &Gd<Camera3D>) {
+        let update_started = self.profiling_enabled.then(Instant::now);
+        if self.profiling_enabled {
+            self.attached_chunks_this_frame = 0;
+        }
         if self.profiling_enabled && self.fill_started.is_none() {
             self.fill_started = Some(Instant::now());
         }
@@ -308,9 +345,7 @@ impl GiloChunkManager {
             .copied()
             .collect();
         for key in obsolete {
-            if let Some(mut chunk) = self.loaded.remove(&key) {
-                chunk.queue_free();
-            }
+            self.remove_loaded_chunk(key);
         }
 
         self.pending_uploads
@@ -417,6 +452,7 @@ impl GiloChunkManager {
             self.attach_chunk(key, &mesh_data);
             if let Some(started) = upload_started {
                 self.upload_profile.record(started.elapsed().as_micros());
+                self.attached_chunks_this_frame += 1;
             }
         }
         if self.profiling_enabled
@@ -432,17 +468,56 @@ impl GiloChunkManager {
                 .elapsed()
                 .as_micros();
         }
+        if let Some(started) = update_started {
+            let update_micros = started.elapsed().as_micros();
+            self.attached_count_profile
+                .record(self.attached_chunks_this_frame as u128);
+            self.update_stream_profile.record(update_micros);
+        }
     }
 
     fn attach_chunk(&mut self, key: ChunkKey, mesh_data: &MeshData) {
-        let mesh: Gd<Mesh> = mesh::build_mesh(mesh_data).upcast();
-        self.attach_mesh(key, &mesh);
+        if self.terrain_material.is_none() && self.fallback_material.is_none() {
+            self.fallback_material = Some(mesh::create_fallback_material().upcast());
+        }
+        let surface_material = if self.terrain_material.is_none() {
+            self.fallback_material.clone()
+        } else {
+            None
+        };
+
+        let conversion_started = self.profiling_enabled.then(Instant::now);
+        let arrays = mesh::pack_mesh_arrays(mesh_data);
+        if let Some(started) = conversion_started {
+            self.conversion_profile
+                .record(started.elapsed().as_micros());
+        }
+
+        let array_mesh_started = self.profiling_enabled.then(Instant::now);
+        let mesh = mesh::create_array_mesh(&arrays, surface_material.as_ref());
+        if let Some(started) = array_mesh_started {
+            self.array_mesh_profile
+                .record(started.elapsed().as_micros());
+        }
+        let triangle_count = mesh_data.indices.len() / 3;
+        let mesh: Gd<Mesh> = mesh.upcast();
+        let (instance_micros, scene_tree_micros) = self.attach_mesh(key, &mesh, triangle_count);
+        if self.profiling_enabled {
+            self.instance_profile.record(instance_micros);
+            self.scene_tree_profile.record(scene_tree_micros);
+        }
     }
 
-    fn attach_mesh(&mut self, key: ChunkKey, mesh: &Gd<Mesh>) {
-        if let Some(mut old_chunk) = self.loaded.remove(&key) {
-            old_chunk.queue_free();
+    fn attach_mesh(
+        &mut self,
+        key: ChunkKey,
+        mesh: &Gd<Mesh>,
+        triangle_count: usize,
+    ) -> (u128, u128) {
+        if self.loaded.contains_key(&key) {
+            self.remove_loaded_chunk(key);
         }
+        let instance_started = self.profiling_enabled.then(Instant::now);
         let mut instance = MeshInstance3D::new_alloc();
         instance.set_name(format!("Chunk_{}_{}", key.coord.x, key.coord.z).as_str());
         instance.set_mesh(mesh);
@@ -454,8 +529,19 @@ impl GiloChunkManager {
             0.0,
             key.coord.z as f32 * self.active_chunk_config.size as f32,
         ));
+        let instance_micros = instance_started
+            .map(|started| started.elapsed().as_micros())
+            .unwrap_or_default();
+        let scene_tree_started = self.profiling_enabled.then(Instant::now);
         self.base_mut().add_child(&instance);
+        let scene_tree_micros = scene_tree_started
+            .map(|started| started.elapsed().as_micros())
+            .unwrap_or_default();
         self.loaded.insert(key, instance);
+        if self.profiling_enabled {
+            self.loaded_triangle_counts.insert(key, triangle_count);
+            self.total_loaded_triangles += triangle_count;
+        }
         let replaced: Vec<_> = self
             .loaded
             .keys()
@@ -463,12 +549,36 @@ impl GiloChunkManager {
             .copied()
             .collect();
         for old_key in replaced {
-            if let Some(mut old_chunk) = self.loaded.remove(&old_key) {
-                old_chunk.queue_free();
-            }
+            self.remove_loaded_chunk(old_key);
         }
         if self.bootstrap_key == Some(key) {
             self.bootstrap_key = None;
+        }
+        (instance_micros, scene_tree_micros)
+    }
+
+    fn remove_loaded_chunk(&mut self, key: ChunkKey) {
+        if let Some(mut chunk) = self.loaded.remove(&key) {
+            chunk.queue_free();
+        }
+        if let Some(triangle_count) = self.loaded_triangle_counts.remove(&key) {
+            self.total_loaded_triangles -= triangle_count;
+        }
+    }
+
+    fn ensure_loaded_triangle_counts(&mut self) {
+        if self.loaded_triangle_counts.len() == self.loaded.len() {
+            return;
+        }
+        self.loaded_triangle_counts.clear();
+        self.total_loaded_triangles = 0;
+        for (key, instance) in &self.loaded {
+            let triangles = instance
+                .get_mesh()
+                .map(|mesh| mesh.get_faces().len() / 3)
+                .unwrap_or_default();
+            self.loaded_triangle_counts.insert(*key, triangles);
+            self.total_loaded_triangles += triangles;
         }
     }
 
@@ -482,7 +592,8 @@ impl GiloChunkManager {
         let bounds = mesh.get_aabb();
         self.observe_height_bounds(bounds.position.y, bounds.position.y + bounds.size.y);
         let key = self.key(0, 0);
-        self.attach_mesh(key, &mesh);
+        let triangle_count = mesh.get_faces().len() / 3;
+        self.attach_mesh(key, &mesh, triangle_count);
         self.bootstrap_key = Some(key);
     }
 
@@ -635,6 +746,7 @@ impl INode3D for GiloChunkManager {
             chunk_resolution: generator::DEFAULT_CHUNK_RESOLUTION as i64,
             camera_path: NodePath::default(),
             terrain_material: None,
+            fallback_material: None,
             bootstrap_mesh: None,
             worker_count: DEFAULT_WORKERS,
             max_uploads_per_frame: 2,
@@ -653,6 +765,8 @@ impl INode3D for GiloChunkManager {
             pending_keys: HashSet::new(),
             pending_uploads: VecDeque::new(),
             loaded: HashMap::new(),
+            loaded_triangle_counts: HashMap::new(),
+            total_loaded_triangles: 0,
             bootstrap_key: None,
             cache: MeshCache::default(),
             terrain_min_height: 0.06,
@@ -660,6 +774,13 @@ impl INode3D for GiloChunkManager {
             generation_profile: ProfileCounter::default(),
             mesh_data_profile: ProfileCounter::default(),
             upload_profile: ProfileCounter::default(),
+            conversion_profile: ProfileCounter::default(),
+            array_mesh_profile: ProfileCounter::default(),
+            instance_profile: ProfileCounter::default(),
+            scene_tree_profile: ProfileCounter::default(),
+            update_stream_profile: ProfileCounter::default(),
+            attached_count_profile: ProfileCounter::default(),
+            attached_chunks_this_frame: 0,
             fill_started: None,
             last_fill_micros: 0,
         }
@@ -706,9 +827,17 @@ impl INode3D for GiloChunkManager {
                 for (_, mut chunk) in self.loaded.drain() {
                     chunk.queue_free();
                 }
+                self.loaded_triangle_counts.clear();
+                self.total_loaded_triangles = 0;
             }
         }
         if let Some(camera) = self.camera() {
+            if self.profiling_enabled {
+                self.ensure_loaded_triangle_counts();
+            } else if !self.loaded_triangle_counts.is_empty() {
+                self.loaded_triangle_counts.clear();
+                self.total_loaded_triangles = 0;
+            }
             self.update_stream(&camera);
         }
     }
@@ -733,6 +862,26 @@ impl GiloChunkManager {
             &(self.active_chunk_config.resolution as i64).to_variant(),
         );
         stats.set("loaded_chunks", &(self.loaded.len() as i64).to_variant());
+        stats.set(
+            "loaded_triangles",
+            &(self.total_loaded_triangles as i64).to_variant(),
+        );
+        stats.set(
+            "pending_uploads",
+            &(self.pending_uploads.len() as i64).to_variant(),
+        );
+        stats.set(
+            "attached_chunks_this_frame",
+            &(self.attached_chunks_this_frame as i64).to_variant(),
+        );
+        stats.set(
+            "attached_chunks_per_frame_average",
+            &self.attached_count_profile.average_value().to_variant(),
+        );
+        stats.set(
+            "attached_chunks_per_frame_maximum",
+            &self.attached_count_profile.maximum_value().to_variant(),
+        );
         stats.set("queued_jobs", &(queued as i64).to_variant());
         stats.set("generating_chunks", &(generating as i64).to_variant());
         stats.set(
@@ -760,6 +909,46 @@ impl GiloChunkManager {
             &self.upload_profile.maximum_millis().to_variant(),
         );
         stats.set(
+            "mesh_conversion_average_ms",
+            &self.conversion_profile.average_millis().to_variant(),
+        );
+        stats.set(
+            "mesh_conversion_maximum_ms",
+            &self.conversion_profile.maximum_millis().to_variant(),
+        );
+        stats.set(
+            "array_mesh_average_ms",
+            &self.array_mesh_profile.average_millis().to_variant(),
+        );
+        stats.set(
+            "array_mesh_maximum_ms",
+            &self.array_mesh_profile.maximum_millis().to_variant(),
+        );
+        stats.set(
+            "instance_setup_average_ms",
+            &self.instance_profile.average_millis().to_variant(),
+        );
+        stats.set(
+            "instance_setup_maximum_ms",
+            &self.instance_profile.maximum_millis().to_variant(),
+        );
+        stats.set(
+            "scene_tree_add_average_ms",
+            &self.scene_tree_profile.average_millis().to_variant(),
+        );
+        stats.set(
+            "scene_tree_add_maximum_ms",
+            &self.scene_tree_profile.maximum_millis().to_variant(),
+        );
+        stats.set(
+            "update_stream_average_ms",
+            &self.update_stream_profile.average_millis().to_variant(),
+        );
+        stats.set(
+            "update_stream_maximum_ms",
+            &self.update_stream_profile.maximum_millis().to_variant(),
+        );
+        stats.set(
             "total_visible_fill_ms",
             &(self
                 .fill_started
@@ -775,8 +964,9 @@ impl GiloChunkManager {
 #[cfg(test)]
 mod tests {
     use super::{
-        ChunkCoordKey, ChunkKey, MeshCache, advance_generation_revision, cache_completed_mesh,
-        frustum_ground_bounds, is_current_revision,
+        ChunkCoordKey, ChunkKey, MeshCache, PROFILE_WINDOW_SAMPLES, ProfileCounter,
+        advance_generation_revision, cache_completed_mesh, frustum_ground_bounds,
+        is_current_revision,
     };
     use crate::terrain::mesh::MeshData;
     use godot::prelude::{Vector2, Vector3};
@@ -789,6 +979,18 @@ mod tests {
         assert_ne!(previous, current);
         assert!(!is_current_revision(previous, current));
         assert!(is_current_revision(current, current));
+    }
+
+    #[test]
+    fn profile_maximum_expires_after_the_rolling_window() {
+        let mut profile = ProfileCounter::default();
+        profile.record(20_000);
+        for _ in 0..PROFILE_WINDOW_SAMPLES {
+            profile.record(1_000);
+        }
+
+        assert_eq!(profile.average_millis(), 1.0);
+        assert_eq!(profile.maximum_millis(), 1.0);
     }
 
     #[test]

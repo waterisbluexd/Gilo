@@ -5,7 +5,11 @@
 [ext_resource type="Script" uid="uid://c6icr6bfoh6h4" path="res://scripts/UI/Debugger/debug_output_panel.gd" id="3_tipki"]
 [ext_resource type="Script" uid="uid://biq73jgafexx8" path="res://scripts/camera_controller.gd" id="4_85g3d"]
 [ext_resource type="FontFile" uid="uid://c05qvvi3tfqgl" path="res://resources/fonts/Monocraft-ttf/weights/Monocraft-Light.ttf" id="4_tefeu"]
+[ext_resource type="FontFile" uid="uid://dxvs3otd2opo4" path="res://resources/fonts/Monocraft-ttf/weights/Monocraft-Bold.ttf" id="5_choun"]
 [ext_resource type="Shader" uid="uid://bbb6i4mwroxop" path="res://shaders/tilt_shift.gdshader" id="5_tefeu"]
+[ext_resource type="FontFile" uid="uid://ca73ga6cp1bue" path="res://resources/fonts/Monocraft-ttf/weights/Monocraft-Bold-Italic.ttf" id="6_ya4ey"]
+[ext_resource type="FontFile" uid="uid://dmqyhe57sjmg4" path="res://resources/fonts/Monocraft-ttf/weights/Monocraft-Italic.ttf" id="7_eb6dy"]
+[ext_resource type="FontFile" uid="uid://dmdmw07pccfpk" path="res://resources/fonts/Monocraft-ttf/Monocraft.ttf" id="8_trceg"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_terrain"]
 render_priority = 0
@@ -94,7 +98,7 @@ mouse_filter = 2
 
 [node name="debug_output_panel" type="Panel" parent="UI/CanvasLayer/Control" unique_id=709629028]
 top_level = true
-custom_minimum_size = Vector2(700, 300)
+custom_minimum_size = Vector2(700, 400)
 layout_mode = 0
 offset_right = 40.0
 offset_bottom = 40.0
@@ -116,6 +120,10 @@ theme_override_constants/margin_bottom = 14
 [node name="RichTextLabel" type="RichTextLabel" parent="UI/CanvasLayer/Control/debug_output_panel/MarginContainer" unique_id=1960879849]
 layout_mode = 2
 theme_override_fonts/normal_font = ExtResource("4_tefeu")
+theme_override_fonts/bold_font = ExtResource("5_choun")
+theme_override_fonts/bold_italics_font = ExtResource("6_ya4ey")
+theme_override_fonts/italics_font = ExtResource("7_eb6dy")
+theme_override_fonts/mono_font = ExtResource("8_trceg")
 
 [node name="TextureRect" type="TextureRect" parent="UI/CanvasLayer/Control" unique_id=118614093]
 texture_filter = 1

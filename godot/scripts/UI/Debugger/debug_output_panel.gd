@@ -85,7 +85,11 @@ func _update_stats() -> void:
 			var chunk_size: float = terrain_stats.get("chunk_size", 0.0)
 			var chunk_res: int = terrain_stats.get("chunk_resolution", 0)
 			var loaded: int = terrain_stats.get("loaded_chunks", 0)
+			var triangles: int = terrain_stats.get("loaded_triangles", 0)
 			var queued: int = terrain_stats.get("queued_jobs", 0)
+			var pending_uploads: int = terrain_stats.get("pending_uploads", 0)
+			var attached_avg: float = terrain_stats.get("attached_chunks_per_frame_average", 0.0)
+			var attached_max: float = terrain_stats.get("attached_chunks_per_frame_maximum", 0.0)
 			var generating: int = terrain_stats.get("generating_chunks", 0)
 
 			var gen_avg: float = terrain_stats.get("generation_average_ms", 0.0)
@@ -94,12 +98,30 @@ func _update_stats() -> void:
 			var mesh_max: float = terrain_stats.get("mesh_data_maximum_ms", 0.0)
 			var up_avg: float = terrain_stats.get("mesh_upload_average_ms", 0.0)
 			var up_max: float = terrain_stats.get("mesh_upload_maximum_ms", 0.0)
+			var conversion_avg: float = terrain_stats.get("mesh_conversion_average_ms", 0.0)
+			var conversion_max: float = terrain_stats.get("mesh_conversion_maximum_ms", 0.0)
+			var array_mesh_avg: float = terrain_stats.get("array_mesh_average_ms", 0.0)
+			var array_mesh_max: float = terrain_stats.get("array_mesh_maximum_ms", 0.0)
+			var instance_avg: float = terrain_stats.get("instance_setup_average_ms", 0.0)
+			var instance_max: float = terrain_stats.get("instance_setup_maximum_ms", 0.0)
+			var tree_add_avg: float = terrain_stats.get("scene_tree_add_average_ms", 0.0)
+			var tree_add_max: float = terrain_stats.get("scene_tree_add_maximum_ms", 0.0)
+			var stream_avg: float = terrain_stats.get("update_stream_average_ms", 0.0)
+			var stream_max: float = terrain_stats.get("update_stream_maximum_ms", 0.0)
 			var fill_ms: float = terrain_stats.get("total_visible_fill_ms", 0.0)
 
-			var q_col := _higher_is_worse(float(queued), float(queue_warn), float(queue_crit), col_value)
-			var gen_col := _higher_is_worse(maxf(gen_avg, gen_max), gen_ms_warn, gen_ms_crit, col_value)
-			var mesh_col := _higher_is_worse(maxf(mesh_avg, mesh_max), gen_ms_warn, gen_ms_crit, col_value)
-			var up_col := _higher_is_worse(maxf(up_avg, up_max), upload_ms_warn, upload_ms_crit, col_value)
+			var q_col := _higher_is_worse(
+				float(queued), float(queue_warn), float(queue_crit), col_value
+			)
+			var gen_col := _higher_is_worse(
+				maxf(gen_avg, gen_max), gen_ms_warn, gen_ms_crit, col_value
+			)
+			var mesh_col := _higher_is_worse(
+				maxf(mesh_avg, mesh_max), gen_ms_warn, gen_ms_crit, col_value
+			)
+			var up_col := _higher_is_worse(
+				maxf(up_avg, up_max), upload_ms_warn, upload_ms_crit, col_value
+			)
 
 			bb += "\n[color=#%s][b]Terrain Streaming[/b][/color]\n" % col_header.to_html(false)
 			bb += "[table=4]"
@@ -109,19 +131,39 @@ func _update_stats() -> void:
 			)
 			bb += _row_pair(
 				"Loaded", _color_text("%d" % loaded, col_value),
-				"Queued", _color_text("%d" % queued, q_col)
+				"Triangles", _color_text(_format_count(triangles), col_value)
 			)
 			bb += _row_pair(
-				"Generating", _color_text("%d" % generating, col_warn if generating > 0 else col_value),
+				"Queued / pending", _color_text("%d / %d" % [queued, pending_uploads], q_col),
+				"Attached avg/max",
+				_color_text("%.2f / %.0f" % [attached_avg, attached_max], col_value)
+			)
+			bb += _row_pair(
+				"Generating",
+				_color_text("%d" % generating, col_warn if generating > 0 else col_value),
 				"Visible fill", _color_text("%.2f ms" % fill_ms, col_value)
 			)
 			bb += _row_pair(
 				"Gen avg/max", _color_text("%.2f / %.2f ms" % [gen_avg, gen_max], gen_col),
-				"Mesh avg/max", _color_text("%.2f / %.2f ms" % [mesh_avg, mesh_max], mesh_col)
+				"Mesh data avg/max", _color_text("%.2f / %.2f ms" % [mesh_avg, mesh_max], mesh_col)
 			)
 			bb += _row_pair(
-				"Upload avg/max", _color_text("%.2f / %.2f ms" % [up_avg, up_max], up_col),
-				"", ""
+				"Conversion avg/max",
+				_color_text(
+					"%.2f / %.2f ms" % [conversion_avg, conversion_max], mesh_col
+				),
+				"ArrayMesh avg/max",
+				_color_text("%.2f / %.2f ms" % [array_mesh_avg, array_mesh_max], mesh_col)
+			)
+			bb += _row_pair(
+				"Instance avg/max",
+				_color_text("%.2f / %.2f ms" % [instance_avg, instance_max], mesh_col),
+				"Tree add avg/max",
+				_color_text("%.2f / %.2f ms" % [tree_add_avg, tree_add_max], mesh_col)
+			)
+			bb += _row_pair(
+				"Attach total avg/max", _color_text("%.2f / %.2f ms" % [up_avg, up_max], up_col),
+				"Update avg/max", _color_text("%.2f / %.2f ms" % [stream_avg, stream_max], mesh_col)
 			)
 			bb += "[/table]"
 

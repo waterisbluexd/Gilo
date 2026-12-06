@@ -1,5 +1,5 @@
 use godot::classes::{
-    ArrayMesh, StandardMaterial3D,
+    ArrayMesh, Material, StandardMaterial3D,
     base_material_3d::Flags,
     mesh::{ArrayCustomFormat, ArrayFormat, ArrayType, PrimitiveType},
 };
@@ -74,7 +74,7 @@ pub fn build_mesh_data(data: &TerrainData) -> MeshData {
     }
 }
 
-pub fn build_mesh(data: &MeshData) -> Gd<ArrayMesh> {
+pub fn pack_mesh_arrays(data: &MeshData) -> Array<Variant> {
     let packed_vertices = PackedVector3Array::from(
         data.vertices
             .iter()
@@ -126,19 +126,31 @@ pub fn build_mesh(data: &MeshData) -> Gd<ArrayMesh> {
         &packed_indices.to_variant(),
     );
 
+    arrays
+}
+
+pub fn create_array_mesh(
+    arrays: &Array<Variant>,
+    material: Option<&Gd<Material>>,
+) -> Gd<ArrayMesh> {
     let mut mesh = ArrayMesh::new_gd();
     let custom_format = ArrayFormat::from_ord(
         (ArrayCustomFormat::RGBA_FLOAT.ord() as u64) << ArrayFormat::CUSTOM0_SHIFT.ord(),
     );
-    mesh.add_surface_from_arrays_ex(PrimitiveType::TRIANGLES, &arrays)
+    mesh.add_surface_from_arrays_ex(PrimitiveType::TRIANGLES, arrays)
         .flags(custom_format)
         .done();
+    if let Some(material) = material {
+        mesh.surface_set_material(0, material);
+    }
+    mesh
+}
 
+pub fn create_fallback_material() -> Gd<StandardMaterial3D> {
     let mut material = StandardMaterial3D::new_gd();
     material.set_flag(Flags::ALBEDO_FROM_VERTEX_COLOR, true);
     material.set_roughness(1.0);
-    mesh.surface_set_material(0, &material);
-    mesh
+    material
 }
 
 #[cfg(test)]

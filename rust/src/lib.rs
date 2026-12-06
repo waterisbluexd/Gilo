@@ -1,4 +1,4 @@
-use godot::classes::{Engine, IMeshInstance3D, MeshInstance3D};
+use godot::classes::{Engine, IMeshInstance3D, Material, MeshInstance3D};
 use godot::prelude::*;
 mod terrain;
 use terrain::biomes::{biome_resource::GiloTerrainConfig, biome_settings::TerrainSettings};
@@ -26,6 +26,7 @@ struct GiloTerrain {
     generate_in_editor: bool,
     #[export]
     editor_only: bool,
+    fallback_material: Option<Gd<Material>>,
     last_settings_signature: u64,
 }
 
@@ -41,7 +42,12 @@ impl GiloTerrain {
         );
         let mesh_started = std::time::Instant::now();
         let mesh_data = terrain::mesh::build_mesh_data(&data);
-        let generated_mesh = terrain::mesh::build_mesh(&mesh_data);
+        if self.fallback_material.is_none() {
+            self.fallback_material = Some(terrain::mesh::create_fallback_material().upcast());
+        }
+        let arrays = terrain::mesh::pack_mesh_arrays(&mesh_data);
+        let generated_mesh =
+            terrain::mesh::create_array_mesh(&arrays, self.fallback_material.as_ref());
         let mesh_micros = mesh_started.elapsed().as_micros();
         let current_position = self.base().get_position();
         self.base_mut().set_position(Vector3::new(
@@ -94,6 +100,7 @@ impl IMeshInstance3D for GiloTerrain {
             config: None,
             generate_in_editor: false,
             editor_only: false,
+            fallback_material: None,
             last_settings_signature: 0,
         }
     }
