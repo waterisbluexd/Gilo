@@ -1,0 +1,20 @@
+[gd_resource type="GiloFlatMeadowBiome" format=3 uid="uid://bdto71atm1an5"]
+
+[sub_resource type="GiloBiomeSettings" id="GiloBiomeSettings_tefeu"]
+threshold_max = 0.5
+blend_width = 0.2
+surface_variation_influence = 0.0
+base_color = Color(0.6117647, 0.6666667, 0.03137255, 1)
+secondary_color = Color(0.53333336, 0.58431375, 0.02745098, 1)
+highlight_color = Color(0.6102935, 0.66798496, 0.03249211, 1)
+
+[sub_resource type="GiloFlatMeadowSettings" id="GiloFlatMeadowSettings_o6xl0"]
+base_height = 6.0
+medium_variation_strength = 0.0
+fine_variation_strength = 0.0
+terrain_height_scale = 3.0
+noise_scale = 8.0
+
+[resource]
+biome_settings = SubResource("GiloBiomeSettings_tefeu")
+flat_meadow_settings = SubResource("GiloFlatMeadowSettings_o6xl0")

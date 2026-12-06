@@ -10,6 +10,7 @@
 [ext_resource type="FontFile" uid="uid://ca73ga6cp1bue" path="res://resources/fonts/Monocraft-ttf/weights/Monocraft-Bold-Italic.ttf" id="6_ya4ey"]
 [ext_resource type="FontFile" uid="uid://dmqyhe57sjmg4" path="res://resources/fonts/Monocraft-ttf/weights/Monocraft-Italic.ttf" id="7_eb6dy"]
 [ext_resource type="FontFile" uid="uid://dmdmw07pccfpk" path="res://resources/fonts/Monocraft-ttf/Monocraft.ttf" id="8_trceg"]
+[ext_resource type="GiloFlatMeadowBiome" uid="uid://bdto71atm1an5" path="res://resources/preset/terrain/gilo_flat_meadow_biome.tres" id="11_ya4ey"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_terrain"]
 render_priority = 0
@@ -18,6 +19,15 @@ shader_parameter/seed_off = Vector3(32.885, 44.055, 75.665)
 shader_parameter/pixel_world = 0.03
 shader_parameter/light_dir = Vector3(-0.45, 0.052, -0.612)
 shader_parameter/edge_light = 1.0
+shader_parameter/grass_broad_scale = 0.14
+shader_parameter/grass_broad_strength = 0.18
+shader_parameter/grass_medium_scale = 0.65
+shader_parameter/grass_medium_strength = 0.07
+shader_parameter/grass_fine_scale = 2.4
+shader_parameter/grass_fine_strength = 0.025
+shader_parameter/grass_domain_warp = 0.35
+shader_parameter/grass_contrast = 1.0
+shader_parameter/dither_influence = 0.22
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_1bvp3"]
 content_margin_left = 0.0
@@ -41,33 +51,22 @@ shader_parameter/debug = false
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_o6xl0"]
 render_priority = 0
 shader = ExtResource("2_o6xl0")
-shader_parameter/seed_off = Vector3(0, 0, 0)
+shader_parameter/seed_off = Vector3(32.885, 44.055, 75.665)
 shader_parameter/pixel_world = 0.03
 shader_parameter/light_dir = Vector3(-0.45, 0.62, -0.55)
-shader_parameter/edge_light = 0.7
-
-[sub_resource type="GiloBiomeSettings" id="GiloBiomeSettings_tefeu"]
-blend_width = 0.27
-height_influence = 1.28
-surface_variation_influence = 0.0
-base_color = Color(0.6117647, 0.6666667, 0.03137255, 1)
-secondary_color = Color(0.53333336, 0.58431375, 0.02745098, 1)
-highlight_color = Color(0.6102935, 0.66798496, 0.03249211, 1)
-
-[sub_resource type="GiloFlatMeadowSettings" id="GiloFlatMeadowSettings_o6xl0"]
-medium_variation_strength = 0.0
-fine_variation_strength = 0.0
-plateau_influence = 0.0
-plateau_softness = 0.08
-terrain_height_scale = 3.0
-noise_scale = 8.0
-
-[sub_resource type="GiloFlatMeadowBiome" id="GiloFlatMeadowBiome_tipki"]
-biome_settings = SubResource("GiloBiomeSettings_tefeu")
-flat_meadow_settings = SubResource("GiloFlatMeadowSettings_o6xl0")
+shader_parameter/edge_light = 0.999999977648
+shader_parameter/grass_broad_scale = 0.03999999910592
+shader_parameter/grass_broad_strength = 0.0999999977648
+shader_parameter/grass_medium_scale = 0.05000000074506
+shader_parameter/grass_medium_strength = 0.07
+shader_parameter/grass_fine_scale = 2.4
+shader_parameter/grass_fine_strength = 0.025
+shader_parameter/grass_domain_warp = 0.0
+shader_parameter/grass_contrast = 1.0
+shader_parameter/dither_influence = 0.22
 
 [sub_resource type="GiloTerrainConfig" id="GiloTerrainConfig_tefeu"]
-biomes = Array[Resource]([SubResource("GiloFlatMeadowBiome_tipki")])
+biomes = Array[Resource]([ExtResource("11_ya4ey")])
 
 [sub_resource type="BoxMesh" id="BoxMesh_ffe5y"]
 
@@ -138,7 +137,7 @@ custom_minimum_size = Vector2(0, 20)
 layout_mode = 2
 theme_override_fonts/font = ExtResource("8_trceg")
 toggle_mode = true
-text = "Advanced ++"
+text = "More"
 
 [node name="AdvancedStats" type="RichTextLabel" parent="UI/CanvasLayer/Control/debug_output_panel/MarginContainer/Content" unique_id=1445201087]
 visible = false
@@ -206,7 +205,7 @@ profiling_enabled = true
 [node name="House_example" type="Node" parent="." unique_id=433550656]
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="House_example" unique_id=1132416789]
-transform = Transform3D(0.35355338, 0, 0.35355338, 0, 0.5, 0, -0.35355338, 0, 0.35355338, 0.00201869, 2.4330316, -0.0072903633)
+transform = Transform3D(0.35355338, 0, 0.35355338, 0, 0.5, 0, -0.35355338, 0, 0.35355338, 0.00201869, 5.1633267, -0.0072903633)
 mesh = SubResource("BoxMesh_ffe5y")
 surface_material_override/0 = SubResource("StandardMaterial3D_006t5")
 

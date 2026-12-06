@@ -28,7 +28,16 @@ func _ready() -> void:
 		for x in 5:
 			img.set_pixel(x, y, Color(PALETTES[y][x]))
 	var tex := ImageTexture.create_from_image(img)
-	var off := Vector3(fmod(pixel_seed * 0.137, 97.0), fmod(pixel_seed * 0.291, 89.0), fmod(pixel_seed * 0.373, 83.0))
+	var off := Vector3(
+		fmod(pixel_seed * 0.137, 97.0),
+		fmod(pixel_seed * 0.291, 89.0),
+		fmod(pixel_seed * 0.373, 83.0)
+	)
+	var chunk_manager := get_node_or_null("Meshes/GiloChunkManager")
+	if chunk_manager:
+		var chunk_terrain_mat := chunk_manager.get("terrain_material") as ShaderMaterial
+		if chunk_terrain_mat:
+			chunk_terrain_mat.set_shader_parameter("seed_off", off)
 	if terrain_mat:
 		terrain_mat.set_shader_parameter("seed_off", off)
 	for m in prop_mats:
