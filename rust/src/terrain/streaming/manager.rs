@@ -1,0 +1,767 @@
+use std::{
+    collections::{HashMap, HashSet, VecDeque},
+    sync::Arc,
+    time::Instant,
+};
+
+use godot::{
+    classes::{Camera3D, Engine, Material, Mesh, MeshInstance3D, Node3D},
+    prelude::*,
+};
+
+use crate::terrain::{
+    biomes::{biome_resource::GiloTerrainConfig, biome_settings::TerrainSettings},
+    generator::{self, ChunkConfig},
+    mesh::{self, MeshData},
+    workers::{ChunkCoord, GenerationJob, WorkerPool},
+};
+
+use super::{
+    attachment::create_mesh_instance,
+    cache::{ChunkCoordKey, ChunkKey, MeshCache, cache_completed_mesh},
+    profiling::{ProfileCounter, advance_generation_revision, is_current_revision},
+    visibility::{center_chunk, chunk_ranges},
+};
+
+const DEFAULT_WORKERS: i64 = 2;
+const DEFAULT_CACHE_CAPACITY: i64 = 64;
+const UNLOAD_HYSTERESIS_CHUNKS: i32 = 2;
+#[derive(GodotClass)]
+#[class(base = Node3D)]
+pub struct GiloChunkManager {
+    base: Base<Node3D>,
+    #[export]
+    seed: i64,
+    #[export(range = (1.0, 512.0, 1.0))]
+    chunk_size: f64,
+    #[export(range = (1.0, 512.0, 1.0))]
+    chunk_resolution: i64,
+    #[export]
+    camera_path: NodePath,
+    #[export]
+    terrain_material: Option<Gd<Material>>,
+    fallback_material: Option<Gd<Material>>,
+    #[export]
+    bootstrap_mesh: Option<Gd<Mesh>>,
+    #[export]
+    worker_count: i64,
+    #[export]
+    max_uploads_per_frame: i64,
+    #[export]
+    cache_capacity_chunks: i64,
+    #[export]
+    view_margin_chunks: i64,
+    #[export]
+    max_stream_radius_chunks: i64,
+    #[export]
+    config: Option<Gd<GiloTerrainConfig>>,
+    #[export]
+    profiling_enabled: bool,
+    workers: Option<WorkerPool>,
+    settings_signature: u64,
+    generation_revision: u64,
+    active_seed: u32,
+    active_chunk_config: ChunkConfig,
+    required: HashSet<ChunkKey>,
+    generating: HashSet<ChunkKey>,
+    pending_keys: HashSet<ChunkKey>,
+    pending_uploads: VecDeque<(ChunkKey, Arc<MeshData>)>,
+    loaded: HashMap<ChunkKey, Gd<MeshInstance3D>>,
+    loaded_triangle_counts: HashMap<ChunkKey, usize>,
+    total_loaded_triangles: usize,
+    bootstrap_key: Option<ChunkKey>,
+    cache: MeshCache,
+    terrain_min_height: f32,
+    terrain_max_height: f32,
+    generation_profile: ProfileCounter,
+    mesh_data_profile: ProfileCounter,
+    upload_profile: ProfileCounter,
+    conversion_profile: ProfileCounter,
+    array_mesh_profile: ProfileCounter,
+    instance_profile: ProfileCounter,
+    scene_tree_profile: ProfileCounter,
+    update_stream_profile: ProfileCounter,
+    attached_count_profile: ProfileCounter,
+    attached_chunks_this_frame: usize,
+    fill_started: Option<Instant>,
+    last_fill_micros: u128,
+}
+
+impl GiloChunkManager {
+    fn terrain_settings(&self) -> TerrainSettings {
+        self.config
+            .as_ref()
+            .map(|config| config.bind().snapshot())
+            .unwrap_or_default()
+    }
+
+    fn chunk_config(&self) -> ChunkConfig {
+        ChunkConfig {
+            size: self.chunk_size,
+            resolution: self.chunk_resolution.max(1) as usize,
+        }
+        .sanitized()
+    }
+
+    fn current_signature(&self) -> u64 {
+        self.terrain_settings().signature()
+    }
+
+    fn key(&self, x: i32, z: i32) -> ChunkKey {
+        ChunkKey {
+            seed: self.seed as u32,
+            coord: ChunkCoordKey { x, z },
+            settings: self.settings_signature,
+            chunk_size_bits: self.active_chunk_config.size.to_bits(),
+            chunk_resolution: self.active_chunk_config.resolution,
+        }
+    }
+
+    fn camera(&self) -> Option<Gd<Camera3D>> {
+        self.base()
+            .get_node_or_null(&self.camera_path)?
+            .try_cast::<Camera3D>()
+            .ok()
+    }
+
+    fn required_chunks(&self, camera: &Gd<Camera3D>) -> HashSet<ChunkKey> {
+        let chunk_size = self.active_chunk_config.size as f32;
+        let margin = self.view_margin_chunks.clamp(0, 8) as i32;
+        let max_radius = self.max_stream_radius_chunks.clamp(1, 64) as i32;
+        let (min_x, max_x, min_z, max_z) = chunk_ranges(
+            camera,
+            self.terrain_min_height,
+            self.terrain_max_height,
+            chunk_size,
+            margin,
+            max_radius,
+        );
+        let mut required = HashSet::new();
+        for z in min_z..=max_z {
+            for x in min_x..=max_x {
+                required.insert(self.key(x, z));
+            }
+        }
+        required
+    }
+
+    fn visible_chunks(&self, camera: &Gd<Camera3D>) -> HashSet<ChunkKey> {
+        let chunk_size = self.active_chunk_config.size as f32;
+        let max_radius = self.max_stream_radius_chunks.clamp(1, 64) as i32;
+        let (min_x, max_x, min_z, max_z) = chunk_ranges(
+            camera,
+            self.terrain_min_height,
+            self.terrain_max_height,
+            chunk_size,
+            0,
+            max_radius,
+        );
+        let mut visible = HashSet::new();
+        for z in min_z..=max_z {
+            for x in min_x..=max_x {
+                let key = self.key(x, z);
+                if self.required.contains(&key) {
+                    visible.insert(key);
+                }
+            }
+        }
+        visible
+    }
+
+    fn update_stream(&mut self, camera: &Gd<Camera3D>) {
+        let update_started = self.profiling_enabled.then(Instant::now);
+        if self.profiling_enabled {
+            self.attached_chunks_this_frame = 0;
+        }
+        if self.profiling_enabled && self.fill_started.is_none() {
+            self.fill_started = Some(Instant::now());
+        }
+        self.required = self.required_chunks(camera);
+        let visible = self.profiling_enabled.then(|| self.visible_chunks(camera));
+        let required_coords: HashSet<_> = self
+            .required
+            .iter()
+            .map(|key| (key.coord.x, key.coord.z))
+            .collect();
+        let required_bounds: Option<(i32, i32, i32, i32)> =
+            required_coords.iter().fold(None, |bounds, (x, z)| {
+                Some(match bounds {
+                    Some((min_x, max_x, min_z, max_z)) => {
+                        (min_x.min(*x), max_x.max(*x), min_z.min(*z), max_z.max(*z))
+                    }
+                    None => (*x, *x, *z, *z),
+                })
+            });
+        if let Some(workers) = &self.workers {
+            let discarded = workers.retain_queued(self.generation_revision, &required_coords);
+            for job in discarded {
+                self.generating.remove(&self.key(job.coord.x, job.coord.z));
+            }
+        }
+
+        let obsolete: Vec<_> = self
+            .loaded
+            .keys()
+            .filter(|key| {
+                let outside_retention =
+                    required_bounds.map_or(true, |(min_x, max_x, min_z, max_z)| {
+                        key.coord.x < min_x - UNLOAD_HYSTERESIS_CHUNKS
+                            || key.coord.x > max_x + UNLOAD_HYSTERESIS_CHUNKS
+                            || key.coord.z < min_z - UNLOAD_HYSTERESIS_CHUNKS
+                            || key.coord.z > max_z + UNLOAD_HYSTERESIS_CHUNKS
+                    });
+                !self.required.contains(key)
+                    && (key.chunk_size_bits != self.active_chunk_config.size.to_bits()
+                        || outside_retention)
+            })
+            .copied()
+            .collect();
+        for key in obsolete {
+            self.remove_loaded_chunk(key);
+        }
+
+        self.pending_uploads
+            .retain(|(key, _)| self.required.contains(key));
+        self.pending_keys.retain(|key| self.required.contains(key));
+
+        let revision = self.generation_revision;
+        let mut received = Vec::new();
+        if let Some(workers) = &self.workers {
+            received.extend(workers.drain_results());
+        }
+        for result in received {
+            if !is_current_revision(result.revision, revision) {
+                continue;
+            }
+            let key = self.key(result.coord.x, result.coord.z);
+            if result.seed != key.seed {
+                continue;
+            }
+            self.generating.remove(&key);
+            if self.profiling_enabled {
+                self.generation_profile.record(result.generation_micros);
+                if result.profiled {
+                    self.mesh_data_profile.record(result.mesh_data_micros);
+                }
+            }
+            self.observe_height_bounds(result.mesh.min_height, result.mesh.max_height);
+            let capacity = self.cache_capacity_chunks.clamp(1, 512) as usize;
+            if !cache_completed_mesh(
+                &mut self.cache,
+                key,
+                result.mesh.clone(),
+                self.required.contains(&key),
+                capacity,
+            ) {
+                continue;
+            }
+            self.pending_keys.insert(key);
+            self.pending_uploads.push_back((key, result.mesh));
+        }
+
+        let settings = self.terrain_settings();
+        let mut needed: Vec<_> = self
+            .required
+            .iter()
+            .copied()
+            .filter(|key| {
+                (!self.loaded.contains_key(key) || self.bootstrap_key == Some(*key))
+                    && !self.pending_keys.contains(key)
+                    && !self.generating.contains(key)
+            })
+            .collect();
+        let center_height = (self.terrain_min_height + self.terrain_max_height) * 0.5;
+        let (camera_x, camera_z) =
+            center_chunk(camera, self.active_chunk_config.size as f32, center_height);
+        needed.sort_unstable_by_key(|key| {
+            let dx = key.coord.x as i64 - camera_x as i64;
+            let dz = key.coord.z as i64 - camera_z as i64;
+            dx * dx + dz * dz
+        });
+
+        for key in needed {
+            if let Some(mesh_data) = self.cache.get(key) {
+                self.observe_height_bounds(mesh_data.min_height, mesh_data.max_height);
+                self.pending_keys.insert(key);
+                self.pending_uploads.push_back((key, mesh_data));
+                continue;
+            }
+            let dx = key.coord.x as i64 - camera_x as i64;
+            let dz = key.coord.z as i64 - camera_z as i64;
+            let job = GenerationJob {
+                seed: key.seed,
+                coord: ChunkCoord {
+                    x: key.coord.x,
+                    z: key.coord.z,
+                },
+                settings: settings.clone(),
+                chunk_config: self.active_chunk_config,
+                revision,
+                priority: (dx * dx + dz * dz) as u64,
+                profile: self.profiling_enabled,
+            };
+            if self
+                .workers
+                .as_ref()
+                .is_some_and(|workers| workers.try_submit(job))
+            {
+                self.generating.insert(key);
+            } else {
+                break;
+            }
+        }
+
+        let upload_budget = self.max_uploads_per_frame.clamp(1, 16) as usize;
+        for _ in 0..upload_budget {
+            let Some((key, mesh_data)) = self.pending_uploads.pop_front() else {
+                break;
+            };
+            self.pending_keys.remove(&key);
+            if !self.required.contains(&key) {
+                continue;
+            }
+            let upload_started = self.profiling_enabled.then(Instant::now);
+            self.attach_chunk(key, &mesh_data);
+            if let Some(started) = upload_started {
+                self.upload_profile.record(started.elapsed().as_micros());
+                self.attached_chunks_this_frame += 1;
+            }
+        }
+        if self.profiling_enabled
+            && self.fill_started.is_some()
+            && visible
+                .as_ref()
+                .is_some_and(|chunks| chunks.iter().all(|key| self.loaded.contains_key(key)))
+        {
+            self.last_fill_micros = self
+                .fill_started
+                .take()
+                .expect("checked fill timer")
+                .elapsed()
+                .as_micros();
+        }
+        if let Some(started) = update_started {
+            let update_micros = started.elapsed().as_micros();
+            self.attached_count_profile
+                .record(self.attached_chunks_this_frame as u128);
+            self.update_stream_profile.record(update_micros);
+        }
+    }
+
+    fn attach_chunk(&mut self, key: ChunkKey, mesh_data: &MeshData) {
+        if self.terrain_material.is_none() && self.fallback_material.is_none() {
+            self.fallback_material = Some(mesh::create_fallback_material().upcast());
+        }
+        let surface_material = if self.terrain_material.is_none() {
+            self.fallback_material.clone()
+        } else {
+            None
+        };
+
+        let conversion_started = self.profiling_enabled.then(Instant::now);
+        let arrays = mesh::pack_mesh_arrays(mesh_data);
+        if let Some(started) = conversion_started {
+            self.conversion_profile
+                .record(started.elapsed().as_micros());
+        }
+
+        let array_mesh_started = self.profiling_enabled.then(Instant::now);
+        let mesh = mesh::create_array_mesh(&arrays, surface_material.as_ref());
+        if let Some(started) = array_mesh_started {
+            self.array_mesh_profile
+                .record(started.elapsed().as_micros());
+        }
+        let triangle_count = mesh_data.indices.len() / 3;
+        let mesh: Gd<Mesh> = mesh.upcast();
+        let (instance_micros, scene_tree_micros) = self.attach_mesh(key, &mesh, triangle_count);
+        if self.profiling_enabled {
+            self.instance_profile.record(instance_micros);
+            self.scene_tree_profile.record(scene_tree_micros);
+        }
+    }
+
+    fn attach_mesh(
+        &mut self,
+        key: ChunkKey,
+        mesh: &Gd<Mesh>,
+        triangle_count: usize,
+    ) -> (u128, u128) {
+        if self.loaded.contains_key(&key) {
+            self.remove_loaded_chunk(key);
+        }
+        let (instance, instance_micros) = create_mesh_instance(
+            key,
+            mesh,
+            self.terrain_material.as_ref(),
+            self.active_chunk_config.size as f32,
+            self.profiling_enabled,
+        );
+        let scene_tree_started = self.profiling_enabled.then(Instant::now);
+        self.base_mut().add_child(&instance);
+        let scene_tree_micros = scene_tree_started
+            .map(|started| started.elapsed().as_micros())
+            .unwrap_or_default();
+        self.loaded.insert(key, instance);
+        self.loaded_triangle_counts.insert(key, triangle_count);
+        self.total_loaded_triangles += triangle_count;
+        let replaced: Vec<_> = self
+            .loaded
+            .keys()
+            .filter(|loaded_key| loaded_key.coord == key.coord && **loaded_key != key)
+            .copied()
+            .collect();
+        for old_key in replaced {
+            self.remove_loaded_chunk(old_key);
+        }
+        if self.bootstrap_key == Some(key) {
+            self.bootstrap_key = None;
+        }
+        (instance_micros, scene_tree_micros)
+    }
+
+    fn remove_loaded_chunk(&mut self, key: ChunkKey) {
+        if let Some(mut chunk) = self.loaded.remove(&key) {
+            chunk.queue_free();
+        }
+        if let Some(triangle_count) = self.loaded_triangle_counts.remove(&key) {
+            self.total_loaded_triangles -= triangle_count;
+        }
+    }
+
+    fn attach_bootstrap_mesh(&mut self) {
+        if self.current_signature() != self.default_signature() {
+            return;
+        }
+        let Some(mesh) = self.bootstrap_mesh.clone() else {
+            return;
+        };
+        let bounds = mesh.get_aabb();
+        self.observe_height_bounds(bounds.position.y, bounds.position.y + bounds.size.y);
+        let key = self.key(0, 0);
+        let triangle_count = mesh.get_faces().len() / 3;
+        self.attach_mesh(key, &mesh, triangle_count);
+        self.bootstrap_key = Some(key);
+    }
+
+    fn default_signature(&self) -> u64 {
+        TerrainSettings::default().signature()
+    }
+
+    fn observe_height_bounds(&mut self, minimum: f32, maximum: f32) {
+        self.terrain_min_height = self.terrain_min_height.min(minimum);
+        self.terrain_max_height = self.terrain_max_height.max(maximum);
+    }
+
+    fn reset_height_bounds(&mut self) {
+        self.terrain_min_height = 0.06;
+        self.terrain_max_height = 2.4;
+        if let Some(mesh) = &self.bootstrap_mesh {
+            let bounds = mesh.get_aabb();
+            self.observe_height_bounds(bounds.position.y, bounds.position.y + bounds.size.y);
+        }
+    }
+}
+
+#[godot_api]
+impl INode3D for GiloChunkManager {
+    fn init(base: Base<Node3D>) -> Self {
+        Self {
+            base,
+            seed: 42,
+            chunk_size: generator::DEFAULT_CHUNK_SIZE,
+            chunk_resolution: generator::DEFAULT_CHUNK_RESOLUTION as i64,
+            camera_path: NodePath::default(),
+            terrain_material: None,
+            fallback_material: None,
+            bootstrap_mesh: None,
+            worker_count: DEFAULT_WORKERS,
+            max_uploads_per_frame: 2,
+            cache_capacity_chunks: DEFAULT_CACHE_CAPACITY,
+            view_margin_chunks: 1,
+            max_stream_radius_chunks: 48,
+            config: None,
+            profiling_enabled: false,
+            workers: None,
+            settings_signature: 0,
+            generation_revision: 0,
+            active_seed: 42,
+            active_chunk_config: ChunkConfig::default(),
+            required: HashSet::new(),
+            generating: HashSet::new(),
+            pending_keys: HashSet::new(),
+            pending_uploads: VecDeque::new(),
+            loaded: HashMap::new(),
+            loaded_triangle_counts: HashMap::new(),
+            total_loaded_triangles: 0,
+            bootstrap_key: None,
+            cache: MeshCache::default(),
+            terrain_min_height: 0.06,
+            terrain_max_height: 2.4,
+            generation_profile: ProfileCounter::default(),
+            mesh_data_profile: ProfileCounter::default(),
+            upload_profile: ProfileCounter::default(),
+            conversion_profile: ProfileCounter::default(),
+            array_mesh_profile: ProfileCounter::default(),
+            instance_profile: ProfileCounter::default(),
+            scene_tree_profile: ProfileCounter::default(),
+            update_stream_profile: ProfileCounter::default(),
+            attached_count_profile: ProfileCounter::default(),
+            attached_chunks_this_frame: 0,
+            fill_started: None,
+            last_fill_micros: 0,
+        }
+    }
+
+    fn ready(&mut self) {
+        if Engine::singleton().is_editor_hint() {
+            return;
+        }
+        self.base_mut().add_to_group("gilo_chunk_managers");
+        self.settings_signature = self.current_signature();
+        self.active_chunk_config = self.chunk_config();
+        self.generation_revision = 1;
+        self.active_seed = self.seed as u32;
+        self.reset_height_bounds();
+        self.workers = Some(WorkerPool::new(self.worker_count.clamp(1, 4) as usize));
+        self.attach_bootstrap_mesh();
+    }
+
+    fn process(&mut self, _delta: f64) {
+        if Engine::singleton().is_editor_hint() {
+            return;
+        }
+        let signature = self.current_signature();
+        let chunk_config = self.chunk_config();
+        if signature != self.settings_signature
+            || self.seed as u32 != self.active_seed
+            || chunk_config != self.active_chunk_config
+        {
+            let same_chunk_size =
+                chunk_config.size.to_bits() == self.active_chunk_config.size.to_bits();
+            self.settings_signature = signature;
+            self.generation_revision = advance_generation_revision(self.generation_revision);
+            self.active_seed = self.seed as u32;
+            self.active_chunk_config = chunk_config;
+            self.required.clear();
+            self.generating.clear();
+            self.pending_uploads.clear();
+            self.pending_keys.clear();
+            self.bootstrap_key = None;
+            self.fill_started = None;
+            self.reset_height_bounds();
+            if !same_chunk_size {
+                let loaded_keys: Vec<_> = self.loaded.keys().copied().collect();
+                for key in loaded_keys {
+                    self.remove_loaded_chunk(key);
+                }
+            }
+        }
+        if let Some(camera) = self.camera() {
+            self.update_stream(&camera);
+        }
+    }
+}
+
+#[godot_api]
+impl GiloChunkManager {
+    #[func]
+    pub fn get_streaming_stats(&self) -> Dictionary<StringName, Variant> {
+        let mut stats = Dictionary::new();
+        if !self.profiling_enabled {
+            return stats;
+        }
+        let (queued, generating) = self
+            .workers
+            .as_ref()
+            .map(WorkerPool::queue_stats)
+            .unwrap_or_default();
+        stats.set("chunk_size", &self.active_chunk_config.size.to_variant());
+        stats.set(
+            "chunk_resolution",
+            &(self.active_chunk_config.resolution as i64).to_variant(),
+        );
+        stats.set("loaded_chunks", &(self.loaded.len() as i64).to_variant());
+        stats.set(
+            "loaded_triangles",
+            &(self.total_loaded_triangles as i64).to_variant(),
+        );
+        stats.set(
+            "pending_uploads",
+            &(self.pending_uploads.len() as i64).to_variant(),
+        );
+        stats.set(
+            "attached_chunks_this_frame",
+            &(self.attached_chunks_this_frame as i64).to_variant(),
+        );
+        stats.set(
+            "attached_chunks_per_frame_average",
+            &self.attached_count_profile.average_value().to_variant(),
+        );
+        stats.set(
+            "attached_chunks_per_frame_maximum",
+            &self.attached_count_profile.maximum_value().to_variant(),
+        );
+        stats.set("queued_jobs", &(queued as i64).to_variant());
+        stats.set("generating_chunks", &(generating as i64).to_variant());
+        stats.set(
+            "generation_average_ms",
+            &self.generation_profile.average_millis().to_variant(),
+        );
+        stats.set(
+            "generation_maximum_ms",
+            &self.generation_profile.maximum_millis().to_variant(),
+        );
+        stats.set(
+            "mesh_data_average_ms",
+            &self.mesh_data_profile.average_millis().to_variant(),
+        );
+        stats.set(
+            "mesh_data_maximum_ms",
+            &self.mesh_data_profile.maximum_millis().to_variant(),
+        );
+        stats.set(
+            "mesh_upload_average_ms",
+            &self.upload_profile.average_millis().to_variant(),
+        );
+        stats.set(
+            "mesh_upload_maximum_ms",
+            &self.upload_profile.maximum_millis().to_variant(),
+        );
+        stats.set(
+            "mesh_conversion_average_ms",
+            &self.conversion_profile.average_millis().to_variant(),
+        );
+        stats.set(
+            "mesh_conversion_maximum_ms",
+            &self.conversion_profile.maximum_millis().to_variant(),
+        );
+        stats.set(
+            "array_mesh_average_ms",
+            &self.array_mesh_profile.average_millis().to_variant(),
+        );
+        stats.set(
+            "array_mesh_maximum_ms",
+            &self.array_mesh_profile.maximum_millis().to_variant(),
+        );
+        stats.set(
+            "instance_setup_average_ms",
+            &self.instance_profile.average_millis().to_variant(),
+        );
+        stats.set(
+            "instance_setup_maximum_ms",
+            &self.instance_profile.maximum_millis().to_variant(),
+        );
+        stats.set(
+            "scene_tree_add_average_ms",
+            &self.scene_tree_profile.average_millis().to_variant(),
+        );
+        stats.set(
+            "scene_tree_add_maximum_ms",
+            &self.scene_tree_profile.maximum_millis().to_variant(),
+        );
+        stats.set(
+            "update_stream_average_ms",
+            &self.update_stream_profile.average_millis().to_variant(),
+        );
+        stats.set(
+            "update_stream_maximum_ms",
+            &self.update_stream_profile.maximum_millis().to_variant(),
+        );
+        stats.set(
+            "total_visible_fill_ms",
+            &(self
+                .fill_started
+                .map(|started| started.elapsed().as_micros())
+                .unwrap_or(self.last_fill_micros) as f64
+                / 1000.0)
+                .to_variant(),
+        );
+        stats
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::{
+        cache::{ChunkCoordKey, ChunkKey, MeshCache, cache_completed_mesh},
+        profiling::{
+            PROFILE_WINDOW_SAMPLES, ProfileCounter, advance_generation_revision,
+            is_current_revision,
+        },
+    };
+    use crate::terrain::mesh::MeshData;
+    use std::sync::Arc;
+
+    #[test]
+    fn changed_generation_revision_rejects_stale_results() {
+        let previous = 18;
+        let current = advance_generation_revision(previous);
+        assert_ne!(previous, current);
+        assert!(!is_current_revision(previous, current));
+        assert!(is_current_revision(current, current));
+    }
+
+    #[test]
+    fn profile_maximum_expires_after_the_rolling_window() {
+        let mut profile = ProfileCounter::default();
+        profile.record(20_000);
+        for _ in 0..PROFILE_WINDOW_SAMPLES {
+            profile.record(1_000);
+        }
+
+        assert_eq!(profile.average_millis(), 1.0);
+        assert_eq!(profile.maximum_millis(), 1.0);
+    }
+
+    #[test]
+    fn cache_identity_distinguishes_geometry_configurations() {
+        let base = ChunkKey {
+            seed: 4,
+            coord: ChunkCoordKey { x: -1, z: 2 },
+            settings: 9,
+            chunk_size_bits: 32.0_f64.to_bits(),
+            chunk_resolution: 128,
+        };
+        let changed_size = ChunkKey {
+            chunk_size_bits: 24.0_f64.to_bits(),
+            ..base
+        };
+        let changed_resolution = ChunkKey {
+            chunk_resolution: 64,
+            ..base
+        };
+        assert!(base != changed_size);
+        assert!(base != changed_resolution);
+    }
+
+    #[test]
+    fn completed_mesh_is_cached_even_when_no_longer_required() {
+        let key = ChunkKey {
+            seed: 4,
+            coord: ChunkCoordKey { x: 2, z: -3 },
+            settings: 9,
+            chunk_size_bits: 32.0_f64.to_bits(),
+            chunk_resolution: 128,
+        };
+        let mesh = Arc::new(MeshData {
+            vertices: Vec::new(),
+            normals: Vec::new(),
+            colors: Vec::new(),
+            appearance: Vec::new(),
+            uv2: Vec::new(),
+            indices: Vec::new(),
+            min_height: 0.0,
+            max_height: 0.0,
+        });
+        let mut cache = MeshCache::default();
+
+        assert!(!cache_completed_mesh(
+            &mut cache,
+            key,
+            Arc::clone(&mesh),
+            false,
+            4,
+        ));
+        assert!(Arc::ptr_eq(&cache.get(key).unwrap(), &mesh));
+    }
+}

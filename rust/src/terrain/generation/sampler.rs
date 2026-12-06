@@ -1,0 +1,68 @@
+use super::TerrainSettings;
+use crate::terrain::{
+    biomes::{self, biome_blending::normalized_weights_into, biome_settings::BiomeFields},
+    noise::ValueNoise2,
+};
+
+pub(super) struct WorldSampler {
+    noise: ValueNoise2,
+    pub(super) biome_generators: Vec<Box<dyn biomes::BiomeGenerator>>,
+    pub(super) weights: Vec<f64>,
+    last_weight_fields: Option<BiomeFields>,
+}
+
+impl WorldSampler {
+    pub(super) fn new(seed: u32, settings: &TerrainSettings) -> Self {
+        Self {
+            noise: ValueNoise2::new(if seed == 0 { 1 } else { seed }),
+            biome_generators: settings
+                .biomes
+                .iter()
+                .map(|biome| biomes::create_generator(seed, biome))
+                .collect(),
+            weights: Vec::with_capacity(settings.biomes.len()),
+            last_weight_fields: None,
+        }
+    }
+
+    pub(super) fn prepare_weights(&mut self, settings: &TerrainSettings, fields: BiomeFields) {
+        if self.last_weight_fields != Some(fields) {
+            normalized_weights_into(&settings.biomes, fields, &mut self.weights);
+            self.last_weight_fields = Some(fields);
+        }
+    }
+
+    fn fields(&self, x: f64, z: f64, settings: &TerrainSettings) -> BiomeFields {
+        let base = settings.base.sanitized();
+        let elevation = self.noise.fbm(x * base.noise_scale, z * base.noise_scale);
+        BiomeFields {
+            elevation,
+            erosion: 0.0,
+            temperature: 0.0,
+            humidity: 0.0,
+        }
+    }
+
+    pub(super) fn height(&mut self, x: f64, z: f64, settings: &TerrainSettings) -> f64 {
+        let fields = self.fields(x, z, settings);
+        self.prepare_weights(settings, fields);
+        let base_height =
+            settings.base.elevation + (fields.elevation - 0.5) * settings.base.elevation_variation;
+        let mut biome_contribution = 0.0;
+        for (index, (biome, weight)) in settings
+            .biomes
+            .iter()
+            .zip(self.weights.iter().copied())
+            .enumerate()
+        {
+            if weight <= 0.0 {
+                continue;
+            }
+            if biome.enabled {
+                biome_contribution +=
+                    self.biome_generators[index].height(x, z) * weight * biome.height_influence;
+            }
+        }
+        base_height + biome_contribution
+    }
+}

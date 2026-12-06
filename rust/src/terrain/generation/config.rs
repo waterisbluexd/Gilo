@@ -1,0 +1,57 @@
+pub use crate::terrain::biomes::biome_settings::TerrainSettings;
+
+pub const DEFAULT_CHUNK_RESOLUTION: usize = 128;
+pub const DEFAULT_CHUNK_SIZE: f64 = 32.0;
+pub const MIN_CHUNK_RESOLUTION: usize = 1;
+pub const MAX_CHUNK_RESOLUTION: usize = 512;
+pub const MIN_CHUNK_SIZE: f64 = 1.0;
+pub const MAX_CHUNK_SIZE: f64 = 512.0;
+
+pub(super) const WORLD_SCALE: f64 = 10.0;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ChunkConfig {
+    pub size: f64,
+    pub resolution: usize,
+}
+
+impl Default for ChunkConfig {
+    fn default() -> Self {
+        Self {
+            size: DEFAULT_CHUNK_SIZE,
+            resolution: DEFAULT_CHUNK_RESOLUTION,
+        }
+    }
+}
+
+impl ChunkConfig {
+    pub fn sanitized(self) -> Self {
+        Self {
+            size: if self.size.is_finite() {
+                self.size.clamp(MIN_CHUNK_SIZE, MAX_CHUNK_SIZE)
+            } else {
+                DEFAULT_CHUNK_SIZE
+            },
+            resolution: self
+                .resolution
+                .clamp(MIN_CHUNK_RESOLUTION, MAX_CHUNK_RESOLUTION),
+        }
+    }
+}
+
+#[derive(Clone)]
+pub struct TerrainData {
+    pub resolution: usize,
+    pub size: f32,
+    pub chunk_x: i32,
+    pub chunk_z: i32,
+    pub heights: Vec<f32>,
+    pub normals: Vec<[f32; 3]>,
+    pub surface_data: Vec<[f32; 4]>,
+    pub surface_aux: Vec<[f32; 2]>,
+    pub appearance: Vec<[f32; 4]>,
+    pub min_height: f32,
+    pub max_height: f32,
+    pub triangle_count: usize,
+    pub generation_micros: u128,
+}
