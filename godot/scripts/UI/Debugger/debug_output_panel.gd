@@ -20,16 +20,21 @@ extends Panel
 @export var col_value := Color("#e4ebd8")
 @export var col_header := Color("#f2f6ea")
 
-@onready var margin_container: MarginContainer = $MarginContainer
-@onready var rich_text_label: RichTextLabel = $MarginContainer/RichTextLabel
+@onready var main_stats: RichTextLabel = $MarginContainer/Content/MainStats
+@onready var advanced_stats: RichTextLabel = $MarginContainer/Content/AdvancedStats
+@onready var advanced_toggle: Button = $MarginContainer/Content/AdvancedToggle
 
 const UPDATE_INTERVAL := 0.25
 var update_timer := 0.0
 
 
 func _ready() -> void:
-	rich_text_label.bbcode_enabled = true
-	rich_text_label.fit_content = true
+	main_stats.bbcode_enabled = true
+	main_stats.fit_content = true
+	advanced_stats.bbcode_enabled = true
+	advanced_stats.fit_content = true
+	advanced_stats.visible = false
+	advanced_toggle.toggled.connect(_on_advanced_toggled)
 	_update_stats()
 
 
@@ -40,203 +45,182 @@ func _process(delta: float) -> void:
 		_update_stats()
 
 
+func _on_advanced_toggled(expanded: bool) -> void:
+	advanced_stats.visible = expanded
+	advanced_toggle.text = "- Advanced" if expanded else "+ Advanced"
+	call_deferred("_resize_panel")
+
+
 func _update_stats() -> void:
 	var fps := float(Engine.get_frames_per_second())
 	var frame_time := 1000.0 / maxf(fps, 1.0)
-	var primitives := Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)
-	var objects := Performance.get_monitor(Performance.OBJECT_COUNT)
-	var nodes := Performance.get_monitor(Performance.OBJECT_NODE_COUNT)
-	var resources := Performance.get_monitor(Performance.OBJECT_RESOURCE_COUNT)
-	var static_memory := Performance.get_monitor(Performance.MEMORY_STATIC)
-	var video_memory := Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED)
+	var terrain_stats: Dictionary = {}
+	var managers := get_tree().get_nodes_in_group("gilo_chunk_managers")
+	if not managers.is_empty():
+		terrain_stats = managers[0].get_streaming_stats()
 
-	var fps_col := _lower_is_worse(fps, fps_warn, fps_crit, col_ok)
-	var ft_col := _higher_is_worse(frame_time, frame_ms_warn, frame_ms_crit, col_ok)
-
-	var bb := ""
-	bb += "[color=#%s][b]Performance[/b][/color]\n" % col_header.to_html(false)
-	bb += "[table=4]"
-	bb += _row_pair(
-		"FPS", _color_text("%d" % int(fps), fps_col),
-		"Frame time", _color_text("%.2f ms" % frame_time, ft_col)
+	var main := "[color=#%s][b]Performance[/b][/color]\n" % col_header.to_html(false)
+	main += _pair_row(
+		"FPS", "%d" % int(fps), _lower_is_worse(fps, fps_warn, fps_crit),
+		"Frame time", "%.2f ms" % frame_time,
+		_higher_is_worse(frame_time, frame_ms_warn, frame_ms_crit)
 	)
-	bb += _row_pair(
-		"Primitives", _color_text(_format_count(primitives), col_value),
-		"", ""
+	main += "\n[color=#%s][b]Terrain[/b][/color]\n" % col_header.to_html(false)
+	main += _pair_row(
+		"Chunk size / resolution", "%.1f / %d" % [
+			float(terrain_stats.get("chunk_size", 0.0)),
+			int(terrain_stats.get("chunk_resolution", 0))
+		], col_value,
+		"Loaded", "%d" % int(terrain_stats.get("loaded_chunks", 0)), col_value
 	)
-	bb += _row_pair(
-		"Objects", _color_text(_format_count(objects), col_value),
-		"Nodes", _color_text(_format_count(nodes), col_value)
+
+	var queued := int(terrain_stats.get("queued_jobs", 0))
+	var generating := int(terrain_stats.get("generating_chunks", 0))
+	var generation_avg := float(terrain_stats.get("generation_average_ms", 0.0))
+	var attachment_avg := float(terrain_stats.get("mesh_upload_average_ms", 0.0))
+	main += _pair_row(
+		"Queued / generating", "%d / %d" % [queued, generating],
+		_higher_is_worse(float(queued), float(queue_warn), float(queue_crit)),
+		"Generation avg", "%.2f ms" % generation_avg,
+		_higher_is_worse(generation_avg, gen_ms_warn, gen_ms_crit)
 	)
-	bb += _row_pair(
-		"Resources", _color_text(_format_count(resources), col_value),
-		"", ""
+	main += _pair_row(
+		"Mesh attachment avg", "%.2f ms" % attachment_avg,
+		_higher_is_worse(attachment_avg, upload_ms_warn, upload_ms_crit),
+		"", "", col_value
 	)
-	bb += _row_pair(
-		"Static mem", _color_text(_format_bytes(static_memory), col_value),
-		"Video mem", _color_text(_format_bytes(video_memory), col_value)
+
+	var warning := _bottleneck(fps, frame_time, terrain_stats)
+	if warning != "":
+		main += "\n" + warning
+	main_stats.text = main
+	advanced_stats.text = _advanced_text(terrain_stats)
+	call_deferred("_resize_panel")
+
+
+func _resize_panel() -> void:
+	var panel_height := (
+		main_stats.get_content_height()
+		+ advanced_toggle.get_combined_minimum_size().y
+		+ 20.0
 	)
-	bb += "[/table]"
-
-	var chunk_managers := get_tree().get_nodes_in_group("gilo_chunk_managers")
-	if not chunk_managers.is_empty():
-		var terrain_stats: Dictionary = chunk_managers[0].get_streaming_stats()
-		if not terrain_stats.is_empty():
-			var chunk_size: float = terrain_stats.get("chunk_size", 0.0)
-			var chunk_res: int = terrain_stats.get("chunk_resolution", 0)
-			var loaded: int = terrain_stats.get("loaded_chunks", 0)
-			var triangles: int = terrain_stats.get("loaded_triangles", 0)
-			var queued: int = terrain_stats.get("queued_jobs", 0)
-			var pending_uploads: int = terrain_stats.get("pending_uploads", 0)
-			var attached_avg: float = terrain_stats.get("attached_chunks_per_frame_average", 0.0)
-			var attached_max: float = terrain_stats.get("attached_chunks_per_frame_maximum", 0.0)
-			var generating: int = terrain_stats.get("generating_chunks", 0)
-
-			var gen_avg: float = terrain_stats.get("generation_average_ms", 0.0)
-			var gen_max: float = terrain_stats.get("generation_maximum_ms", 0.0)
-			var mesh_avg: float = terrain_stats.get("mesh_data_average_ms", 0.0)
-			var mesh_max: float = terrain_stats.get("mesh_data_maximum_ms", 0.0)
-			var up_avg: float = terrain_stats.get("mesh_upload_average_ms", 0.0)
-			var up_max: float = terrain_stats.get("mesh_upload_maximum_ms", 0.0)
-			var conversion_avg: float = terrain_stats.get("mesh_conversion_average_ms", 0.0)
-			var conversion_max: float = terrain_stats.get("mesh_conversion_maximum_ms", 0.0)
-			var array_mesh_avg: float = terrain_stats.get("array_mesh_average_ms", 0.0)
-			var array_mesh_max: float = terrain_stats.get("array_mesh_maximum_ms", 0.0)
-			var instance_avg: float = terrain_stats.get("instance_setup_average_ms", 0.0)
-			var instance_max: float = terrain_stats.get("instance_setup_maximum_ms", 0.0)
-			var tree_add_avg: float = terrain_stats.get("scene_tree_add_average_ms", 0.0)
-			var tree_add_max: float = terrain_stats.get("scene_tree_add_maximum_ms", 0.0)
-			var stream_avg: float = terrain_stats.get("update_stream_average_ms", 0.0)
-			var stream_max: float = terrain_stats.get("update_stream_maximum_ms", 0.0)
-			var fill_ms: float = terrain_stats.get("total_visible_fill_ms", 0.0)
-
-			var q_col := _higher_is_worse(
-				float(queued), float(queue_warn), float(queue_crit), col_value
-			)
-			var gen_col := _higher_is_worse(
-				maxf(gen_avg, gen_max), gen_ms_warn, gen_ms_crit, col_value
-			)
-			var mesh_col := _higher_is_worse(
-				maxf(mesh_avg, mesh_max), gen_ms_warn, gen_ms_crit, col_value
-			)
-			var up_col := _higher_is_worse(
-				maxf(up_avg, up_max), upload_ms_warn, upload_ms_crit, col_value
-			)
-
-			bb += "\n[color=#%s][b]Terrain Streaming[/b][/color]\n" % col_header.to_html(false)
-			bb += "[table=4]"
-			bb += _row_pair(
-				"Chunk size", _color_text("%.1f" % chunk_size, col_value),
-				"Resolution", _color_text("%d" % chunk_res, col_value)
-			)
-			bb += _row_pair(
-				"Loaded", _color_text("%d" % loaded, col_value),
-				"Triangles", _color_text(_format_count(triangles), col_value)
-			)
-			bb += _row_pair(
-				"Queued / pending", _color_text("%d / %d" % [queued, pending_uploads], q_col),
-				"Attached avg/max",
-				_color_text("%.2f / %.0f" % [attached_avg, attached_max], col_value)
-			)
-			bb += _row_pair(
-				"Generating",
-				_color_text("%d" % generating, col_warn if generating > 0 else col_value),
-				"Visible fill", _color_text("%.2f ms" % fill_ms, col_value)
-			)
-			bb += _row_pair(
-				"Gen avg/max", _color_text("%.2f / %.2f ms" % [gen_avg, gen_max], gen_col),
-				"Mesh data avg/max", _color_text("%.2f / %.2f ms" % [mesh_avg, mesh_max], mesh_col)
-			)
-			bb += _row_pair(
-				"Conversion avg/max",
-				_color_text(
-					"%.2f / %.2f ms" % [conversion_avg, conversion_max], mesh_col
-				),
-				"ArrayMesh avg/max",
-				_color_text("%.2f / %.2f ms" % [array_mesh_avg, array_mesh_max], mesh_col)
-			)
-			bb += _row_pair(
-				"Instance avg/max",
-				_color_text("%.2f / %.2f ms" % [instance_avg, instance_max], mesh_col),
-				"Tree add avg/max",
-				_color_text("%.2f / %.2f ms" % [tree_add_avg, tree_add_max], mesh_col)
-			)
-			bb += _row_pair(
-				"Attach total avg/max", _color_text("%.2f / %.2f ms" % [up_avg, up_max], up_col),
-				"Update avg/max", _color_text("%.2f / %.2f ms" % [stream_avg, stream_max], mesh_col)
-			)
-			bb += "[/table]"
-
-			var spike_note := _get_spike_note(gen_max, mesh_max, up_max)
-			if spike_note != "":
-				bb += "\n" + spike_note
-
-	rich_text_label.text = bb
+	if advanced_stats.visible:
+		panel_height += advanced_stats.get_content_height() + 2.0
+	custom_minimum_size.y = panel_height
+	size.y = panel_height
 
 
-func _row_pair(label_a: String, val_a: String, label_b: String, val_b: String) -> String:
-	var la := _color_text(label_a, col_label) if label_a != "" else ""
-	var lb := _color_text(label_b, col_label) if label_b != "" else ""
-	return (
-		"[cell padding=4,1,8,1]%s[/cell]"
-		+ "[cell padding=0,1,18,1][right]%s[/right][/cell]"
-		+ "[cell padding=14,1,8,1]%s[/cell]"
-		+ "[cell padding=0,1,4,1][right]%s[/right][/cell]"
-	) % [la, val_a, lb, val_b]
+func _advanced_text(stats: Dictionary) -> String:
+	var text := "[color=#%s][b]Rendering & memory[/b][/color]\n" % col_header.to_html(false)
+	text += _pair_row(
+		"Primitives", _count(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)),
+		col_value, "Triangles", _count(float(stats.get("loaded_triangles", 0))), col_value
+	)
+	text += _pair_row(
+		"Static memory", _bytes(Performance.get_monitor(Performance.MEMORY_STATIC)),
+		col_value, "Video memory",
+		_bytes(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED)),
+		col_value
+	)
+	text += _pair_row(
+		"Pending uploads", _count(float(stats.get("pending_uploads", 0))), col_value,
+		"", "", col_value
+	)
+	text += "\n[color=#%s][b]Mesh build (avg / max)[/b][/color]\n" % col_header.to_html(false)
+	text += _timing_row(stats, "Mesh data", "mesh_data")
+	text += _timing_row(stats, "Conversion", "mesh_conversion")
+	text += _timing_row(stats, "ArrayMesh", "array_mesh")
+	text += _timing_row(stats, "Instance setup", "instance_setup")
+	text += (
+		"\n[color=#%s][b]Attachment & streaming (avg / max)[/b][/color]\n"
+		% col_header.to_html(false)
+	)
+	text += _timing_row(stats, "Scene-tree attachment", "scene_tree_add")
+	text += _timing_row(stats, "Total attachment", "mesh_upload")
+	text += _timing_row(stats, "Update stream", "update_stream")
+	text += _timing_row(stats, "Generation", "generation")
+	return text
 
 
-func _color_text(text: String, color: Color) -> String:
+func _timing_row(stats: Dictionary, label: String, prefix: String) -> String:
+	var average := float(stats.get(prefix + "_average_ms", 0.0))
+	var maximum := float(stats.get(prefix + "_maximum_ms", 0.0))
+	return _pair_row(label, "%.2f / %.2f ms" % [average, maximum], col_value, "", "", col_value)
+
+
+func _pair_row(
+	label_a: String, value_a: String, color_a: Color,
+	label_b: String, value_b: String, color_b: Color
+) -> String:
+	var cells := (
+		"[table=4][cell padding=1,0,8,0]%s[/cell]"
+		+ "[cell padding=1,0,12,0][right]%s[/right][/cell]"
+	)
+	cells += (
+		"[cell padding=1,0,8,0]%s[/cell]"
+		+ "[cell padding=1,0,2,0][right]%s[/right][/cell][/table]\n"
+	)
+	return cells % [
+		_color(label_a, col_label), _color(value_a, color_a),
+		_color(label_b, col_label) if label_b != "" else "",
+		_color(value_b, color_b)
+	]
+
+
+func _bottleneck(fps: float, frame_time: float, stats: Dictionary) -> String:
+	var candidates := [
+		["Frame time", frame_time, frame_ms_warn, frame_ms_crit, true],
+		["FPS", fps, fps_warn, fps_crit, false],
+		["Generation", float(stats.get("generation_maximum_ms", 0.0)),
+			gen_ms_warn, gen_ms_crit, true],
+		["Mesh build", float(stats.get("mesh_data_maximum_ms", 0.0)),
+			gen_ms_warn, gen_ms_crit, true],
+		["Mesh attachment", float(stats.get("mesh_upload_maximum_ms", 0.0)),
+			upload_ms_warn, upload_ms_crit, true]
+	]
+	var slowest: Array = []
+	var severity := 0.0
+	for candidate in candidates:
+		var value: float = candidate[1]
+		var threshold: float = candidate[2]
+		var critical: float = candidate[3]
+		var higher_is_worse: bool = candidate[4]
+		var crossed: bool = value >= threshold if higher_is_worse else value <= threshold
+		var score: float = value / critical if higher_is_worse else critical / maxf(value, 1.0)
+		if crossed and score > severity:
+			severity = score
+			slowest = candidate
+	if slowest.is_empty():
+		return ""
+	var color := col_crit if severity >= 1.0 else col_warn
+	var value_text := "%.2f ms" % slowest[1] if slowest[0] != "FPS" else "%d FPS" % int(slowest[1])
+	return _color("! %s bottleneck: %s" % [slowest[0], value_text], color)
+
+
+func _color(text: String, color: Color) -> String:
 	return "[color=#%s]%s[/color]" % [color.to_html(false), text]
 
 
-func _lower_is_worse(val: float, warn_at: float, crit_at: float, normal_col: Color) -> Color:
-	if val <= crit_at:
+func _lower_is_worse(value: float, warn_at: float, crit_at: float) -> Color:
+	if value <= crit_at:
 		return col_crit
-	if val <= warn_at:
+	if value <= warn_at:
 		return col_warn
-	return normal_col
+	return col_ok
 
 
-func _higher_is_worse(val: float, warn_at: float, crit_at: float, normal_col: Color) -> Color:
-	if val >= crit_at:
+func _higher_is_worse(value: float, warn_at: float, crit_at: float) -> Color:
+	if value >= crit_at:
 		return col_crit
-	if val >= warn_at:
+	if value >= warn_at:
 		return col_warn
-	return normal_col
+	return col_ok
 
 
-func _get_spike_note(gen_max: float, mesh_max: float, up_max: float) -> String:
-	var highest_label := ""
-	var highest_ms := 0.0
-	var threshold := 0.0
-
-	if gen_max >= gen_ms_warn and gen_max >= highest_ms:
-		highest_label = "Terrain generation"
-		highest_ms = gen_max
-		threshold = gen_ms_crit
-	if mesh_max >= gen_ms_warn and mesh_max >= highest_ms:
-		highest_label = "Mesh build"
-		highest_ms = mesh_max
-		threshold = gen_ms_crit
-	if up_max >= upload_ms_warn and up_max >= highest_ms:
-		highest_label = "Mesh upload"
-		highest_ms = up_max
-		threshold = upload_ms_crit
-
-	if highest_label == "":
-		return ""
-
-	var c := col_crit if highest_ms >= threshold else col_warn
-	return _color_text("Slowest max: %s (%.2f ms)" % [highest_label, highest_ms], c)
-
-
-func _format_count(value: float) -> String:
+func _count(value: float) -> String:
 	return "%.0f" % value
 
 
-func _format_bytes(value: float) -> String:
-	const KILOBYTE := 1024.0
-	const MEGABYTE := KILOBYTE * 1024.0
-	if value >= MEGABYTE:
-		return "%.1f MB" % (value / MEGABYTE)
-	return "%.0f KB" % (value / KILOBYTE)
+func _bytes(value: float) -> String:
+	const MB := 1024.0 * 1024.0
+	return "%.1f MB" % (value / MB) if value >= MB else "%.0f KB" % (value / 1024.0)

@@ -538,10 +538,8 @@ impl GiloChunkManager {
             .map(|started| started.elapsed().as_micros())
             .unwrap_or_default();
         self.loaded.insert(key, instance);
-        if self.profiling_enabled {
-            self.loaded_triangle_counts.insert(key, triangle_count);
-            self.total_loaded_triangles += triangle_count;
-        }
+        self.loaded_triangle_counts.insert(key, triangle_count);
+        self.total_loaded_triangles += triangle_count;
         let replaced: Vec<_> = self
             .loaded
             .keys()
@@ -563,22 +561,6 @@ impl GiloChunkManager {
         }
         if let Some(triangle_count) = self.loaded_triangle_counts.remove(&key) {
             self.total_loaded_triangles -= triangle_count;
-        }
-    }
-
-    fn ensure_loaded_triangle_counts(&mut self) {
-        if self.loaded_triangle_counts.len() == self.loaded.len() {
-            return;
-        }
-        self.loaded_triangle_counts.clear();
-        self.total_loaded_triangles = 0;
-        for (key, instance) in &self.loaded {
-            let triangles = instance
-                .get_mesh()
-                .map(|mesh| mesh.get_faces().len() / 3)
-                .unwrap_or_default();
-            self.loaded_triangle_counts.insert(*key, triangles);
-            self.total_loaded_triangles += triangles;
         }
     }
 
@@ -824,20 +806,13 @@ impl INode3D for GiloChunkManager {
             self.fill_started = None;
             self.reset_height_bounds();
             if !same_chunk_size {
-                for (_, mut chunk) in self.loaded.drain() {
-                    chunk.queue_free();
+                let loaded_keys: Vec<_> = self.loaded.keys().copied().collect();
+                for key in loaded_keys {
+                    self.remove_loaded_chunk(key);
                 }
-                self.loaded_triangle_counts.clear();
-                self.total_loaded_triangles = 0;
             }
         }
         if let Some(camera) = self.camera() {
-            if self.profiling_enabled {
-                self.ensure_loaded_triangle_counts();
-            } else if !self.loaded_triangle_counts.is_empty() {
-                self.loaded_triangle_counts.clear();
-                self.total_loaded_triangles = 0;
-            }
             self.update_stream(&camera);
         }
     }

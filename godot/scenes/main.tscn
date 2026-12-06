@@ -98,10 +98,12 @@ mouse_filter = 2
 
 [node name="debug_output_panel" type="Panel" parent="UI/CanvasLayer/Control" unique_id=709629028]
 top_level = true
-custom_minimum_size = Vector2(700, 400)
+custom_minimum_size = Vector2(460, 0)
 layout_mode = 0
-offset_right = 40.0
-offset_bottom = 40.0
+offset_left = 16.0
+offset_top = 16.0
+offset_right = 476.0
+offset_bottom = 16.0
 theme = SubResource("Theme_lquwl")
 script = ExtResource("3_tipki")
 
@@ -112,18 +114,42 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_constants/margin_left = 14
-theme_override_constants/margin_top = 14
-theme_override_constants/margin_right = 14
-theme_override_constants/margin_bottom = 14
+theme_override_constants/margin_left = 8
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 8
+theme_override_constants/margin_bottom = 8
 
-[node name="RichTextLabel" type="RichTextLabel" parent="UI/CanvasLayer/Control/debug_output_panel/MarginContainer" unique_id=1960879849]
+[node name="Content" type="VBoxContainer" parent="UI/CanvasLayer/Control/debug_output_panel/MarginContainer" unique_id=1938088595]
+layout_mode = 2
+theme_override_constants/separation = 2
+
+[node name="MainStats" type="RichTextLabel" parent="UI/CanvasLayer/Control/debug_output_panel/MarginContainer/Content" unique_id=1960879849]
 layout_mode = 2
 theme_override_fonts/normal_font = ExtResource("4_tefeu")
 theme_override_fonts/bold_font = ExtResource("5_choun")
 theme_override_fonts/bold_italics_font = ExtResource("6_ya4ey")
 theme_override_fonts/italics_font = ExtResource("7_eb6dy")
 theme_override_fonts/mono_font = ExtResource("8_trceg")
+fit_content = true
+scroll_active = false
+
+[node name="AdvancedToggle" type="Button" parent="UI/CanvasLayer/Control/debug_output_panel/MarginContainer/Content" unique_id=2063157779]
+custom_minimum_size = Vector2(0, 20)
+layout_mode = 2
+theme_override_fonts/font = ExtResource("8_trceg")
+toggle_mode = true
+text = "Advanced ++"
+
+[node name="AdvancedStats" type="RichTextLabel" parent="UI/CanvasLayer/Control/debug_output_panel/MarginContainer/Content" unique_id=1445201087]
+visible = false
+layout_mode = 2
+theme_override_fonts/normal_font = ExtResource("4_tefeu")
+theme_override_fonts/bold_font = ExtResource("5_choun")
+theme_override_fonts/bold_italics_font = ExtResource("6_ya4ey")
+theme_override_fonts/italics_font = ExtResource("7_eb6dy")
+theme_override_fonts/mono_font = ExtResource("8_trceg")
+fit_content = true
+scroll_active = false
 
 [node name="TextureRect" type="TextureRect" parent="UI/CanvasLayer/Control" unique_id=118614093]
 texture_filter = 1
