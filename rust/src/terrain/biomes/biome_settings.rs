@@ -74,6 +74,141 @@ impl BaseTerrainSettings {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct WaterSettings {
+    pub enabled: bool,
+    pub water_level: f64,
+    pub low_ground_start_offset: f64,
+    pub low_ground_end_offset: f64,
+    pub ocean_threshold_low: f64,
+    pub ocean_threshold_high: f64,
+    pub ocean_depth: f64,
+    pub pond_threshold_low: f64,
+    pub pond_threshold_high: f64,
+    pub pond_depth: f64,
+    pub river_threshold_inner: f64,
+    pub river_threshold_outer: f64,
+    pub river_depth: f64,
+    pub river_spacing: f64,
+    pub river_offset: f64,
+}
+
+impl Default for WaterSettings {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            water_level: 0.3,
+            low_ground_start_offset: 0.3,
+            low_ground_end_offset: 1.2,
+            ocean_threshold_low: 0.36,
+            ocean_threshold_high: 0.46,
+            ocean_depth: 2.0,
+            pond_threshold_low: 0.62,
+            pond_threshold_high: 0.85,
+            pond_depth: 0.4,
+            river_threshold_inner: 3.0,
+            river_threshold_outer: 9.0,
+            river_depth: 0.6,
+            river_spacing: 220.0,
+            river_offset: 20.0,
+        }
+    }
+}
+
+impl WaterSettings {
+    pub fn sanitized(mut self) -> Self {
+        if !self.water_level.is_finite() {
+            self.water_level = 0.3;
+        }
+        if !self.ocean_threshold_low.is_finite() {
+            self.ocean_threshold_low = 0.36;
+        }
+        if !self.ocean_threshold_high.is_finite() {
+            self.ocean_threshold_high = 0.46;
+        }
+        if !self.low_ground_start_offset.is_finite() {
+            self.low_ground_start_offset = 0.3;
+        }
+        if !self.low_ground_end_offset.is_finite() {
+            self.low_ground_end_offset = 1.2;
+        }
+        if !self.pond_threshold_low.is_finite() {
+            self.pond_threshold_low = 0.72;
+        }
+        if !self.pond_threshold_high.is_finite() {
+            self.pond_threshold_high = 0.80;
+        }
+        if !self.river_threshold_inner.is_finite() {
+            self.river_threshold_inner = 3.0;
+        }
+        if !self.river_threshold_outer.is_finite() {
+            self.river_threshold_outer = 9.0;
+        }
+        if !self.ocean_depth.is_finite() {
+            self.ocean_depth = 2.0;
+        }
+        if !self.pond_depth.is_finite() {
+            self.pond_depth = 0.4;
+        }
+        if !self.river_depth.is_finite() {
+            self.river_depth = 0.6;
+        }
+        if !self.river_spacing.is_finite() {
+            self.river_spacing = 220.0;
+        }
+        if !self.river_offset.is_finite() {
+            self.river_offset = 20.0;
+        }
+
+        self.water_level = self.water_level.clamp(-100.0, 100.0);
+        self.low_ground_start_offset = self.low_ground_start_offset.clamp(0.0, 100.0);
+        self.low_ground_end_offset = self
+            .low_ground_end_offset
+            .clamp(self.low_ground_start_offset + f64::EPSILON, 200.0);
+        self.ocean_threshold_low = self.ocean_threshold_low.clamp(0.0, 1.0 - f64::EPSILON);
+        self.ocean_threshold_high = self
+            .ocean_threshold_high
+            .clamp(self.ocean_threshold_low + f64::EPSILON, 1.0);
+        self.pond_threshold_low = self.pond_threshold_low.clamp(0.0, 1.0 - f64::EPSILON);
+        self.pond_threshold_high = self
+            .pond_threshold_high
+            .clamp(self.pond_threshold_low + f64::EPSILON, 1.0);
+        self.river_threshold_inner = self.river_threshold_inner.clamp(0.0, 99_999.0);
+        self.river_threshold_outer = self
+            .river_threshold_outer
+            .max(self.river_threshold_inner + f64::EPSILON);
+        self.ocean_depth = self.ocean_depth.clamp(0.0, 100.0);
+        self.pond_depth = self.pond_depth.clamp(0.0, 100.0);
+        self.river_depth = self.river_depth.clamp(0.0, 100.0);
+        self.river_spacing = self.river_spacing.clamp(1.0, 100_000.0);
+        self.river_offset = self.river_offset.clamp(-100_000.0, 100_000.0);
+        self
+    }
+
+    pub fn hash<H: Hasher>(self, state: &mut H) {
+        let value = self.sanitized();
+        value.enabled.hash(state);
+        for field in [
+            value.water_level,
+            value.low_ground_start_offset,
+            value.low_ground_end_offset,
+            value.ocean_threshold_low,
+            value.ocean_threshold_high,
+            value.ocean_depth,
+            value.pond_threshold_low,
+            value.pond_threshold_high,
+            value.pond_depth,
+            value.river_threshold_inner,
+            value.river_threshold_outer,
+            value.river_depth,
+            value.river_spacing,
+            value.river_offset,
+        ] {
+            field.to_bits().hash(state);
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub enum BiomeProfile {
     FlatMeadow(FlatMeadowSettings),
@@ -144,6 +279,7 @@ impl BiomeSettings {
 pub struct TerrainSettings {
     pub base: BaseTerrainSettings,
     pub biomes: Vec<BiomeSettings>,
+    pub water: WaterSettings,
 }
 
 impl Default for TerrainSettings {
@@ -151,6 +287,7 @@ impl Default for TerrainSettings {
         Self {
             base: BaseTerrainSettings::default(),
             biomes: vec![BiomeSettings::default()],
+            water: WaterSettings::default(),
         }
     }
 }
@@ -158,6 +295,7 @@ impl Default for TerrainSettings {
 impl TerrainSettings {
     pub fn sanitized(mut self) -> Self {
         self.base = self.base.sanitized();
+        self.water = self.water.sanitized();
         self.biomes = self
             .biomes
             .into_iter()
@@ -170,6 +308,7 @@ impl TerrainSettings {
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
         let settings = self.clone().sanitized();
         settings.base.hash(&mut hasher);
+        settings.water.hash(&mut hasher);
         settings.biomes.len().hash(&mut hasher);
         for biome in &settings.biomes {
             biome.hash(&mut hasher);

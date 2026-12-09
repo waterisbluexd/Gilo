@@ -441,7 +441,13 @@ impl GiloChunkManager {
     }
 
     fn attach_bootstrap_mesh(&mut self) {
-        if self.current_signature() != self.default_signature()
+        let settings = self.terrain_settings();
+        let mut bootstrap_settings = TerrainSettings::default();
+        bootstrap_settings.water.enabled = false;
+        let mut active_settings = settings.clone();
+        active_settings.water.enabled = false;
+        if settings.water.enabled
+            || active_settings.signature() != bootstrap_settings.signature()
             || self.active_seed != 42
             || self.active_chunk_config != ChunkConfig::default()
         {
@@ -458,10 +464,6 @@ impl GiloChunkManager {
         self.bootstrap_key = Some(key);
     }
 
-    fn default_signature(&self) -> u64 {
-        TerrainSettings::default().signature()
-    }
-
     fn observe_height_bounds(&mut self, minimum: f32, maximum: f32) {
         self.terrain_min_height = self.terrain_min_height.min(minimum);
         self.terrain_max_height = self.terrain_max_height.max(maximum);
@@ -470,6 +472,12 @@ impl GiloChunkManager {
     fn reset_height_bounds(&mut self) {
         self.terrain_min_height = 0.06;
         self.terrain_max_height = 2.4;
+        let water = self.terrain_settings().water;
+        if water.enabled {
+            self.terrain_min_height = self
+                .terrain_min_height
+                .min((water.water_level - water.ocean_depth) as f32);
+        }
         if let Some(mesh) = &self.bootstrap_mesh {
             let bounds = mesh.get_aabb();
             self.observe_height_bounds(bounds.position.y, bounds.position.y + bounds.size.y);

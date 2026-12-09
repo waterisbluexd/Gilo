@@ -147,8 +147,45 @@ fn biome_settings_are_deterministic_and_affect_generation_signature() {
 }
 
 #[test]
-fn base_elevation_is_added_under_full_biome_coverage() {
+fn water_settings_are_deterministic_and_affect_generation_signature() {
     let baseline = TerrainSettings::default();
+    let first = generate(31, -2, 1, &baseline);
+    let repeated = generate(31, -2, 1, &baseline);
+    assert_eq!(first.heights, repeated.heights);
+
+    let mut changed = baseline.clone();
+    changed.water.water_level += 0.2;
+    assert_ne!(baseline.signature(), changed.signature());
+    assert_ne!(first.heights, generate(31, -2, 1, &changed).heights);
+
+    let mut changed_smoothing = baseline.clone();
+    changed_smoothing.water.low_ground_start_offset += 0.1;
+    assert_ne!(baseline.signature(), changed_smoothing.signature());
+
+    let mut changed_smoothing_end = baseline.clone();
+    changed_smoothing_end.water.low_ground_end_offset += 0.1;
+    assert_ne!(baseline.signature(), changed_smoothing_end.signature());
+}
+
+#[test]
+fn disabled_water_preserves_the_original_terrain_height() {
+    let mut dry_settings = TerrainSettings::default();
+    dry_settings.water.enabled = false;
+    let mut dry_sampler = WorldSampler::new(19, &dry_settings);
+
+    for (world_x, world_z) in [(-120.5, 37.25), (0.0, 0.0), (89.75, -241.0)] {
+        let original_height = dry_sampler.height_without_water(world_x, world_z, &dry_settings);
+        assert_eq!(
+            original_height,
+            dry_sampler.height(world_x, world_z, &dry_settings)
+        );
+    }
+}
+
+#[test]
+fn base_elevation_is_added_under_full_biome_coverage() {
+    let mut baseline = TerrainSettings::default();
+    baseline.water.enabled = false;
     let mut elevated = baseline.clone();
     elevated.base.elevation += 3.25;
     let mut baseline_sampler = WorldSampler::new(11, &baseline);
@@ -176,7 +213,8 @@ fn biome_height_influence_scales_its_contribution() {
 
 #[test]
 fn base_elevation_variation_changes_height_under_full_biome_coverage() {
-    let baseline = TerrainSettings::default();
+    let mut baseline = TerrainSettings::default();
+    baseline.water.enabled = false;
     let mut varied = baseline.clone();
     varied.base.elevation_variation = 12.0;
     let mut baseline_sampler = WorldSampler::new(11, &baseline);
@@ -191,6 +229,7 @@ fn base_elevation_variation_changes_height_under_full_biome_coverage() {
 #[test]
 fn biome_appearance_colors_blend_at_region_boundaries() {
     let mut settings = TerrainSettings::default();
+    settings.water.enabled = false;
     let mut low = settings.biomes[0].clone();
     low.threshold_max = 0.5;
     low.appearance = BiomeAppearance {
@@ -237,7 +276,8 @@ fn biome_appearance_colors_blend_at_region_boundaries() {
 
 #[test]
 fn steep_surfaces_use_the_biome_owned_rock_palette() {
-    let settings = TerrainSettings::default();
+    let mut settings = TerrainSettings::default();
+    settings.water.enabled = false;
     let mut sampler = WorldSampler::new(11, &settings);
     let fields = BiomeFields {
         elevation: 0.5,

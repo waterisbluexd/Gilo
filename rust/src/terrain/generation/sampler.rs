@@ -2,6 +2,7 @@ use super::TerrainSettings;
 use crate::terrain::{
     biomes::{self, biome_blending::normalized_weights_into, biome_settings::BiomeFields},
     noise::ValueNoise2,
+    water::apply_water_height,
 };
 
 pub(super) struct WorldSampler {
@@ -44,6 +45,16 @@ impl WorldSampler {
     }
 
     pub(super) fn height(&mut self, x: f64, z: f64, settings: &TerrainSettings) -> f64 {
+        let terrain_height = self.height_without_water(x, z, settings);
+        apply_water_height(terrain_height, x, z, &self.noise, settings.water)
+    }
+
+    pub(super) fn height_without_water(
+        &mut self,
+        x: f64,
+        z: f64,
+        settings: &TerrainSettings,
+    ) -> f64 {
         let fields = self.fields(x, z, settings);
         self.prepare_weights(settings, fields);
         let base_height =

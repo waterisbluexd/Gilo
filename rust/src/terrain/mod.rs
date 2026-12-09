@@ -5,4 +5,5 @@ pub mod generator;
 pub mod mesh;
 mod noise;
 pub mod streaming;
+pub mod water;
 pub mod workers;

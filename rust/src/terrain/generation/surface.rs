@@ -103,6 +103,20 @@ impl WorldSampler {
                 color[channel] += fallback[channel] * (1.0 - total_weight);
             }
         }
+        if settings.water.enabled {
+            let near_water = 1.0
+                - smoothstep(
+                    settings.water.water_level as f32,
+                    settings.water.water_level as f32 + 0.25,
+                    height,
+                );
+            let gentle_slope = smoothstep(0.9, 0.98, normal[1]);
+            let sand_weight = near_water * gentle_slope;
+            let sand_color = [0.72, 0.63, 0.43];
+            for channel in 0..3 {
+                color[channel] = mix(color[channel], sand_color[channel], sand_weight);
+            }
+        }
         [color[0], color[1], color[2], rock_weight.clamp(0.0, 1.0)]
     }
 }

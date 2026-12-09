@@ -65,8 +65,16 @@ shader_parameter/grass_domain_warp = 0.0
 shader_parameter/grass_contrast = 1.0
 shader_parameter/dither_influence = 0.22
 
+[sub_resource type="GiloWaterSettings" id="GiloWaterSettings_tefeu"]
+water_level = 0.09999999999999432
+ocean_threshold_low = 0.01
+ocean_threshold_high = 0.1
+pond_threshold_low = 0.01
+pond_threshold_high = 0.1
+
 [sub_resource type="GiloTerrainConfig" id="GiloTerrainConfig_tefeu"]
 biomes = Array[Resource]([ExtResource("11_ya4ey")])
+water_settings = SubResource("GiloWaterSettings_tefeu")
 
 [sub_resource type="BoxMesh" id="BoxMesh_ffe5y"]
 
