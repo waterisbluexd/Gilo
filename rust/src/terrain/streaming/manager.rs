@@ -183,6 +183,9 @@ impl GiloChunkManager {
             .iter()
             .map(|key| (key.coord.x, key.coord.z))
             .collect();
+        let center_height = (self.terrain_min_height + self.terrain_max_height) * 0.5;
+        let (camera_x, camera_z) =
+            center_chunk(camera, self.active_chunk_config.size as f32, center_height);
         let required_bounds: Option<(i32, i32, i32, i32)> =
             required_coords.iter().fold(None, |bounds, (x, z)| {
                 Some(match bounds {
@@ -193,7 +196,14 @@ impl GiloChunkManager {
                 })
             });
         if let Some(workers) = &self.workers {
-            let discarded = workers.retain_queued(self.generation_revision, &required_coords);
+            let discarded = workers.retain_queued(
+                self.generation_revision,
+                &required_coords,
+                ChunkCoord {
+                    x: camera_x,
+                    z: camera_z,
+                },
+            );
             for job in discarded {
                 self.generating.remove(&self.key(job.coord.x, job.coord.z));
             }
@@ -210,9 +220,11 @@ impl GiloChunkManager {
                             || key.coord.z < min_z - UNLOAD_HYSTERESIS_CHUNKS
                             || key.coord.z > max_z + UNLOAD_HYSTERESIS_CHUNKS
                     });
-                !self.required.contains(key)
-                    && (key.chunk_size_bits != self.active_chunk_config.size.to_bits()
-                        || outside_retention)
+                let configuration_mismatch = key.seed != self.active_seed
+                    || key.settings != self.settings_signature
+                    || key.chunk_size_bits != self.active_chunk_config.size.to_bits()
+                    || key.chunk_resolution != self.active_chunk_config.resolution;
+                !self.required.contains(key) && (configuration_mismatch || outside_retention)
             })
             .copied()
             .collect();
@@ -238,25 +250,28 @@ impl GiloChunkManager {
                 continue;
             }
             self.generating.remove(&key);
+            let Some(mesh) = result.mesh else {
+                continue;
+            };
             if self.profiling_enabled {
                 self.generation_profile.record(result.generation_micros);
                 if result.profiled {
                     self.mesh_data_profile.record(result.mesh_data_micros);
                 }
             }
-            self.observe_height_bounds(result.mesh.min_height, result.mesh.max_height);
+            self.observe_height_bounds(mesh.min_height, mesh.max_height);
             let capacity = self.cache_capacity_chunks.clamp(1, 512) as usize;
             if !cache_completed_mesh(
                 &mut self.cache,
                 key,
-                result.mesh.clone(),
+                mesh.clone(),
                 self.required.contains(&key),
                 capacity,
             ) {
                 continue;
             }
             self.pending_keys.insert(key);
-            self.pending_uploads.push_back((key, result.mesh));
+            self.pending_uploads.push_back((key, mesh));
         }
 
         let settings = self.terrain_settings();
@@ -270,9 +285,6 @@ impl GiloChunkManager {
                     && !self.generating.contains(key)
             })
             .collect();
-        let center_height = (self.terrain_min_height + self.terrain_max_height) * 0.5;
-        let (camera_x, camera_z) =
-            center_chunk(camera, self.active_chunk_config.size as f32, center_height);
         needed.sort_unstable_by_key(|key| {
             let dx = key.coord.x as i64 - camera_x as i64;
             let dz = key.coord.z as i64 - camera_z as i64;
@@ -429,7 +441,10 @@ impl GiloChunkManager {
     }
 
     fn attach_bootstrap_mesh(&mut self) {
-        if self.current_signature() != self.default_signature() {
+        if self.current_signature() != self.default_signature()
+            || self.active_seed != 42
+            || self.active_chunk_config != ChunkConfig::default()
+        {
             return;
         }
         let Some(mesh) = self.bootstrap_mesh.clone() else {

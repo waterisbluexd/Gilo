@@ -36,7 +36,7 @@ pub struct GenerationResult {
     pub generation_micros: u128,
     pub mesh_data_micros: u128,
     pub profiled: bool,
-    pub mesh: Arc<MeshData>,
+    pub mesh: Option<Arc<MeshData>>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -58,6 +58,21 @@ impl From<&GenerationJob> for JobIdentity {
 
 fn reserve_job_identity(active_jobs: &mut HashSet<JobIdentity>, job: &GenerationJob) -> bool {
     active_jobs.insert(JobIdentity::from(job))
+}
+
+fn run_job_and_release<T>(
+    queue: &SharedQueue,
+    identity: JobIdentity,
+    operation: impl FnOnce() -> T,
+) -> Option<T> {
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(operation));
+    queue
+        .state
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .active_jobs
+        .remove(&identity);
+    result.ok()
 }
 
 struct QueueState {
@@ -130,6 +145,7 @@ impl WorkerPool {
         &self,
         revision: u64,
         required: &HashSet<(i32, i32)>,
+        center: ChunkCoord,
     ) -> Vec<GenerationJob> {
         let mut state = self
             .queue
@@ -139,8 +155,9 @@ impl WorkerPool {
         let mut retained = Vec::with_capacity(state.jobs.len());
         let mut discarded = Vec::new();
         let mut discarded_identities = Vec::new();
-        for job in state.jobs.drain(..) {
+        for mut job in state.jobs.drain(..) {
             if job.revision == revision && required.contains(&(job.coord.x, job.coord.z)) {
+                job.priority = priority_from_center(job.coord, center);
                 retained.push(job);
             } else {
                 discarded_identities.push(JobIdentity::from(&job));
@@ -169,6 +186,12 @@ impl WorkerPool {
             state.active_jobs.len().saturating_sub(state.jobs.len()),
         )
     }
+}
+
+fn priority_from_center(coord: ChunkCoord, center: ChunkCoord) -> u64 {
+    let dx = coord.x as i64 - center.x as i64;
+    let dz = coord.z as i64 - center.z as i64;
+    (dx * dx + dz * dz) as u64
 }
 
 impl Drop for WorkerPool {
@@ -216,30 +239,33 @@ fn worker_loop(queue: Arc<SharedQueue>, results: mpsc::Sender<GenerationResult>)
         };
 
         let identity = JobIdentity::from(&job);
-        let data = generator::generate_with_config(
-            job.seed,
-            job.coord.x,
-            job.coord.z,
-            &job.settings,
-            job.chunk_config,
-        );
-        let mesh_started = job.profile.then(Instant::now);
-        let mesh = Arc::new(mesh::build_mesh_data(&data));
-        let mesh_data_micros = mesh_started
-            .map(|started| started.elapsed().as_micros())
-            .unwrap_or_default();
-        queue
-            .state
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .active_jobs
-            .remove(&identity);
+        let generated = run_job_and_release(&queue, identity, || {
+            let data = generator::generate_with_config(
+                job.seed,
+                job.coord.x,
+                job.coord.z,
+                &job.settings,
+                job.chunk_config,
+            );
+            let mesh_started = job.profile.then(Instant::now);
+            let mesh = Arc::new(mesh::build_mesh_data(&data));
+            let mesh_data_micros = mesh_started
+                .map(|started| started.elapsed().as_micros())
+                .unwrap_or_default();
+            (data.generation_micros, mesh_data_micros, mesh)
+        });
+        let (generation_micros, mesh_data_micros, mesh) = match generated {
+            Some((generation_micros, mesh_data_micros, mesh)) => {
+                (generation_micros, mesh_data_micros, Some(mesh))
+            }
+            None => (0, 0, None),
+        };
         if results
             .send(GenerationResult {
                 seed: job.seed,
                 coord: job.coord,
                 revision: job.revision,
-                generation_micros: data.generation_micros,
+                generation_micros,
                 mesh_data_micros,
                 profiled: job.profile,
                 mesh,
@@ -255,8 +281,12 @@ fn worker_loop(queue: Arc<SharedQueue>, results: mpsc::Sender<GenerationResult>)
 mod tests {
     use std::collections::HashSet;
 
-    use super::{GenerationJob, reserve_job_identity};
+    use super::{
+        ChunkCoord, GenerationJob, JobIdentity, QueueState, SharedQueue, priority_from_center,
+        reserve_job_identity, run_job_and_release,
+    };
     use crate::terrain::generator::{ChunkConfig, TerrainSettings};
+    use std::sync::{Condvar, Mutex};
 
     fn job(revision: u64) -> GenerationJob {
         GenerationJob {
@@ -276,5 +306,34 @@ mod tests {
         assert!(reserve_job_identity(&mut active_jobs, &job(11)));
         assert!(!reserve_job_identity(&mut active_jobs, &job(11)));
         assert!(reserve_job_identity(&mut active_jobs, &job(12)));
+    }
+
+    #[test]
+    fn queued_priority_is_measured_from_the_current_center() {
+        assert_eq!(
+            priority_from_center(ChunkCoord { x: 8, z: 2 }, ChunkCoord { x: 5, z: 6 }),
+            25
+        );
+        assert_eq!(
+            priority_from_center(ChunkCoord { x: 5, z: 6 }, ChunkCoord { x: 5, z: 6 }),
+            0
+        );
+    }
+
+    #[test]
+    fn panicking_job_releases_its_active_identity() {
+        let job = job(11);
+        let identity = JobIdentity::from(&job);
+        let queue = SharedQueue {
+            state: Mutex::new(QueueState {
+                jobs: Vec::new(),
+                active_jobs: HashSet::from([identity]),
+                shutdown: false,
+            }),
+            available: Condvar::new(),
+        };
+
+        assert!(run_job_and_release(&queue, identity, || panic!("test worker panic")).is_none());
+        assert!(!queue.state.lock().unwrap().active_jobs.contains(&identity));
     }
 }

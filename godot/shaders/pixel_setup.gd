@@ -23,6 +23,7 @@ const PALETTES := [
 @export var pixel_seed := 217605
 
 func _ready() -> void:
+	_init()
 	var img := Image.create(5, PALETTES.size(), false, Image.FORMAT_RGB8)
 	for y in PALETTES.size():
 		for x in 5:
@@ -50,3 +51,14 @@ func _process(delta: float) -> void:
 		return
 	if windmill_blades:  # sails face local +Z, spin about it
 		windmill_blades.rotate_object_local(Vector3.BACK, delta * 0.9)
+
+func _init() -> void:
+	RenderingServer.set_debug_generate_wireframes(true)
+
+@export var target_viewport: SubViewport
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_P:
+		var vp: Viewport = target_viewport if target_viewport else get_viewport()
+		vp.debug_draw = (vp.debug_draw + 1) % 5
+		print("Debug draw mode: ", vp.debug_draw)

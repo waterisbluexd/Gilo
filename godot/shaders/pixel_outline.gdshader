@@ -82,14 +82,11 @@ void fragment() {
 		vec3 nr = texture(NORMAL_TEXTURE, SCREEN_UV+vec2(1., 0.)*e).rgb * 2.0 - 1.0;
 		vec3 nd = texture(NORMAL_TEXTURE, SCREEN_UV+vec2(0., 1.)*e).rgb * 2.0 - 1.0;
 		vec3 nl = texture(NORMAL_TEXTURE, SCREEN_UV+vec2(-1., 0.)*e).rgb * 2.0 - 1.0;
-		vec3 ng = texture(NORMAL_TEXTURE, SCREEN_UV+vec2(0., -1.)*e).rgb * 2.0 - 1.0;
 		vec3 normal_edge_bias = (vec3(1., 0.1, 1.));
 		normal_diff += normalIndicator(normal_edge_bias, normal, nu, depth_diff);
 		normal_diff += normalIndicator(normal_edge_bias, normal, nr, depth_diff);
 		normal_diff += normalIndicator(normal_edge_bias, normal, nd, depth_diff);
 		normal_diff += normalIndicator(normal_edge_bias, normal, nl, depth_diff);
-		normal_diff += normalIndicator(normal_edge_bias, normal, ng, depth_diff);
-		normal_diff += normalIndicator(normal_edge_bias, normal, ng, depth_diff);
 		normal_diff = smoothstep(0.1, 0.1, normal_diff);
 		normal_diff = clamp(normal_diff-neg_depth_diff, 0., 1.);
 		ALBEDO = vec3(normal_diff);

@@ -76,9 +76,10 @@ shading_mode = 0
 [sub_resource type="BoxMesh" id="BoxMesh_tipki"]
 size = Vector3(0.76660156, 0.7573242, 0.772583)
 
-[node name="Main" type="Node3D" unique_id=1680021949]
+[node name="Main" type="Node3D" unique_id=1680021949 node_paths=PackedStringArray("target_viewport")]
 script = ExtResource("1_tefeu")
 terrain_mat = SubResource("ShaderMaterial_terrain")
+target_viewport = NodePath("Render/SubViewportContainer/SubViewport")
 
 [node name="UI" type="Node" parent="." unique_id=1471856563]
 
@@ -196,7 +197,7 @@ smoothing = 10.25
 [node name="Meshes" type="Node" parent="." unique_id=144886688]
 
 [node name="GiloChunkManager" type="GiloChunkManager" parent="Meshes" unique_id=453746174]
-chunk_resolution = 64
+chunk_resolution = 32
 camera_path = NodePath("../../Render/SubViewportContainer/SubViewport/Camera_Pivot/Camera3D")
 terrain_material = SubResource("ShaderMaterial_o6xl0")
 config = SubResource("GiloTerrainConfig_tefeu")
