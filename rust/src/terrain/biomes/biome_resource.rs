@@ -157,6 +157,14 @@ pub struct GiloWaterSettings {
     pub pond_warp_scale: f64,
     #[export(range = (0.0, 100.0, 0.01))]
     pub pond_depth: f64,
+    #[export(range = (1.0, 10000.0, 1.0))]
+    pub pond_cell_size: f64,
+    #[export(range = (0.0, 1.0, 0.01))]
+    pub pond_radius: f64,
+    #[export(range = (0.0, 2.0, 0.01))]
+    pub pond_center_jitter: f64,
+    #[export(range = (0.0, 1.0, 0.01))]
+    pub pond_density: f64,
     #[export(range = (0.0, 100.0, 0.1))]
     pub river_threshold_inner: f64,
     #[export(range = (0.0, 100.0, 0.1))]
@@ -188,6 +196,10 @@ impl IResource for GiloWaterSettings {
             pond_warp_strength: defaults.pond_warp_strength,
             pond_warp_scale: defaults.pond_warp_scale,
             pond_depth: defaults.pond_depth,
+            pond_cell_size: defaults.pond_cell_size,
+            pond_radius: defaults.pond_radius,
+            pond_center_jitter: defaults.pond_center_jitter,
+            pond_density: defaults.pond_density,
             river_threshold_inner: defaults.river_threshold_inner,
             river_threshold_outer: defaults.river_threshold_outer,
             river_depth: defaults.river_depth,
@@ -213,6 +225,10 @@ impl GiloWaterSettings {
             pond_warp_strength: self.pond_warp_strength,
             pond_warp_scale: self.pond_warp_scale,
             pond_depth: self.pond_depth,
+            pond_cell_size: self.pond_cell_size,
+            pond_radius: self.pond_radius,
+            pond_center_jitter: self.pond_center_jitter,
+            pond_density: self.pond_density,
             river_threshold_inner: self.river_threshold_inner,
             river_threshold_outer: self.river_threshold_outer,
             river_depth: self.river_depth,

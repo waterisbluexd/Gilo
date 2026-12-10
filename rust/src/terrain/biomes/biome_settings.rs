@@ -89,6 +89,10 @@ pub struct WaterSettings {
     pub pond_warp_strength: f64,
     pub pond_warp_scale: f64,
     pub pond_depth: f64,
+    pub pond_cell_size: f64,
+    pub pond_radius: f64,
+    pub pond_center_jitter: f64,
+    pub pond_density: f64,
     pub river_threshold_inner: f64,
     pub river_threshold_outer: f64,
     pub river_depth: f64,
@@ -112,6 +116,10 @@ impl Default for WaterSettings {
             pond_warp_strength: 1.5,
             pond_warp_scale: 0.15,
             pond_depth: 0.25,
+            pond_cell_size: 30.0,
+            pond_radius: 0.35,
+            pond_center_jitter: 0.6,
+            pond_density: 0.3,
             river_threshold_inner: 0.5,
             river_threshold_outer: 4.0,
             river_depth: 0.3,
@@ -165,6 +173,18 @@ impl WaterSettings {
         if !self.pond_depth.is_finite() {
             self.pond_depth = 0.25;
         }
+        if !self.pond_cell_size.is_finite() {
+            self.pond_cell_size = 30.0;
+        }
+        if !self.pond_radius.is_finite() {
+            self.pond_radius = 0.35;
+        }
+        if !self.pond_center_jitter.is_finite() {
+            self.pond_center_jitter = 0.6;
+        }
+        if !self.pond_density.is_finite() {
+            self.pond_density = 0.3;
+        }
         if !self.river_depth.is_finite() {
             self.river_depth = 0.3;
         }
@@ -197,6 +217,10 @@ impl WaterSettings {
             .max(self.river_threshold_inner + f64::EPSILON);
         self.ocean_depth = self.ocean_depth.clamp(0.0, 100.0);
         self.pond_depth = self.pond_depth.clamp(0.0, 100.0);
+        self.pond_cell_size = self.pond_cell_size.clamp(1.0, 10_000.0);
+        self.pond_radius = self.pond_radius.clamp(0.0, 1.0);
+        self.pond_center_jitter = self.pond_center_jitter.clamp(0.0, 2.0);
+        self.pond_density = self.pond_density.clamp(0.0, 1.0);
         self.river_depth = self.river_depth.clamp(0.0, 100.0);
         self.river_spacing = self.river_spacing.clamp(1.0, 100_000.0);
         self.river_offset = self.river_offset.clamp(-100_000.0, 100_000.0);
@@ -219,6 +243,10 @@ impl WaterSettings {
             value.pond_warp_strength,
             value.pond_warp_scale,
             value.pond_depth,
+            value.pond_cell_size,
+            value.pond_radius,
+            value.pond_center_jitter,
+            value.pond_density,
             value.river_threshold_inner,
             value.river_threshold_outer,
             value.river_depth,

@@ -7,12 +7,14 @@ pub fn apply_water_height(
     noise: &ValueNoise2,
     settings: WaterSettings,
 ) -> f64 {
-    let settings = settings.sanitized();
     if !settings.enabled {
         return terrain_height;
     }
 
     let level = settings.water_level;
+    if terrain_height > level + settings.low_ground_end_offset {
+        return terrain_height;
+    }
     let river_height = apply_pond_river_height(terrain_height, world_x, world_z, noise, settings);
     let ocean_signal = noise.fbm(world_x * 0.004 + 100.0, world_z * 0.004 + 100.0);
     let ocean_weight = 1.0
@@ -28,7 +30,7 @@ fn apply_pond_river_height(
     terrain_height: f64,
     world_x: f64,
     world_z: f64,
-    noise: &ValueNoise2,
+    _noise: &ValueNoise2,
     settings: WaterSettings,
 ) -> f64 {
     let level = settings.water_level;
@@ -39,30 +41,47 @@ fn apply_pond_river_height(
             level + settings.low_ground_end_offset,
             land_height,
         );
-    let warp_x = noise.noise(
-        world_x * settings.pond_warp_scale + 11.0,
-        world_z * settings.pond_warp_scale + 5.0,
-    );
-    let warp_z = noise.noise(
-        world_x * settings.pond_warp_scale + 31.0,
-        world_z * settings.pond_warp_scale + 47.0,
-    );
-    let warped_x = world_x + (warp_x - 0.5) * 2.0 * settings.pond_warp_strength;
-    let warped_z = world_z + (warp_z - 0.5) * 2.0 * settings.pond_warp_strength;
-    let pond_signal =
-        0.7 * noise.noise(
-            warped_x * settings.pond_scale + 40.0,
-            warped_z * settings.pond_scale + 70.0,
-        ) + 0.3
-            * noise.noise(
-                warped_x * settings.pond_scale * 2.3 + 5.0,
-                warped_z * settings.pond_scale * 2.3 + 9.0,
-            );
-    let pond_weight = smoothstep(
-        settings.pond_threshold_low,
-        settings.pond_threshold_high,
-        pond_signal,
-    ) * low_ground;
+    if low_ground <= 0.0 {
+        return terrain_height;
+    }
+
+    // Cell-based pond placement: one candidate pond per cell, jittered center,
+    // bounded radius. Size is controlled by pond_radius (independent of depth).
+    // A per-cell existence check (pond_density) keeps ponds sparse so there is
+    // at most one pond per cell and not every cell gets one.
+    let cell_size = settings.pond_cell_size;
+    let max_radius = cell_size * settings.pond_radius;
+    let half_jitter = cell_size * 0.5 * settings.pond_center_jitter;
+    let cell_x = (world_x / cell_size).floor() as i64;
+    let cell_z = (world_z / cell_size).floor() as i64;
+
+    // Per-cell existence: only a fraction of cells get a pond.
+    let cell_exists = settings.pond_density > 0.0
+        && pond_hash(cell_x, cell_z) < settings.pond_density;
+
+    let mut cell_weight = 0.0;
+    if cell_exists && max_radius > 0.0 {
+        for dz in -1..=1i64 {
+            for dx in -1..=1i64 {
+                let cx = cell_x + dx;
+                let cz = cell_z + dz;
+                let jx = pond_hash(cx, cz) * 2.0 - 1.0;
+                let jz = pond_hash(cz, cx) * 2.0 - 1.0;
+                let nx = cx as f64 * cell_size + jx * half_jitter;
+                let nz = cz as f64 * cell_size + jz * half_jitter;
+                let dist = ((world_x - nx).powi(2) + (world_z - nz).powi(2)).sqrt();
+                if dist <= max_radius {
+                    let w = 1.0 - dist / max_radius;
+                    if w > cell_weight {
+                        cell_weight = w;
+                    }
+                }
+            }
+        }
+    }
+    // Pond size is set by cell_weight (radius). Depth is set by pond_depth.
+    // Ponds are circular with jittered centres; one candidate per cell max.
+    let pond_weight = cell_weight * low_ground;
     let pond_weight = smooth_weight(pond_weight);
     let pond_height = lerp(land_height, level - settings.pond_depth, pond_weight);
 
@@ -97,6 +116,13 @@ fn smooth_weight(weight: f64) -> f64 {
     weight * weight * (3.0 - 2.0 * weight)
 }
 
+fn pond_hash(x: i64, z: i64) -> f64 {
+    let mut value = (x as u32).wrapping_mul(73_856_093)
+        ^ (z as u32).wrapping_mul(19_349_663);
+    value = (value ^ (value >> 15)).wrapping_mul(2_246_822_519);
+    ((value ^ (value >> 13)) & 4095) as f64 / 4095.0
+}
+
 #[cfg(test)]
 mod tests {
     use super::apply_pond_river_height;
@@ -124,6 +150,9 @@ mod tests {
         let mut settings = WaterSettings::default();
         settings.river_spacing = 100_000.0;
         settings.river_offset = 50_000.0;
+        settings.pond_cell_size = 2.0;
+        settings.pond_radius = 0.1;
+        settings.pond_density = 1.0;
         let settings = settings.sanitized();
         let terrain_height = settings.water_level + settings.low_ground_start_offset;
         let mut carved = 0;
@@ -226,6 +255,9 @@ mod tests {
         let mut settings = WaterSettings::default();
         settings.river_spacing = 100_000.0;
         settings.river_offset = 50_000.0;
+        settings.pond_cell_size = 20.0;
+        settings.pond_radius = 0.3;
+        settings.pond_density = 1.0;
         let settings = settings.sanitized();
         let terrain_height = settings.water_level + settings.low_ground_start_offset;
         let z = 17.0;

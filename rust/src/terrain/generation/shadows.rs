@@ -21,14 +21,14 @@ pub(super) fn build_shadow_grid(
         for shadow_column in 0..shadow_side {
             let grid_column = shadow_column as i64 * SHADOW_STRIDE as i64 - SHADOW_MARGIN as i64;
             let world_x = origin_x + grid_column as f64 * spacing;
-            let terrain_height = sampler.height(world_x, world_z, settings);
+            let terrain_height = sampler.height_without_water(world_x, world_z, settings);
             let mut in_shadow = false;
             for step in 1..=SHADOW_RAY_STEPS {
                 let distance = step as f64 * 1.5 / WORLD_SCALE;
                 let sample_x = world_x + light[0] * distance;
                 let sample_z = world_z + light[2] * distance;
                 let ray_height = terrain_height + light[1] * distance;
-                if sampler.height(sample_x, sample_z, settings) > ray_height + 0.1 / WORLD_SCALE {
+                if sampler.height_without_water(sample_x, sample_z, settings) > ray_height + 0.1 / WORLD_SCALE {
                     in_shadow = true;
                     break;
                 }

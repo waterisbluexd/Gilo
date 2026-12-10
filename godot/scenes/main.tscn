@@ -11,6 +11,7 @@
 [ext_resource type="FontFile" uid="uid://dmqyhe57sjmg4" path="res://resources/fonts/Monocraft-ttf/weights/Monocraft-Italic.ttf" id="7_eb6dy"]
 [ext_resource type="FontFile" uid="uid://dmdmw07pccfpk" path="res://resources/fonts/Monocraft-ttf/Monocraft.ttf" id="8_trceg"]
 [ext_resource type="GiloFlatMeadowBiome" uid="uid://bdto71atm1an5" path="res://resources/preset/terrain/gilo_flat_meadow_biome.tres" id="11_ya4ey"]
+[ext_resource type="GiloWaterSettings" uid="uid://d14whrfoif6oy" path="res://resources/preset/terrain/gilo_water_settings.tres" id="12_eb6dy"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_terrain"]
 render_priority = 0
@@ -41,8 +42,8 @@ Panel/styles/panel = SubResource("StyleBoxFlat_1bvp3")
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_tefeu"]
 shader = ExtResource("5_tefeu")
-shader_parameter/limit = 0.1650000078375
-shader_parameter/blur = 1.2770000606575
+shader_parameter/limit = 0.32
+shader_parameter/blur = 2.0
 shader_parameter/intensity = 0.14
 shader_parameter/debug = false
 
@@ -73,22 +74,9 @@ shader_parameter/grass_domain_warp = 0.0
 shader_parameter/grass_contrast = 1.0
 shader_parameter/dither_influence = 0.22
 
-[sub_resource type="GiloWaterSettings" id="GiloWaterSettings_tefeu"]
-ocean_threshold_low = 0.19
-ocean_threshold_high = 0.21
-pond_threshold_low = 0.43
-pond_threshold_high = 1.0
-pond_scale = 0.0241
-pond_warp_strength = 4.35
-pond_depth = 2.23
-river_threshold_inner = 0.0
-river_threshold_outer = 0.0
-river_spacing = 1.0
-river_offset = 0.0
-
 [sub_resource type="GiloTerrainConfig" id="GiloTerrainConfig_tefeu"]
 biomes = Array[Resource]([ExtResource("11_ya4ey")])
-water_settings = SubResource("GiloWaterSettings_tefeu")
+water_settings = ExtResource("12_eb6dy")
 
 [sub_resource type="BoxMesh" id="BoxMesh_ffe5y"]
 

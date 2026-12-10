@@ -1,0 +1,15 @@
+[gd_resource type="GiloWaterSettings" format=3 uid="uid://d14whrfoif6oy"]
+
+[resource]
+pond_threshold_high = 0.88
+pond_scale = 0.051300000000000005
+pond_warp_strength = 4.01
+pond_warp_scale = 0.3412
+pond_depth = 2.2
+pond_cell_size = 57.0
+pond_radius = 0.6
+pond_center_jitter = 0.44
+river_threshold_inner = 0.0
+river_threshold_outer = 0.0
+river_spacing = 1.0
+river_offset = 0.0

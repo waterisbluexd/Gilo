@@ -34,7 +34,7 @@ impl WorldSampler {
     }
 
     fn fields(&self, x: f64, z: f64, settings: &TerrainSettings) -> BiomeFields {
-        let base = settings.base.sanitized();
+        let base = settings.base;
         let elevation = self.noise.fbm(x * base.noise_scale, z * base.noise_scale);
         BiomeFields {
             elevation,
