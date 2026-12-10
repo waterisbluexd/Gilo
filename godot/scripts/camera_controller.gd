@@ -34,7 +34,7 @@ func _ready() -> void:
 	far = maxf(far, distance * 4.0)
 	reset_view()
 	_apply(1.0)
-	self.set_near(-1000)
+	self.set_near(-100000000)
 
 func reset_view() -> void:
 	_t_yaw = deg_to_rad(default_yaw_deg)

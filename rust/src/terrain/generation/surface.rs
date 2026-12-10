@@ -107,10 +107,10 @@ impl WorldSampler {
             let near_water = 1.0
                 - smoothstep(
                     settings.water.water_level as f32,
-                    settings.water.water_level as f32 + 0.25,
+                    settings.water.water_level as f32 + 0.15,
                     height,
                 );
-            let gentle_slope = smoothstep(0.9, 0.98, normal[1]);
+            let gentle_slope = if normal[1] > 0.9 { 1.0 } else { 0.0 };
             let sand_weight = near_water * gentle_slope;
             let sand_color = [0.72, 0.63, 0.43];
             for channel in 0..3 {

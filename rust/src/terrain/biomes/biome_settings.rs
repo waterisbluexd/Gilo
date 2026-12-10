@@ -85,6 +85,9 @@ pub struct WaterSettings {
     pub ocean_depth: f64,
     pub pond_threshold_low: f64,
     pub pond_threshold_high: f64,
+    pub pond_scale: f64,
+    pub pond_warp_strength: f64,
+    pub pond_warp_scale: f64,
     pub pond_depth: f64,
     pub river_threshold_inner: f64,
     pub river_threshold_outer: f64,
@@ -99,16 +102,19 @@ impl Default for WaterSettings {
             enabled: true,
             water_level: 0.3,
             low_ground_start_offset: 0.3,
-            low_ground_end_offset: 1.2,
+            low_ground_end_offset: 0.8,
             ocean_threshold_low: 0.36,
             ocean_threshold_high: 0.46,
             ocean_depth: 2.0,
-            pond_threshold_low: 0.62,
-            pond_threshold_high: 0.85,
-            pond_depth: 0.4,
-            river_threshold_inner: 3.0,
-            river_threshold_outer: 9.0,
-            river_depth: 0.6,
+            pond_threshold_low: 0.55,
+            pond_threshold_high: 0.995,
+            pond_scale: 0.22,
+            pond_warp_strength: 1.5,
+            pond_warp_scale: 0.15,
+            pond_depth: 0.25,
+            river_threshold_inner: 0.5,
+            river_threshold_outer: 4.0,
+            river_depth: 0.3,
             river_spacing: 220.0,
             river_offset: 20.0,
         }
@@ -130,28 +136,37 @@ impl WaterSettings {
             self.low_ground_start_offset = 0.3;
         }
         if !self.low_ground_end_offset.is_finite() {
-            self.low_ground_end_offset = 1.2;
+            self.low_ground_end_offset = 0.8;
         }
         if !self.pond_threshold_low.is_finite() {
-            self.pond_threshold_low = 0.72;
+            self.pond_threshold_low = 0.55;
         }
         if !self.pond_threshold_high.is_finite() {
-            self.pond_threshold_high = 0.80;
+            self.pond_threshold_high = 0.995;
+        }
+        if !self.pond_scale.is_finite() {
+            self.pond_scale = 0.22;
+        }
+        if !self.pond_warp_strength.is_finite() {
+            self.pond_warp_strength = 1.5;
+        }
+        if !self.pond_warp_scale.is_finite() {
+            self.pond_warp_scale = 0.15;
         }
         if !self.river_threshold_inner.is_finite() {
-            self.river_threshold_inner = 3.0;
+            self.river_threshold_inner = 0.5;
         }
         if !self.river_threshold_outer.is_finite() {
-            self.river_threshold_outer = 9.0;
+            self.river_threshold_outer = 4.0;
         }
         if !self.ocean_depth.is_finite() {
             self.ocean_depth = 2.0;
         }
         if !self.pond_depth.is_finite() {
-            self.pond_depth = 0.4;
+            self.pond_depth = 0.25;
         }
         if !self.river_depth.is_finite() {
-            self.river_depth = 0.6;
+            self.river_depth = 0.3;
         }
         if !self.river_spacing.is_finite() {
             self.river_spacing = 220.0;
@@ -173,6 +188,9 @@ impl WaterSettings {
         self.pond_threshold_high = self
             .pond_threshold_high
             .clamp(self.pond_threshold_low + f64::EPSILON, 1.0);
+        self.pond_scale = self.pond_scale.clamp(0.0001, 100.0);
+        self.pond_warp_strength = self.pond_warp_strength.clamp(0.0, 100.0);
+        self.pond_warp_scale = self.pond_warp_scale.clamp(0.0001, 100.0);
         self.river_threshold_inner = self.river_threshold_inner.clamp(0.0, 99_999.0);
         self.river_threshold_outer = self
             .river_threshold_outer
@@ -197,6 +215,9 @@ impl WaterSettings {
             value.ocean_depth,
             value.pond_threshold_low,
             value.pond_threshold_high,
+            value.pond_scale,
+            value.pond_warp_strength,
+            value.pond_warp_scale,
             value.pond_depth,
             value.river_threshold_inner,
             value.river_threshold_outer,

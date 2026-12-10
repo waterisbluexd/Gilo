@@ -149,6 +149,12 @@ pub struct GiloWaterSettings {
     pub pond_threshold_low: f64,
     #[export(range = (0.0, 1.0, 0.01))]
     pub pond_threshold_high: f64,
+    #[export(range = (0.0001, 100.0, 0.0001))]
+    pub pond_scale: f64,
+    #[export(range = (0.0, 100.0, 0.01))]
+    pub pond_warp_strength: f64,
+    #[export(range = (0.0001, 100.0, 0.0001))]
+    pub pond_warp_scale: f64,
     #[export(range = (0.0, 100.0, 0.01))]
     pub pond_depth: f64,
     #[export(range = (0.0, 100.0, 0.1))]
@@ -178,6 +184,9 @@ impl IResource for GiloWaterSettings {
             ocean_depth: defaults.ocean_depth,
             pond_threshold_low: defaults.pond_threshold_low,
             pond_threshold_high: defaults.pond_threshold_high,
+            pond_scale: defaults.pond_scale,
+            pond_warp_strength: defaults.pond_warp_strength,
+            pond_warp_scale: defaults.pond_warp_scale,
             pond_depth: defaults.pond_depth,
             river_threshold_inner: defaults.river_threshold_inner,
             river_threshold_outer: defaults.river_threshold_outer,
@@ -200,6 +209,9 @@ impl GiloWaterSettings {
             ocean_depth: self.ocean_depth,
             pond_threshold_low: self.pond_threshold_low,
             pond_threshold_high: self.pond_threshold_high,
+            pond_scale: self.pond_scale,
+            pond_warp_strength: self.pond_warp_strength,
+            pond_warp_scale: self.pond_warp_scale,
             pond_depth: self.pond_depth,
             river_threshold_inner: self.river_threshold_inner,
             river_threshold_outer: self.river_threshold_outer,

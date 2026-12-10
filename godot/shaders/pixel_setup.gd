@@ -29,6 +29,8 @@ var water_plane: MeshInstance3D
 var water_material: ShaderMaterial
 var water_settings: Resource
 var water_camera: Camera3D
+var _water_level_synced := false
+var _last_water_level := 0.0
 
 func _ready() -> void:
 	_init()
@@ -91,28 +93,13 @@ func _sync_water_settings() -> void:
 	var enabled := true
 	if water_settings:
 		enabled = bool(water_settings.get("enabled"))
-	water_plane.visible = enabled
-	water_material.set_shader_parameter("water_level", _water_value("water_level", 0.3))
-	water_material.set_shader_parameter(
-		"ocean_threshold_low", _water_value("ocean_threshold_low", 0.36)
-	)
-	water_material.set_shader_parameter(
-		"ocean_threshold_high", _water_value("ocean_threshold_high", 0.46)
-	)
-	water_material.set_shader_parameter(
-		"pond_threshold_low", _water_value("pond_threshold_low", 0.72)
-	)
-	water_material.set_shader_parameter(
-		"pond_threshold_high", _water_value("pond_threshold_high", 0.80)
-	)
-	water_material.set_shader_parameter(
-		"river_threshold_inner", _water_value("river_threshold_inner", 3.0)
-	)
-	water_material.set_shader_parameter(
-		"river_threshold_outer", _water_value("river_threshold_outer", 6.0)
-	)
-	water_material.set_shader_parameter("river_spacing", _water_value("river_spacing", 220.0))
-	water_material.set_shader_parameter("river_offset", _water_value("river_offset", 20.0))
+	if water_plane.visible != enabled:
+		water_plane.visible = enabled
+	var water_level := _water_value("water_level", 0.3)
+	if not _water_level_synced or not is_equal_approx(water_level, _last_water_level):
+		water_material.set_shader_parameter("water_level", water_level)
+		_last_water_level = water_level
+		_water_level_synced = true
 
 func _water_value(property: StringName, fallback: float) -> float:
 	if not water_settings:

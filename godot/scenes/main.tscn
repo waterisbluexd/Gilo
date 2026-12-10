@@ -48,6 +48,14 @@ shader_parameter/debug = false
 
 [sub_resource type="ViewportTexture" id="ViewportTexture_tefeu"]
 
+[sub_resource type="CapsuleMesh" id="CapsuleMesh_ffe5y"]
+radius = 0.276
+height = 13.799
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_jhqji"]
+shading_mode = 0
+albedo_color = Color(0.8114762, 0.2916806, 0.25116506, 1)
+
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_o6xl0"]
 render_priority = 0
 shader = ExtResource("2_o6xl0")
@@ -66,11 +74,17 @@ shader_parameter/grass_contrast = 1.0
 shader_parameter/dither_influence = 0.22
 
 [sub_resource type="GiloWaterSettings" id="GiloWaterSettings_tefeu"]
-water_level = 0.09999999999999432
-ocean_threshold_low = 0.01
-ocean_threshold_high = 0.1
-pond_threshold_low = 0.01
-pond_threshold_high = 0.1
+ocean_threshold_low = 0.19
+ocean_threshold_high = 0.21
+pond_threshold_low = 0.43
+pond_threshold_high = 1.0
+pond_scale = 0.0241
+pond_warp_strength = 4.35
+pond_depth = 2.23
+river_threshold_inner = 0.0
+river_threshold_outer = 0.0
+river_spacing = 1.0
+river_offset = 0.0
 
 [sub_resource type="GiloTerrainConfig" id="GiloTerrainConfig_tefeu"]
 biomes = Array[Resource]([ExtResource("11_ya4ey")])
@@ -202,6 +216,10 @@ script = ExtResource("4_85g3d")
 base_size = 36.0
 smoothing = 10.25
 
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Render/SubViewportContainer/SubViewport/Camera_Pivot" unique_id=986466411]
+mesh = SubResource("CapsuleMesh_ffe5y")
+surface_material_override/0 = SubResource("StandardMaterial3D_jhqji")
+
 [node name="Meshes" type="Node" parent="." unique_id=144886688]
 
 [node name="GiloChunkManager" type="GiloChunkManager" parent="Meshes" unique_id=453746174]
@@ -214,7 +232,7 @@ profiling_enabled = true
 [node name="House_example" type="Node" parent="." unique_id=433550656]
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="House_example" unique_id=1132416789]
-transform = Transform3D(0.35355338, 0, 0.35355338, 0, 0.5, 0, -0.35355338, 0, 0.35355338, 0.00201869, 5.1633267, -0.0072903633)
+transform = Transform3D(0.70710677, 0, 0.70710677, 0, 1, 0, -0.70710677, 0, 0.70710677, 0.00201869, 5.6629605, -0.0072903633)
 mesh = SubResource("BoxMesh_ffe5y")
 surface_material_override/0 = SubResource("StandardMaterial3D_006t5")
 

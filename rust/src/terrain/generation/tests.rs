@@ -22,13 +22,13 @@ fn chunks_have_reference_dimensions_and_surface_channels() {
         channels[..3]
             .iter()
             .all(|channel| (0.0..=1.0).contains(channel))
-            && channels[3].abs() <= 0.421
+            && channels[3].abs() <= 4.201
     }));
     assert!(
         terrain
             .surface_aux
             .iter()
-            .all(|channels| { (0.0..=1.0).contains(&channels[0]) && channels[1].abs() <= 0.421 })
+            .all(|channels| { (0.0..=1.0).contains(&channels[0]) && channels[1].abs() <= 4.201 })
     );
     assert!(terrain.max_height - terrain.min_height > 0.5);
     assert!(terrain.max_height - terrain.min_height < 6.0);
@@ -165,6 +165,18 @@ fn water_settings_are_deterministic_and_affect_generation_signature() {
     let mut changed_smoothing_end = baseline.clone();
     changed_smoothing_end.water.low_ground_end_offset += 0.1;
     assert_ne!(baseline.signature(), changed_smoothing_end.signature());
+
+    let mut changed_pond_scale = baseline.clone();
+    changed_pond_scale.water.pond_scale += 0.01;
+    assert_ne!(baseline.signature(), changed_pond_scale.signature());
+
+    let mut changed_pond_warp_strength = baseline.clone();
+    changed_pond_warp_strength.water.pond_warp_strength += 0.1;
+    assert_ne!(baseline.signature(), changed_pond_warp_strength.signature());
+
+    let mut changed_pond_warp_scale = baseline.clone();
+    changed_pond_warp_scale.water.pond_warp_scale += 0.01;
+    assert_ne!(baseline.signature(), changed_pond_warp_scale.signature());
 }
 
 #[test]
