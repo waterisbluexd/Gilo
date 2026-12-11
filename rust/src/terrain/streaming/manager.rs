@@ -476,7 +476,7 @@ impl GiloChunkManager {
         if water.enabled {
             self.terrain_min_height = self
                 .terrain_min_height
-                .min((water.water_level - water.ocean_depth) as f32);
+                .min((water.water_level - water.pond_depth) as f32);
         }
         if let Some(mesh) = &self.bootstrap_mesh {
             let bounds = mesh.get_aabb();

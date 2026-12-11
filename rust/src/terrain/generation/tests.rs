@@ -155,15 +155,18 @@ fn water_settings_are_deterministic_and_affect_generation_signature() {
 
     let mut changed = baseline.clone();
     changed.water.water_level += 0.2;
+    changed.water.pond_density = 1.0;
+    changed.water.pond_cell_size = 2.0;
+    changed.water.pond_radius = 0.5;
     assert_ne!(baseline.signature(), changed.signature());
     assert_ne!(first.heights, generate(31, -2, 1, &changed).heights);
 
     let mut changed_smoothing = baseline.clone();
-    changed_smoothing.water.low_ground_start_offset += 0.1;
+    changed_smoothing.water.pond_threshold_low += 0.1;
     assert_ne!(baseline.signature(), changed_smoothing.signature());
 
     let mut changed_smoothing_end = baseline.clone();
-    changed_smoothing_end.water.low_ground_end_offset += 0.1;
+    changed_smoothing_end.water.pond_threshold_high -= 0.1;
     assert_ne!(baseline.signature(), changed_smoothing_end.signature());
 
     let mut changed_pond_scale = baseline.clone();

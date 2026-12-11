@@ -135,16 +135,9 @@ pub struct GiloWaterSettings {
     pub enabled: bool,
     #[export(range = (-100.0, 100.0, 0.01))]
     pub water_level: f64,
-    #[export(range = (0.0, 100.0, 0.01))]
-    pub low_ground_start_offset: f64,
-    #[export(range = (0.0, 200.0, 0.01))]
-    pub low_ground_end_offset: f64,
-    #[export(range = (0.0, 1.0, 0.01))]
-    pub ocean_threshold_low: f64,
-    #[export(range = (0.0, 1.0, 0.01))]
-    pub ocean_threshold_high: f64,
-    #[export(range = (0.0, 100.0, 0.01))]
-    pub ocean_depth: f64,
+    // Pond
+    #[export]
+    pub pond_enabled: bool,
     #[export(range = (0.0, 1.0, 0.01))]
     pub pond_threshold_low: f64,
     #[export(range = (0.0, 1.0, 0.01))]
@@ -165,16 +158,6 @@ pub struct GiloWaterSettings {
     pub pond_center_jitter: f64,
     #[export(range = (0.0, 1.0, 0.01))]
     pub pond_density: f64,
-    #[export(range = (0.0, 100.0, 0.1))]
-    pub river_threshold_inner: f64,
-    #[export(range = (0.0, 100.0, 0.1))]
-    pub river_threshold_outer: f64,
-    #[export(range = (0.0, 100.0, 0.01))]
-    pub river_depth: f64,
-    #[export(range = (1.0, 100000.0, 1.0))]
-    pub river_spacing: f64,
-    #[export(range = (-100000.0, 100000.0, 1.0))]
-    pub river_offset: f64,
 }
 
 #[godot_api]
@@ -185,11 +168,7 @@ impl IResource for GiloWaterSettings {
             base,
             enabled: defaults.enabled,
             water_level: defaults.water_level,
-            low_ground_start_offset: defaults.low_ground_start_offset,
-            low_ground_end_offset: defaults.low_ground_end_offset,
-            ocean_threshold_low: defaults.ocean_threshold_low,
-            ocean_threshold_high: defaults.ocean_threshold_high,
-            ocean_depth: defaults.ocean_depth,
+            pond_enabled: defaults.pond_enabled,
             pond_threshold_low: defaults.pond_threshold_low,
             pond_threshold_high: defaults.pond_threshold_high,
             pond_scale: defaults.pond_scale,
@@ -200,11 +179,6 @@ impl IResource for GiloWaterSettings {
             pond_radius: defaults.pond_radius,
             pond_center_jitter: defaults.pond_center_jitter,
             pond_density: defaults.pond_density,
-            river_threshold_inner: defaults.river_threshold_inner,
-            river_threshold_outer: defaults.river_threshold_outer,
-            river_depth: defaults.river_depth,
-            river_spacing: defaults.river_spacing,
-            river_offset: defaults.river_offset,
         }
     }
 }
@@ -214,11 +188,7 @@ impl GiloWaterSettings {
         WaterSettings {
             enabled: self.enabled,
             water_level: self.water_level,
-            low_ground_start_offset: self.low_ground_start_offset,
-            low_ground_end_offset: self.low_ground_end_offset,
-            ocean_threshold_low: self.ocean_threshold_low,
-            ocean_threshold_high: self.ocean_threshold_high,
-            ocean_depth: self.ocean_depth,
+            pond_enabled: self.pond_enabled,
             pond_threshold_low: self.pond_threshold_low,
             pond_threshold_high: self.pond_threshold_high,
             pond_scale: self.pond_scale,
@@ -229,11 +199,6 @@ impl GiloWaterSettings {
             pond_radius: self.pond_radius,
             pond_center_jitter: self.pond_center_jitter,
             pond_density: self.pond_density,
-            river_threshold_inner: self.river_threshold_inner,
-            river_threshold_outer: self.river_threshold_outer,
-            river_depth: self.river_depth,
-            river_spacing: self.river_spacing,
-            river_offset: self.river_offset,
         }
         .sanitized()
     }

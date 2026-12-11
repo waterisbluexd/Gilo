@@ -46,7 +46,7 @@ impl WorldSampler {
 
     pub(super) fn height(&mut self, x: f64, z: f64, settings: &TerrainSettings) -> f64 {
         let terrain_height = self.height_without_water(x, z, settings);
-        apply_water_height(terrain_height, x, z, &self.noise, settings.water)
+        apply_water_height(terrain_height, x, z, &self.noise, &settings.water)
     }
 
     pub(super) fn height_without_water(
