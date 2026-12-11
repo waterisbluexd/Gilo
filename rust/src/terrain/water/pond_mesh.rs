@@ -6,8 +6,9 @@ use godot::classes::{
 use godot::prelude::*;
 
 use crate::{
-    terrain::biomes::biome_settings::WaterSettings, terrain::noise::ValueNoise2,
-    terrain::water::pond_placement::compute_pond_weight,
+    terrain::biomes::biome_settings::WaterSettings,
+    terrain::noise::ValueNoise2,
+    terrain::water::pond_placement::{compute_pond_weight, salted_hash},
 };
 
 pub struct PondMeshData {
@@ -17,22 +18,23 @@ pub struct PondMeshData {
     pub water_level: f32,
 }
 
+const POND_SEGMENTS: usize = 8;
+
 pub fn build_pond_mesh_data(
     chunk_x: i32,
     chunk_z: i32,
     size: f32,
-    resolution: usize,
+    _resolution: usize,
     noise: &ValueNoise2,
     settings: &WaterSettings,
 ) -> PondMeshData {
-    let side = resolution + 1;
-    let half_size = size * 0.5;
-    let spacing = size / resolution as f32;
-    let origin_x = chunk_x as f32 * size - half_size;
-    let origin_z = chunk_z as f32 * size - half_size;
     let water_level = settings.water_level as f32;
+    let cell_size = settings.pond_cell_size;
+    let max_radius = cell_size * settings.pond_radius;
+    let max_half_jitter = (cell_size * 1.5 - max_radius).max(0.0);
+    let half_jitter = (cell_size * 0.5 * settings.pond_center_jitter).min(max_half_jitter);
 
-    if !settings.pond_enabled {
+    if !settings.pond_enabled || max_radius <= 0.0 || settings.pond_density <= 0.0 {
         return PondMeshData {
             vertices: Vec::new(),
             colors: Vec::new(),
@@ -41,32 +43,73 @@ pub fn build_pond_mesh_data(
         };
     }
 
-    let mut vertices = Vec::with_capacity(side * side);
-    let mut colors = Vec::with_capacity(side * side);
+    let half_size = size * 0.5;
+    let origin_x = chunk_x as f32 * size - half_size;
+    let origin_z = chunk_z as f32 * size - half_size;
 
-    for row in 0..side {
-        let local_z = row as f32 * spacing - half_size;
-        let world_z = origin_z + row as f32 * spacing;
-        for column in 0..side {
-            let local_x = column as f32 * spacing - half_size;
-            let world_x = origin_x + column as f32 * spacing;
-            let weight = compute_pond_weight(world_x as f64, world_z as f64, noise, settings);
-            vertices.push([local_x, water_level, local_z]);
-            colors.push([0.2, 0.6, 1.0, weight as f32]);
-        }
-    }
+    let warp_strength = settings.pond_warp_strength;
+    let extent_margin = max_radius + warp_strength + 0.2;
 
-    let mut indices = Vec::with_capacity(resolution * resolution * 6);
-    for row in 0..resolution {
-        for column in 0..resolution {
-            let a = (row * side + column) as i32;
-            let b = a + 1;
-            let d = a + side as i32;
-            let c = d + 1;
-            if (row + column) & 1 == 0 {
-                indices.extend_from_slice(&[a, c, d, a, b, c]);
-            } else {
-                indices.extend_from_slice(&[a, b, d, b, c, d]);
+    let min_cell_x = ((origin_x as f64 - extent_margin) / cell_size).floor() as i64 - 1;
+    let max_cell_x =
+        ((origin_x as f64 + size as f64 + extent_margin) / cell_size).floor() as i64 + 1;
+    let min_cell_z = ((origin_z as f64 - extent_margin) / cell_size).floor() as i64 - 1;
+    let max_cell_z =
+        ((origin_z as f64 + size as f64 + extent_margin) / cell_size).floor() as i64 + 1;
+
+    let mut vertices = Vec::new();
+    let mut colors = Vec::new();
+    let mut indices = Vec::new();
+
+    for cz in min_cell_z..=max_cell_z {
+        for cx in min_cell_x..=max_cell_x {
+            if salted_hash(cx, cz, 0) >= settings.pond_density {
+                continue;
+            }
+
+            let jx = salted_hash(cx, cz, 1) * 2.0 - 1.0;
+            let jz = salted_hash(cx, cz, 2) * 2.0 - 1.0;
+            let radius = max_radius * (0.6 + 0.4 * salted_hash(cx, cz, 3));
+            let center_world_x = (cx as f64 + 0.5) * cell_size + jx * half_jitter;
+            let center_world_z = (cz as f64 + 0.5) * cell_size + jz * half_jitter;
+
+            if center_world_x < origin_x as f64 - extent_margin
+                || center_world_x > origin_x as f64 + size as f64 + extent_margin
+                || center_world_z < origin_z as f64 - extent_margin
+                || center_world_z > origin_z as f64 + size as f64 + extent_margin
+            {
+                continue;
+            }
+
+            let center_weight =
+                compute_pond_weight(center_world_x, center_world_z, noise, settings);
+            if center_weight <= 0.0 {
+                continue;
+            }
+
+            let center_index = vertices.len() as i32;
+            vertices.push([
+                center_world_x as f32 - origin_x,
+                water_level,
+                center_world_z as f32 - origin_z,
+            ]);
+            colors.push([0.2, 0.6, 1.0, center_weight as f32]);
+
+            for seg in 0..POND_SEGMENTS {
+                let angle = 2.0 * std::f64::consts::PI * seg as f64 / POND_SEGMENTS as f64;
+                let px = center_world_x + radius * angle.cos();
+                let pz = center_world_z + radius * angle.sin();
+                vertices.push([px as f32 - origin_x, water_level, pz as f32 - origin_z]);
+                colors.push([0.2, 0.6, 1.0, 0.0]);
+            }
+
+            for seg in 0..POND_SEGMENTS {
+                let next = (seg + 1) % POND_SEGMENTS;
+                indices.extend_from_slice(&[
+                    center_index,
+                    center_index + 1 + seg as i32,
+                    center_index + 1 + next as i32,
+                ]);
             }
         }
     }
@@ -134,13 +177,15 @@ mod tests {
     use crate::terrain::{biomes::biome_settings::WaterSettings, noise::ValueNoise2};
 
     #[test]
-    fn pond_mesh_has_vertices_and_indices() {
+    fn pond_mesh_has_vertices_and_indices_when_ponds_present() {
         let noise = ValueNoise2::new(17);
-        let settings = WaterSettings::default();
-        let mesh = build_pond_mesh_data(0, 0, 32.0, 8, &noise, &settings);
-        let side = 9;
-        assert_eq!(mesh.vertices.len(), side * side);
-        assert_eq!(mesh.colors.len(), side * side);
+        let mut settings = WaterSettings::default();
+        settings.pond_density = 1.0;
+        settings.pond_center_jitter = 0.0;
+        settings.pond_warp_strength = 0.0;
+        let settings = settings.sanitized();
+        let mesh = build_pond_mesh_data(0, 0, 32.0, 32, &noise, &settings);
+        assert!(!mesh.vertices.is_empty());
         assert!(!mesh.indices.is_empty());
         assert_eq!(mesh.water_level, settings.water_level as f32);
     }
@@ -148,20 +193,52 @@ mod tests {
     #[test]
     fn pond_mesh_vertices_at_water_level() {
         let noise = ValueNoise2::new(17);
-        let settings = WaterSettings::default();
-        let mesh = build_pond_mesh_data(0, 0, 32.0, 8, &noise, &settings);
+        let mut settings = WaterSettings::default();
+        settings.pond_density = 1.0;
+        settings.pond_center_jitter = 0.0;
+        settings.pond_warp_strength = 0.0;
+        let settings = settings.sanitized();
+        let mesh = build_pond_mesh_data(0, 0, 32.0, 32, &noise, &settings);
         for vertex in &mesh.vertices {
             assert!((vertex[1] - mesh.water_level).abs() < 1e-6);
         }
     }
 
     #[test]
-    fn pond_mesh_has_no_vertices_when_ponds_disabled() {
+    fn pond_mesh_has_no_geometry_when_ponds_disabled() {
         let noise = ValueNoise2::new(17);
         let mut settings = WaterSettings::default();
         settings.pond_enabled = false;
-        let mesh = build_pond_mesh_data(0, 0, 32.0, 8, &noise, &settings);
+        let mesh = build_pond_mesh_data(0, 0, 32.0, 32, &noise, &settings);
         assert!(mesh.vertices.is_empty());
         assert!(mesh.indices.is_empty());
+    }
+
+    #[test]
+    fn pond_mesh_has_no_geometry_in_empty_chunk() {
+        let noise = ValueNoise2::new(17);
+        let mut settings = WaterSettings::default();
+        settings.pond_density = 0.0;
+        let settings = settings.sanitized();
+        let mesh = build_pond_mesh_data(1000, 1000, 32.0, 32, &noise, &settings);
+        assert!(mesh.vertices.is_empty());
+        assert!(mesh.indices.is_empty());
+    }
+
+    #[test]
+    fn pond_mesh_uses_low_polygon_count() {
+        let noise = ValueNoise2::new(17);
+        let mut settings = WaterSettings::default();
+        settings.pond_density = 1.0;
+        settings.pond_center_jitter = 0.0;
+        settings.pond_warp_strength = 0.0;
+        let settings = settings.sanitized();
+        let mesh = build_pond_mesh_data(0, 0, 32.0, 32, &noise, &settings);
+        if !mesh.vertices.is_empty() {
+            let vertex_count = mesh.vertices.len();
+            let index_count = mesh.indices.len();
+            assert!(vertex_count < 1000, "too many vertices: {vertex_count}");
+            assert!(index_count < 3000, "too many indices: {index_count}");
+        }
     }
 }

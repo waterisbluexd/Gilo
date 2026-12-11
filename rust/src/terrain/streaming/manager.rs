@@ -420,20 +420,19 @@ impl GiloChunkManager {
             &settings.water,
         );
 
-        let pond_material = if self.pond_water_material.is_some() {
-            self.pond_water_material.as_ref()
-        } else {
-            None
-        };
+        let pond_material: Gd<Material> = self
+            .pond_water_material
+            .clone()
+            .unwrap_or_else(|| pond_mesh::create_water_material().upcast());
 
         let arrays = pond_mesh::pack_pond_mesh_arrays(&pond_data);
-        let mesh = pond_mesh::create_pond_array_mesh(&arrays, pond_material);
+        let mesh = pond_mesh::create_pond_array_mesh(&arrays, Some(&pond_material));
         let mesh: Gd<Mesh> = mesh.upcast();
 
         let (mut instance, instance_micros) = create_mesh_instance(
             key,
             &mesh,
-            self.pond_water_material.as_ref(),
+            Some(&pond_material),
             size,
             self.profiling_enabled,
         );
