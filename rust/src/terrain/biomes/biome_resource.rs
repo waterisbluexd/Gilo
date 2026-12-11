@@ -138,12 +138,6 @@ pub struct GiloWaterSettings {
     // Pond
     #[export]
     pub pond_enabled: bool,
-    #[export(range = (0.0, 1.0, 0.01))]
-    pub pond_threshold_low: f64,
-    #[export(range = (0.0, 1.0, 0.01))]
-    pub pond_threshold_high: f64,
-    #[export(range = (0.0001, 100.0, 0.0001))]
-    pub pond_scale: f64,
     #[export(range = (0.0, 100.0, 0.01))]
     pub pond_warp_strength: f64,
     #[export(range = (0.0001, 100.0, 0.0001))]
@@ -169,9 +163,6 @@ impl IResource for GiloWaterSettings {
             enabled: defaults.enabled,
             water_level: defaults.water_level,
             pond_enabled: defaults.pond_enabled,
-            pond_threshold_low: defaults.pond_threshold_low,
-            pond_threshold_high: defaults.pond_threshold_high,
-            pond_scale: defaults.pond_scale,
             pond_warp_strength: defaults.pond_warp_strength,
             pond_warp_scale: defaults.pond_warp_scale,
             pond_depth: defaults.pond_depth,
@@ -189,9 +180,6 @@ impl GiloWaterSettings {
             enabled: self.enabled,
             water_level: self.water_level,
             pond_enabled: self.pond_enabled,
-            pond_threshold_low: self.pond_threshold_low,
-            pond_threshold_high: self.pond_threshold_high,
-            pond_scale: self.pond_scale,
             pond_warp_strength: self.pond_warp_strength,
             pond_warp_scale: self.pond_warp_scale,
             pond_depth: self.pond_depth,

@@ -80,9 +80,6 @@ pub struct WaterSettings {
     pub water_level: f64,
     // Pond
     pub pond_enabled: bool,
-    pub pond_threshold_low: f64,
-    pub pond_threshold_high: f64,
-    pub pond_scale: f64,
     pub pond_warp_strength: f64,
     pub pond_warp_scale: f64,
     pub pond_depth: f64,
@@ -98,16 +95,13 @@ impl Default for WaterSettings {
             enabled: true,
             water_level: 0.3,
             pond_enabled: true,
-            pond_threshold_low: 0.45,
-            pond_threshold_high: 0.95,
-            pond_scale: 0.18,
-            pond_warp_strength: 1.0,
-            pond_warp_scale: 0.12,
-            pond_depth: 0.2,
-            pond_cell_size: 25.0,
+            pond_warp_strength: 1.2,
+            pond_warp_scale: 0.2,
+            pond_depth: 0.35,
+            pond_cell_size: 14.0,
             pond_radius: 0.25,
             pond_center_jitter: 0.5,
-            pond_density: 0.25,
+            pond_density: 0.35,
         }
     }
 }
@@ -117,26 +111,17 @@ impl WaterSettings {
         if !self.water_level.is_finite() {
             self.water_level = 0.3;
         }
-        if !self.pond_threshold_low.is_finite() {
-            self.pond_threshold_low = 0.45;
-        }
-        if !self.pond_threshold_high.is_finite() {
-            self.pond_threshold_high = 0.95;
-        }
-        if !self.pond_scale.is_finite() {
-            self.pond_scale = 0.18;
-        }
         if !self.pond_warp_strength.is_finite() {
-            self.pond_warp_strength = 1.0;
+            self.pond_warp_strength = 1.2;
         }
         if !self.pond_warp_scale.is_finite() {
-            self.pond_warp_scale = 0.12;
+            self.pond_warp_scale = 0.2;
         }
         if !self.pond_depth.is_finite() {
-            self.pond_depth = 0.2;
+            self.pond_depth = 0.35;
         }
         if !self.pond_cell_size.is_finite() {
-            self.pond_cell_size = 25.0;
+            self.pond_cell_size = 14.0;
         }
         if !self.pond_radius.is_finite() {
             self.pond_radius = 0.25;
@@ -145,15 +130,10 @@ impl WaterSettings {
             self.pond_center_jitter = 0.5;
         }
         if !self.pond_density.is_finite() {
-            self.pond_density = 0.25;
+            self.pond_density = 0.35;
         }
 
         self.water_level = self.water_level.clamp(-100.0, 100.0);
-        self.pond_threshold_low = self.pond_threshold_low.clamp(0.0, 1.0 - f64::EPSILON);
-        self.pond_threshold_high = self
-            .pond_threshold_high
-            .clamp(self.pond_threshold_low + f64::EPSILON, 1.0);
-        self.pond_scale = self.pond_scale.clamp(0.0001, 100.0);
         self.pond_warp_strength = self.pond_warp_strength.clamp(0.0, 100.0);
         self.pond_warp_scale = self.pond_warp_scale.clamp(0.0001, 100.0);
         self.pond_depth = self.pond_depth.clamp(0.0, 100.0);
@@ -170,9 +150,6 @@ impl WaterSettings {
         for field in [
             value.water_level,
             value.pond_enabled as u8 as f64,
-            value.pond_threshold_low,
-            value.pond_threshold_high,
-            value.pond_scale,
             value.pond_warp_strength,
             value.pond_warp_scale,
             value.pond_depth,

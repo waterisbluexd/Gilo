@@ -28,7 +28,9 @@ pub(super) fn build_shadow_grid(
                 let sample_x = world_x + light[0] * distance;
                 let sample_z = world_z + light[2] * distance;
                 let ray_height = terrain_height + light[1] * distance;
-                if sampler.height_without_water(sample_x, sample_z, settings) > ray_height + 0.1 / WORLD_SCALE {
+                if sampler.height_without_water(sample_x, sample_z, settings)
+                    > ray_height + 0.1 / WORLD_SCALE
+                {
                     in_shadow = true;
                     break;
                 }

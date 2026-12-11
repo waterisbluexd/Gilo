@@ -161,18 +161,6 @@ fn water_settings_are_deterministic_and_affect_generation_signature() {
     assert_ne!(baseline.signature(), changed.signature());
     assert_ne!(first.heights, generate(31, -2, 1, &changed).heights);
 
-    let mut changed_smoothing = baseline.clone();
-    changed_smoothing.water.pond_threshold_low += 0.1;
-    assert_ne!(baseline.signature(), changed_smoothing.signature());
-
-    let mut changed_smoothing_end = baseline.clone();
-    changed_smoothing_end.water.pond_threshold_high -= 0.1;
-    assert_ne!(baseline.signature(), changed_smoothing_end.signature());
-
-    let mut changed_pond_scale = baseline.clone();
-    changed_pond_scale.water.pond_scale += 0.01;
-    assert_ne!(baseline.signature(), changed_pond_scale.signature());
-
     let mut changed_pond_warp_strength = baseline.clone();
     changed_pond_warp_strength.water.pond_warp_strength += 0.1;
     assert_ne!(baseline.signature(), changed_pond_warp_strength.signature());
@@ -180,6 +168,35 @@ fn water_settings_are_deterministic_and_affect_generation_signature() {
     let mut changed_pond_warp_scale = baseline.clone();
     changed_pond_warp_scale.water.pond_warp_scale += 0.01;
     assert_ne!(baseline.signature(), changed_pond_warp_scale.signature());
+}
+
+#[test]
+fn meadow_height_samples_for_water_level() {
+    let mut settings = TerrainSettings::default();
+    settings.biomes[0].threshold_max = 0.5;
+    settings.biomes[0].blend_width = 0.2;
+    settings.biomes[0].surface_variation_influence = 0.0;
+    let BiomeProfile::FlatMeadow(meadow) = &mut settings.biomes[0].profile;
+    meadow.base_height = 6.0;
+    meadow.medium_variation_strength = 0.0;
+    meadow.fine_variation_strength = 0.0;
+    meadow.terrain_height_scale = 3.0;
+    meadow.noise_scale = 8.0;
+    let mut sampler = WorldSampler::new(17, &settings);
+    let samples: Vec<_> = [
+        (-20.0, -20.0),
+        (-10.0, 5.0),
+        (0.0, 0.0),
+        (12.0, 18.0),
+        (31.0, -9.0),
+    ]
+    .into_iter()
+    .map(|(x, z)| sampler.height_without_water(x, z, &settings))
+    .collect();
+    let typical_height = samples.iter().sum::<f64>() / samples.len() as f64;
+
+    println!("sampled meadow heights: {samples:?}; typical: {typical_height:.3}");
+    assert!(samples.iter().all(|height| height.is_finite()));
 }
 
 #[test]
