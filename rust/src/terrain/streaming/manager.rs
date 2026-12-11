@@ -420,6 +420,10 @@ impl GiloChunkManager {
             &settings.water,
         );
 
+        if pond_data.vertices.is_empty() || pond_data.indices.is_empty() {
+            return;
+        }
+
         let pond_material: Gd<Material> = self
             .pond_water_material
             .clone()
