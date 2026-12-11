@@ -214,6 +214,10 @@ surface_material_override/0 = SubResource("StandardMaterial3D_jhqji")
 chunk_resolution = 32
 camera_path = NodePath("../../Render/SubViewportContainer/SubViewport/Camera_Pivot/Camera3D")
 terrain_material = SubResource("ShaderMaterial_o6xl0")
+worker_count = 8
+max_uploads_per_frame = 8
+view_margin_chunks = 2
+max_stream_radius_chunks = 96
 config = SubResource("GiloTerrainConfig_tefeu")
 profiling_enabled = true
 

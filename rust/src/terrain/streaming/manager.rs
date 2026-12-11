@@ -13,6 +13,8 @@ use crate::terrain::{
     biomes::{biome_resource::GiloTerrainConfig, biome_settings::TerrainSettings},
     generator::{self, ChunkConfig},
     mesh::{self, MeshData},
+    noise::ValueNoise2,
+    water::pond_mesh,
     workers::{ChunkCoord, GenerationJob, WorkerPool},
 };
 
@@ -40,6 +42,8 @@ pub struct GiloChunkManager {
     camera_path: NodePath,
     #[export]
     terrain_material: Option<Gd<Material>>,
+    #[export]
+    pond_water_material: Option<Gd<Material>>,
     fallback_material: Option<Gd<Material>>,
     #[export]
     bootstrap_mesh: Option<Gd<Mesh>>,
@@ -67,6 +71,7 @@ pub struct GiloChunkManager {
     pending_keys: HashSet<ChunkKey>,
     pending_uploads: VecDeque<(ChunkKey, Arc<MeshData>)>,
     loaded: HashMap<ChunkKey, Gd<MeshInstance3D>>,
+    loaded_ponds: HashMap<ChunkKey, Gd<MeshInstance3D>>,
     loaded_triangle_counts: HashMap<ChunkKey, usize>,
     total_loaded_triangles: usize,
     bootstrap_key: Option<ChunkKey>,
@@ -275,6 +280,7 @@ impl GiloChunkManager {
         }
 
         let settings = self.terrain_settings();
+        let noise = ValueNoise2::new(self.seed as u32);
         let mut needed: Vec<_> = self
             .required
             .iter()
@@ -333,7 +339,7 @@ impl GiloChunkManager {
                 continue;
             }
             let upload_started = self.profiling_enabled.then(Instant::now);
-            self.attach_chunk(key, &mesh_data);
+            self.attach_chunk(key, &mesh_data, &noise, &settings);
             if let Some(started) = upload_started {
                 self.upload_profile.record(started.elapsed().as_micros());
                 self.attached_chunks_this_frame += 1;
@@ -360,7 +366,13 @@ impl GiloChunkManager {
         }
     }
 
-    fn attach_chunk(&mut self, key: ChunkKey, mesh_data: &MeshData) {
+    fn attach_chunk(
+        &mut self,
+        key: ChunkKey,
+        mesh_data: &MeshData,
+        noise: &ValueNoise2,
+        settings: &TerrainSettings,
+    ) {
         if self.terrain_material.is_none() && self.fallback_material.is_none() {
             self.fallback_material = Some(mesh::create_fallback_material().upcast());
         }
@@ -386,6 +398,52 @@ impl GiloChunkManager {
         let triangle_count = mesh_data.indices.len() / 3;
         let mesh: Gd<Mesh> = mesh.upcast();
         let (instance_micros, scene_tree_micros) = self.attach_mesh(key, &mesh, triangle_count);
+        if self.profiling_enabled {
+            self.instance_profile.record(instance_micros);
+            self.scene_tree_profile.record(scene_tree_micros);
+        }
+        self.attach_pond_mesh(key, noise, settings);
+    }
+
+    fn attach_pond_mesh(&mut self, key: ChunkKey, noise: &ValueNoise2, settings: &TerrainSettings) {
+        if !settings.water.enabled || !settings.water.pond_enabled {
+            return;
+        }
+        let resolution = self.active_chunk_config.resolution;
+        let size = self.active_chunk_config.size as f32;
+        let pond_data = pond_mesh::build_pond_mesh_data(
+            key.coord.x,
+            key.coord.z,
+            size,
+            resolution,
+            noise,
+            &settings.water,
+        );
+
+        let pond_material = if self.pond_water_material.is_some() {
+            self.pond_water_material.as_ref()
+        } else {
+            None
+        };
+
+        let arrays = pond_mesh::pack_pond_mesh_arrays(&pond_data);
+        let mesh = pond_mesh::create_pond_array_mesh(&arrays, pond_material);
+        let mesh: Gd<Mesh> = mesh.upcast();
+
+        let (mut instance, instance_micros) = create_mesh_instance(
+            key,
+            &mesh,
+            self.pond_water_material.as_ref(),
+            size,
+            self.profiling_enabled,
+        );
+        instance.set_name(format!("Pond_{}_{}", key.coord.x, key.coord.z).as_str());
+        let scene_tree_started = self.profiling_enabled.then(Instant::now);
+        self.base_mut().add_child(&instance);
+        let scene_tree_micros = scene_tree_started
+            .map(|started| started.elapsed().as_micros())
+            .unwrap_or_default();
+        self.loaded_ponds.insert(key, instance);
         if self.profiling_enabled {
             self.instance_profile.record(instance_micros);
             self.scene_tree_profile.record(scene_tree_micros);
@@ -434,6 +492,9 @@ impl GiloChunkManager {
     fn remove_loaded_chunk(&mut self, key: ChunkKey) {
         if let Some(mut chunk) = self.loaded.remove(&key) {
             chunk.queue_free();
+        }
+        if let Some(mut pond) = self.loaded_ponds.remove(&key) {
+            pond.queue_free();
         }
         if let Some(triangle_count) = self.loaded_triangle_counts.remove(&key) {
             self.total_loaded_triangles -= triangle_count;
@@ -495,6 +556,7 @@ impl INode3D for GiloChunkManager {
             chunk_resolution: generator::DEFAULT_CHUNK_RESOLUTION as i64,
             camera_path: NodePath::default(),
             terrain_material: None,
+            pond_water_material: None,
             fallback_material: None,
             bootstrap_mesh: None,
             worker_count: DEFAULT_WORKERS,
@@ -514,6 +576,7 @@ impl INode3D for GiloChunkManager {
             pending_keys: HashSet::new(),
             pending_uploads: VecDeque::new(),
             loaded: HashMap::new(),
+            loaded_ponds: HashMap::new(),
             loaded_triangle_counts: HashMap::new(),
             total_loaded_triangles: 0,
             bootstrap_key: None,
