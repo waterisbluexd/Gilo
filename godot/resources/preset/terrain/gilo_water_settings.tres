@@ -1,3 +1,10 @@
 [gd_resource type="GiloWaterSettings" format=3 uid="uid://d14whrfoif6oy"]
 
 [resource]
+water_level = 0.6299999999999955
+pond_warp_strength = 2.04
+pond_warp_scale = 0.2284
+pond_depth = 1.07
+pond_cell_size = 118.0
+pond_radius = 0.48
+pond_density = 0.1
