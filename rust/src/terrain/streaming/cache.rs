@@ -34,17 +34,20 @@ impl MeshCache {
         Some(mesh)
     }
 
-    pub(super) fn insert(&mut self, key: ChunkKey, mesh: Arc<MeshData>, capacity: usize) {
+    pub(super) fn insert(&mut self, key: ChunkKey, mesh: Arc<MeshData>, capacity: usize) -> Vec<ChunkKey> {
+        let mut evicted = Vec::new();
         self.meshes.insert(key, mesh);
         self.least_recent.retain(|entry| *entry != key);
         self.least_recent.push_back(key);
         while self.meshes.len() > capacity {
             if let Some(oldest) = self.least_recent.pop_front() {
                 self.meshes.remove(&oldest);
+                evicted.push(oldest);
             } else {
                 break;
             }
         }
+        evicted
     }
 }
 
@@ -54,7 +57,7 @@ pub(super) fn cache_completed_mesh(
     mesh: Arc<MeshData>,
     required: bool,
     capacity: usize,
-) -> bool {
-    cache.insert(key, mesh, capacity);
-    required
+) -> (bool, Vec<ChunkKey>) {
+    let evicted = cache.insert(key, mesh, capacity);
+    (required, evicted)
 }

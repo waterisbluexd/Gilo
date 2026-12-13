@@ -39,6 +39,7 @@ pub struct GenerationResult {
     pub generation_micros: u128,
     pub mesh_data_micros: u128,
     pub profiled: bool,
+    pub pond_only: bool,
     pub mesh: Option<Arc<MeshData>>,
     pub pond_mesh_data: Option<PondMeshData>,
 }
@@ -300,6 +301,7 @@ fn worker_loop(queue: Arc<SharedQueue>, results: mpsc::Sender<GenerationResult>)
                 generation_micros,
                 mesh_data_micros,
                 profiled: job.profile,
+                pond_only: job.pond_only,
                 mesh,
                 pond_mesh_data,
             })

@@ -28,16 +28,25 @@ impl GiloChunkManager {
                 self.handle_full_result(key, mesh.clone(), result);
                 true
             }
-            None => match result.pond_mesh_data {
-                Some(pond_data) => {
-                    self.handle_pond_only_result(key, pond_data);
+            None => {
+                if result.pond_only {
+                    // Pond-only job failed: if cache still has the mesh, upload
+                    // terrain without ponds. Never mark as failed.
+                    self.handle_pond_only_failure(key);
                     true
+                } else {
+                    match result.pond_mesh_data {
+                        Some(pond_data) => {
+                            self.handle_pond_only_result(key, pond_data);
+                            true
+                        }
+                        None => {
+                            self.handle_failed_result(key);
+                            true
+                        }
+                    }
                 }
-                None => {
-                    self.handle_failed_result(key);
-                    true
-                }
-            },
+            }
         }
     }
 
@@ -55,13 +64,18 @@ impl GiloChunkManager {
         }
         self.observe_height_bounds(mesh.min_height, mesh.max_height);
         let capacity = self.cache_capacity_chunks.clamp(1, 512) as usize;
-        if !cache_completed_mesh(
+        let (required, evicted) = cache_completed_mesh(
             &mut self.cache,
             key,
             mesh.clone(),
             self.required.contains(&key),
             capacity,
-        ) {
+        );
+        // Prune has_ponds for evicted entries.
+        for evicted_key in evicted {
+            self.state.has_ponds.remove(&evicted_key);
+        }
+        if !required {
             return;
         }
         let has_ponds = result
@@ -82,6 +96,17 @@ impl GiloChunkManager {
         let has_ponds = !pond_data.vertices.is_empty();
         self.state.has_ponds.insert(key, has_ponds);
         self.state.queue_upload(key, cached_mesh, Some(pond_data));
+    }
+
+    fn handle_pond_only_failure(&mut self, key: ChunkKey) {
+        // Pond-only job failed. If we have a cached mesh, upload terrain
+        // without ponds instead of failing the whole chunk.
+        if let Some(cached_mesh) = self.cache.get(key) {
+            self.observe_height_bounds(cached_mesh.min_height, cached_mesh.max_height);
+            self.state.has_ponds.insert(key, false);
+            self.state.queue_upload(key, cached_mesh, None);
+        }
+        // If cache entry is gone, just return; the next frame submits a full job.
     }
 
     fn handle_failed_result(&mut self, key: ChunkKey) {

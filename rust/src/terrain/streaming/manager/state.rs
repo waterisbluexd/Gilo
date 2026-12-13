@@ -16,6 +16,8 @@ pub struct StreamState {
     pub generating: HashSet<ChunkKey>,
     pub failed_keys: HashSet<ChunkKey>,
     pub has_ponds: HashMap<ChunkKey, bool>,
+    pub cache_capacity: usize,
+    pub loaded_count: usize,
 }
 
 impl StreamState {
@@ -26,6 +28,8 @@ impl StreamState {
             generating: HashSet::new(),
             failed_keys: HashSet::new(),
             has_ponds: HashMap::new(),
+            cache_capacity: 0,
+            loaded_count: 0,
         }
     }
 
@@ -112,7 +116,10 @@ impl StreamState {
             .iter()
             .all(|k| !self.generating.contains(k));
 
-        pending_keys_ok && no_overlap
+        // has_ponds entries must be bounded by cache capacity + loaded chunks.
+        let has_ponds_bound = self.has_ponds.len() <= self.cache_capacity + self.loaded_count;
+
+        pending_keys_ok && no_overlap && has_ponds_bound
     }
 
     pub fn is_pending(&self, key: &ChunkKey) -> bool {
@@ -125,5 +132,15 @@ impl StreamState {
 
     pub fn is_failed(&self, key: &ChunkKey) -> bool {
         self.failed_keys.contains(key)
+    }
+
+    /// Set the cache capacity bound used for the has_ponds invariant check.
+    pub fn set_cache_capacity(&mut self, capacity: usize) {
+        self.cache_capacity = capacity;
+    }
+
+    /// Set the number of loaded chunks used for the has_ponds invariant check.
+    pub fn set_loaded_count(&mut self, count: usize) {
+        self.loaded_count = count;
     }
 }

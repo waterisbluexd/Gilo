@@ -191,6 +191,11 @@ impl GiloChunkManager {
                 .as_micros();
         }
 
+        // Update state bounds before invariant check.
+        self.state
+            .set_cache_capacity(self.cache_capacity_chunks.clamp(1, 512) as usize);
+        self.state.set_loaded_count(self.loaded.len());
+
         debug_assert!(
             self.state.check_invariants(),
             "pending_keys contains keys not present in pending_uploads, \

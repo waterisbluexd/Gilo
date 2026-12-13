@@ -44,13 +44,15 @@ fn completed_mesh_is_cached_even_when_no_longer_required() {
     });
     let mut cache = MeshCache::default();
 
-    assert!(!cache_completed_mesh(
+    let (required, evicted) = cache_completed_mesh(
         &mut cache,
         key,
         Arc::clone(&mesh),
         false,
         4,
-    ));
+    );
+    assert!(!required);
+    assert!(evicted.is_empty());
     assert!(Arc::ptr_eq(&cache.get(key).unwrap(), &mesh));
 }
 
@@ -89,10 +91,11 @@ fn cache_eviction_removes_oldest() {
         max_height: 0.0,
     });
 
-    cache_completed_mesh(&mut cache, k1, Arc::clone(&mesh), true, 2);
-    cache_completed_mesh(&mut cache, k2, Arc::clone(&mesh), true, 2);
+    let (_, _) = cache_completed_mesh(&mut cache, k1, Arc::clone(&mesh), true, 2);
+    let (_, _) = cache_completed_mesh(&mut cache, k2, Arc::clone(&mesh), true, 2);
     // k1 should be evicted when k3 is inserted
-    cache_completed_mesh(&mut cache, k3, Arc::clone(&mesh), true, 2);
+    let (_, evicted) = cache_completed_mesh(&mut cache, k3, Arc::clone(&mesh), true, 2);
+    assert_eq!(evicted, vec![k1]);
 
     assert!(cache.get(k1).is_none());
     assert!(cache.get(k2).is_some());

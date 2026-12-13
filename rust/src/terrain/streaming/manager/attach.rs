@@ -149,6 +149,7 @@ impl GiloChunkManager {
             self.total_loaded_triangles -= triangle_count;
         }
         self.state.remove_key(&key);
+        self.state.has_ponds.remove(&key);
     }
 
     pub(super) fn attach_bootstrap_mesh(&mut self) {
