@@ -9,6 +9,19 @@ use crate::terrain::streaming::visibility::{center_chunk, chunk_ranges};
 
 const UNLOAD_HYSTERESIS_CHUNKS: i32 = 2;
 
+/// Parameters for constructing a [`RequiredKey`] without Godot types.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RequiredKeyParams {
+    pub bounds: (i32, i32, i32, i32),
+    pub max_stream_radius_chunks: i32,
+    pub view_margin_chunks: i32,
+    pub chunk_size_bits: u64,
+    pub revision: u64,
+    pub settings_signature: u64,
+    pub terrain_min_height_bits: u32,
+    pub terrain_max_height_bits: u32,
+}
+
 /// Lightweight key describing the factors that determine the required chunk set.
 /// When this key is unchanged between frames, the required set (and therefore
 /// the expensive frustum bounds computation) can be reused.
@@ -28,6 +41,24 @@ pub struct RequiredKey {
 }
 
 impl RequiredKey {
+    /// Pure constructor from precomputed bounds and settings. No Godot types.
+    pub fn from_bounds(params: RequiredKeyParams) -> Self {
+        let (min_x, max_x, min_z, max_z) = params.bounds;
+        Self {
+            min_x,
+            max_x,
+            min_z,
+            max_z,
+            max_stream_radius_chunks: params.max_stream_radius_chunks,
+            view_margin_chunks: params.view_margin_chunks,
+            chunk_size_bits: params.chunk_size_bits,
+            revision: params.revision,
+            settings_signature: params.settings_signature,
+            terrain_min_height_bits: params.terrain_min_height_bits,
+            terrain_max_height_bits: params.terrain_max_height_bits,
+        }
+    }
+
     /// Compute the bounds key from camera + settings. This is the same
     /// computation used by `required_chunks`, so both stay consistent.
     pub fn compute(
@@ -40,7 +71,7 @@ impl RequiredKey {
         revision: u64,
         settings_signature: u64,
     ) -> Self {
-        let (min_x, max_x, min_z, max_z) = chunk_ranges(
+        let bounds = chunk_ranges(
             camera,
             terrain_min_height,
             terrain_max_height,
@@ -48,11 +79,8 @@ impl RequiredKey {
             margin,
             max_radius,
         );
-        Self {
-            min_x,
-            max_x,
-            min_z,
-            max_z,
+        Self::from_bounds(RequiredKeyParams {
+            bounds,
             max_stream_radius_chunks: max_radius,
             view_margin_chunks: margin,
             chunk_size_bits: chunk_size.to_bits() as u64,
@@ -60,7 +88,7 @@ impl RequiredKey {
             settings_signature,
             terrain_min_height_bits: terrain_min_height.to_bits(),
             terrain_max_height_bits: terrain_max_height.to_bits(),
-        }
+        })
     }
 }
 

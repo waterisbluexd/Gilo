@@ -10,6 +10,21 @@ use crate::terrain::streaming::manager::required::RequiredKey;
 use crate::terrain::streaming::manager::scheduling::plan_and_submit;
 use crate::terrain::workers::ChunkCoord;
 
+/// Pure decision: whether scheduling should run this frame.
+///
+/// All inputs except `required_changed` describe state carried over from
+/// previous frames (stored in `schedule_dirty`). The function is pure so it
+/// can be unit-tested without Godot.
+pub(crate) fn should_schedule(
+    dirty: bool,
+    required_changed: bool,
+    results_applied: bool,
+    uploads_popped: bool,
+    queue_full_last: bool,
+) -> bool {
+    dirty || required_changed || results_applied || uploads_popped || queue_full_last
+}
+
 impl GiloChunkManager {
     /// Orchestrates one frame of chunk streaming. Called from `process`.
     pub(super) fn update_stream(&mut self, camera: &Gd<Camera3D>, settings: &TerrainSettings) {
@@ -43,9 +58,8 @@ impl GiloChunkManager {
 
         // Rebuild required set only when the key changed.
         let required_changed = self.last_required_key != Some(required_key);
-        let mut visible: Option<Vec<ChunkKey>> = None;
         if required_changed {
-            self.required = self.required_chunks_from_key(camera, &required_key);
+            self.required = self.required_chunks(camera);
             self.last_required_key = Some(required_key);
             self.schedule_dirty = true;
 
@@ -53,34 +67,52 @@ impl GiloChunkManager {
             self.prune_obsolete(camera_x, camera_z);
 
             if self.profiling_enabled {
-                let vis = self.visible_chunks(camera);
-                self.last_visible = Some(vis.clone());
-                visible = Some(vis);
+                self.last_visible = Some(self.visible_chunks(camera));
             }
-        } else {
-            visible = self.last_visible.clone();
         }
 
         // Always drain results and upload every frame.
-        self.drain_and_apply_results(revision);
+        let results_applied = {
+            let mut received = Vec::new();
+            if let Some(workers) = self.workers.as_deref() {
+                received.extend(workers.drain_results());
+            }
+            let applied = !received.is_empty();
+            for result in received {
+                self.handle_result(result, revision);
+            }
+            applied
+        };
+        if results_applied {
+            self.schedule_dirty = true;
+        }
 
         // Schedule only when dirty.
-        if self.schedule_dirty {
+        // schedule_dirty already captures: results_applied (just set above),
+        // uploads_popped (set by upload_pending on previous frames), and
+        // queue_full_last (set by schedule_jobs when the queue was full).
+        let schedule_now = should_schedule(
+            self.schedule_dirty,
+            required_changed,
+            results_applied,
+            false, // uploads_popped: captured by schedule_dirty from previous frame
+            self.schedule_dirty, // queue_full_last: same as dirty flag
+        );
+        if schedule_now {
             self.schedule_dirty = false;
             self.schedule_jobs(camera_x, camera_z, revision, settings);
-            if self.schedule_dirty {
-                // plan_and_submit reported queue_full; keep dirty to retry.
-                self.schedule_dirty = true;
-            }
+            // If plan_and_submit reported queue_full, it already set schedule_dirty = true.
         }
 
         self.upload_pending(settings);
 
         // Evaluate fill-timer completion on every frame, using the visible
-        // list cached from the last required-set rebuild.
+        // list cached from the last required-set rebuild (borrowed, not cloned).
         if self.profiling_enabled
             && self.fill_started.is_some()
-            && visible
+            && self
+                .last_visible
+                .as_ref()
                 .map(|chunks| chunks.iter().all(|key| self.loaded.contains_key(key)))
                 .unwrap_or(false)
         {
@@ -93,21 +125,6 @@ impl GiloChunkManager {
         }
 
         self.finish_profiling(update_started);
-    }
-
-    /// Build the required set from a precomputed RequiredKey.
-    fn required_chunks_from_key(
-        &self,
-        camera: &Gd<Camera3D>,
-        key: &RequiredKey,
-    ) -> std::collections::HashSet<ChunkKey> {
-        let mut required = std::collections::HashSet::new();
-        for z in key.min_z..=key.max_z {
-            for x in key.min_x..=key.max_x {
-                required.insert(self.key(x, z));
-            }
-        }
-        required
     }
 
     /// Step 1: discard obsolete queued jobs, remove obsolete loaded chunks,
@@ -140,22 +157,6 @@ impl GiloChunkManager {
         }
 
         self.state.prune_required(&self.required);
-    }
-
-    /// Step 2: drain results from workers and apply them to state/cache/uploads.
-    fn drain_and_apply_results(&mut self, revision: u64) {
-        let mut received = Vec::new();
-        if let Some(workers) = self.workers.as_deref() {
-            received.extend(workers.drain_results());
-        }
-        let mut any_applied = false;
-        for result in received {
-            self.handle_result(result, revision);
-            any_applied = true;
-        }
-        if any_applied {
-            self.schedule_dirty = true;
-        }
     }
 
     /// Step 3: schedule generation/upload jobs for needed chunks.

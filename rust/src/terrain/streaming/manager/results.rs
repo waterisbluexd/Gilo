@@ -13,7 +13,7 @@ impl GiloChunkManager {
             settings: self.settings_signature,
             chunk_size_bits: self.active_chunk_config.size.to_bits(),
             chunk_resolution: self.active_chunk_config.resolution,
-            required: self.required.clone(),
+            required: &self.required,
             cache_capacity: self.cache_capacity_chunks.clamp(1, 512) as usize,
         };
 

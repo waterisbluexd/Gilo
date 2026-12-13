@@ -5,13 +5,13 @@ use crate::terrain::streaming::manager::state::StreamState;
 use crate::terrain::workers::GenerationResult;
 
 /// Context for applying a worker result.
-pub struct ResultContext {
+pub struct ResultContext<'a> {
     pub revision: u64,
     pub seed: u32,
     pub settings: u64,
     pub chunk_size_bits: u64,
     pub chunk_resolution: usize,
-    pub required: HashSet<ChunkKey>,
+    pub required: &'a HashSet<ChunkKey>,
     pub cache_capacity: usize,
 }
 

@@ -6,14 +6,14 @@ use crate::terrain::streaming::manager::tests::support::{
 };
 use std::collections::HashSet;
 
-fn ctx(revision: u64, key: ChunkKey) -> ResultContext {
+fn ctx<'a>(revision: u64, key: ChunkKey, required: &'a HashSet<ChunkKey>) -> ResultContext<'a> {
     ResultContext {
         revision,
         seed: 42,
         settings: 9,
         chunk_size_bits: 32.0_f64.to_bits(),
         chunk_resolution: 128,
-        required: HashSet::from([key]),
+        required,
         cache_capacity: 64,
     }
 }
@@ -26,7 +26,8 @@ fn apply_result_full_job_uploads_with_ponds() {
     cache.insert(key, std::sync::Arc::new(test_mesh()), 64);
 
     let result = full_result(42, 0, 0, 1, Some(pond_with_vertices()));
-    let ctx = ctx(1, key);
+    let required = HashSet::from([key]);
+    let ctx = ctx(1, key, &required);
     let outcome = apply_result(&mut state, &mut cache, result, &ctx);
 
     assert_eq!(
@@ -50,7 +51,8 @@ fn apply_result_pond_only_failure_uploads_terrain_without_ponds() {
 
     // Pond-only result with None pond data (failed pond-only job)
     let result = pond_only_result(42, 0, 0, 1, None);
-    let ctx = ctx(1, key);
+    let required = HashSet::from([key]);
+    let ctx = ctx(1, key, &required);
     let outcome = apply_result(&mut state, &mut cache, result, &ctx);
 
     // Should be UploadedWithoutPonds, not Failed
@@ -77,7 +79,8 @@ fn apply_result_pond_only_failure_cache_miss_skips() {
     // Don't insert anything into cache
 
     let result = pond_only_result(42, 0, 0, 1, None);
-    let ctx = ctx(1, key);
+    let required = HashSet::from([key]);
+    let ctx = ctx(1, key, &required);
     let outcome = apply_result(&mut state, &mut cache, result, &ctx);
 
     assert_eq!(outcome, ApplyOutcome::SkippedCacheMiss);
@@ -93,7 +96,8 @@ fn apply_result_stale_revision_skipped() {
     cache.insert(key, std::sync::Arc::new(test_mesh()), 64);
 
     let result = full_result(42, 0, 0, 1, None);
-    let ctx = ctx(2, key);
+    let required = HashSet::from([key]);
+    let ctx = ctx(2, key, &required);
     let outcome = apply_result(&mut state, &mut cache, result, &ctx);
 
     assert_eq!(outcome, ApplyOutcome::SkippedStale);
@@ -108,7 +112,8 @@ fn apply_result_wrong_seed_skipped() {
     cache.insert(key, std::sync::Arc::new(test_mesh()), 64);
 
     let result = full_result(99, 0, 0, 1, None);
-    let ctx = ctx(1, key);
+    let required = HashSet::from([key]);
+    let ctx = ctx(1, key, &required);
     let outcome = apply_result(&mut state, &mut cache, result, &ctx);
 
     assert_eq!(outcome, ApplyOutcome::SkippedWrongSeed);
@@ -123,7 +128,8 @@ fn apply_result_failed_full_job_records_failed_keys() {
     cache.insert(key, std::sync::Arc::new(test_mesh()), 64);
 
     let result = failed_result(42, 0, 0, 1);
-    let ctx = ctx(1, key);
+    let required = HashSet::from([key]);
+    let ctx = ctx(1, key, &required);
     let outcome = apply_result(&mut state, &mut cache, result, &ctx);
 
     assert_eq!(outcome, ApplyOutcome::Failed);
@@ -139,7 +145,8 @@ fn apply_result_pond_only_with_pond_data_uploads() {
     cache.insert(key, std::sync::Arc::new(test_mesh()), 64);
 
     let result = pond_only_result(42, 0, 0, 1, Some(pond_with_vertices()));
-    let ctx = ctx(1, key);
+    let required = HashSet::from([key]);
+    let ctx = ctx(1, key, &required);
     let outcome = apply_result(&mut state, &mut cache, result, &ctx);
 
     assert_eq!(

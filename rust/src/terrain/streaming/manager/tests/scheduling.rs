@@ -7,6 +7,7 @@ use crate::terrain::streaming::manager::state::StreamState;
 use crate::terrain::streaming::manager::tests::support::{
     StubWorkers, failed_result, make_key, pond_empty, pond_only_result, pond_with_vertices,
 };
+use crate::terrain::streaming::manager::update::should_schedule;
 use crate::terrain::workers::GenerationJob;
 use std::collections::HashSet;
 
@@ -33,14 +34,14 @@ fn make_job_factory() -> impl Fn(&ChunkKey, i64, i64, u64, &TerrainSettings, boo
     }
 }
 
-fn ctx(revision: u64, key: ChunkKey) -> ResultContext {
+fn ctx<'a>(revision: u64, key: ChunkKey, required: &'a HashSet<ChunkKey>) -> ResultContext<'a> {
     ResultContext {
         revision,
         seed: 42,
         settings: 9,
         chunk_size_bits: 32.0_f64.to_bits(),
         chunk_resolution: 128,
-        required: HashSet::from([key]),
+        required,
         cache_capacity: 64,
     }
 }
@@ -75,6 +76,36 @@ fn queue_full_on_cache_hit_path_key_not_left_in_pending_keys() {
 }
 
 #[test]
+fn should_schedule_false_when_nothing_changed() {
+    assert!(!should_schedule(false, false, false, false, false));
+}
+
+#[test]
+fn should_schedule_true_after_required_change() {
+    assert!(should_schedule(false, true, false, false, false));
+}
+
+#[test]
+fn should_schedule_true_after_results_applied() {
+    assert!(should_schedule(false, false, true, false, false));
+}
+
+#[test]
+fn should_schedule_true_after_uploads_popped() {
+    assert!(should_schedule(false, false, false, true, false));
+}
+
+#[test]
+fn should_schedule_stays_true_while_queue_full() {
+    assert!(should_schedule(false, false, false, false, true));
+}
+
+#[test]
+fn should_schedule_true_when_dirty() {
+    assert!(should_schedule(true, false, false, false, false));
+}
+
+#[test]
 fn pond_only_failure_uploads_terrain_without_ponds_key_not_in_failed_keys() {
     let mut state = StreamState::new();
     let mut cache = MeshCache::default();
@@ -101,7 +132,7 @@ fn pond_only_failure_uploads_terrain_without_ponds_key_not_in_failed_keys() {
     });
 
     for result in workers.drain_results() {
-        apply_result(&mut state, &mut cache, result, &ctx(1, key));
+        apply_result(&mut state, &mut cache, result, &ctx(1, key, &required));
     }
 
     assert_eq!(state.pending_uploads.len(), 1);
@@ -136,7 +167,7 @@ fn evicted_cache_entry_on_pond_only_result_full_job_next_frame() {
     });
 
     for result in workers.drain_results() {
-        apply_result(&mut state, &mut cache, result, &ctx(1, key));
+        apply_result(&mut state, &mut cache, result, &ctx(1, key, &required));
     }
 
     assert_eq!(state.pending_uploads.len(), 0);
@@ -171,7 +202,7 @@ fn failed_full_job_not_retried_every_call_retried_after_clear_for_revision() {
     });
 
     for result in workers.drain_results() {
-        apply_result(&mut state, &mut cache, result, &ctx(1, key));
+        apply_result(&mut state, &mut cache, result, &ctx(1, key, &required));
     }
 
     assert!(state.is_failed(&key));
@@ -230,13 +261,23 @@ fn has_ponds_true_only_for_non_empty_pond_meshes() {
     cache.insert(key, std::sync::Arc::new(test_mesh()), 64);
 
     let result = pond_only_result(42, 0, 0, 1, Some(pond_with_vertices()));
-    apply_result(&mut state, &mut cache, result, &ctx(1, key));
+    apply_result(
+        &mut state,
+        &mut cache,
+        result,
+        &ctx(1, key, &HashSet::from([key])),
+    );
     assert_eq!(state.has_ponds.get(&key), Some(&true));
 
     let result2 = pond_only_result(42, 1, 0, 1, Some(pond_empty()));
     let key2 = make_key(1, 0);
     cache.insert(key2, std::sync::Arc::new(test_mesh()), 64);
-    apply_result(&mut state, &mut cache, result2, &ctx(1, key2));
+    apply_result(
+        &mut state,
+        &mut cache,
+        result2,
+        &ctx(1, key2, &HashSet::from([key2])),
+    );
     assert_eq!(state.has_ponds.get(&key2), Some(&false));
 }
 
@@ -300,7 +341,12 @@ fn randomized_invariant_holds_after_mixed_events() {
                         chunk_size_bits: 32.0_f64.to_bits(),
                         chunk_resolution: 128,
                     };
-                    apply_result(&mut state, &mut cache, result, &ctx(revision, result_key));
+                    apply_result(
+                        &mut state,
+                        &mut cache,
+                        result,
+                        &ctx(revision, result_key, &required),
+                    );
                 }
             }
             2 => {
