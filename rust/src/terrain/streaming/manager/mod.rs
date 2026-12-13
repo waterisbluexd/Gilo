@@ -85,6 +85,13 @@ pub struct GiloChunkManager {
     attached_chunks_this_frame: usize,
     fill_started: Option<Instant>,
     last_fill_micros: u128,
+    // Throttle state: skip expensive required/visible/obsolete work when
+    // camera chunk, chunk size, generation revision, and settings signature
+    // are unchanged since the last full update.
+    throttle_camera_chunk: Option<(i32, i32)>,
+    throttle_chunk_size: Option<f64>,
+    throttle_revision: Option<u64>,
+    throttle_signature: Option<u64>,
 }
 
 #[godot_api]
@@ -135,6 +142,10 @@ impl INode3D for GiloChunkManager {
             attached_chunks_this_frame: 0,
             fill_started: None,
             last_fill_micros: 0,
+            throttle_camera_chunk: None,
+            throttle_chunk_size: None,
+            throttle_revision: None,
+            throttle_signature: None,
         }
     }
 

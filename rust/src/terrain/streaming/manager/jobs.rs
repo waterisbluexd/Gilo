@@ -43,13 +43,14 @@ impl ChunkWorkers for WorkerPool {
 }
 
 impl GiloChunkManager {
-    pub(super) fn build_full_job(
+    pub(super) fn build_job(
         &self,
         key: &ChunkKey,
         dx: i64,
         dz: i64,
         revision: u64,
         settings: &TerrainSettings,
+        pond_only: bool,
     ) -> GenerationJob {
         GenerationJob {
             seed: key.seed,
@@ -62,30 +63,7 @@ impl GiloChunkManager {
             revision,
             priority: (dx * dx + dz * dz) as u64,
             profile: self.profiling_enabled,
-            pond_only: false,
-        }
-    }
-
-    pub(super) fn build_pond_only_job(
-        &self,
-        key: &ChunkKey,
-        dx: i64,
-        dz: i64,
-        revision: u64,
-        settings: &TerrainSettings,
-    ) -> GenerationJob {
-        GenerationJob {
-            seed: key.seed,
-            coord: ChunkCoord {
-                x: key.coord.x,
-                z: key.coord.z,
-            },
-            settings: settings.clone(),
-            chunk_config: self.active_chunk_config,
-            revision,
-            priority: (dx * dx + dz * dz) as u64,
-            profile: self.profiling_enabled,
-            pond_only: true,
+            pond_only,
         }
     }
 

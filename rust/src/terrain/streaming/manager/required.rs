@@ -88,11 +88,7 @@ impl GiloChunkManager {
         })
     }
 
-    pub(super) fn find_obsolete(
-        &self,
-        _camera_x: i32,
-        _camera_z: i32,
-    ) -> Vec<ChunkKey> {
+    pub(super) fn find_obsolete(&self) -> Vec<ChunkKey> {
         let required_bounds = self.required_bounds();
         self.loaded
             .keys()

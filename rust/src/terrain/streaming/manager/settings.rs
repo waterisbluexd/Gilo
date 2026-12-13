@@ -56,6 +56,10 @@ impl GiloChunkManager {
         self.bootstrap_key = None;
         self.fill_started = None;
         self.reset_height_bounds();
+        self.throttle_camera_chunk = None;
+        self.throttle_chunk_size = None;
+        self.throttle_revision = None;
+        self.throttle_signature = None;
 
         if !same_chunk_size {
             let loaded_keys: Vec<_> = self.loaded.keys().copied().collect();

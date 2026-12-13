@@ -10,7 +10,7 @@ impl GiloChunkManager {
         &mut self,
         result: GenerationResult,
         revision: u64,
-    ) -> bool {
+    ) {
         let ctx = ResultContext {
             revision,
             seed: self.active_seed,
@@ -37,7 +37,6 @@ impl GiloChunkManager {
             | ApplyOutcome::UploadedWithPonds { min_height, max_height }
             | ApplyOutcome::UploadedWithoutPonds { min_height, max_height } => {
                 self.observe_height_bounds(min_height, max_height);
-                true
             }
             ApplyOutcome::Failed => {
                 godot_error!(
@@ -46,11 +45,10 @@ impl GiloChunkManager {
                     coord_z,
                     result_seed
                 );
-                true
             }
             ApplyOutcome::SkippedStale
             | ApplyOutcome::SkippedWrongSeed
-            | ApplyOutcome::SkippedCacheMiss => false,
+            | ApplyOutcome::SkippedCacheMiss => {}
         }
     }
 }

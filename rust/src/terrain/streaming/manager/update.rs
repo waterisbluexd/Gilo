@@ -24,28 +24,60 @@ impl GiloChunkManager {
             self.fill_started = Some(Instant::now());
         }
 
-        self.required = self.required_chunks(camera);
-        let visible = self
-            .profiling_enabled
-            .then(|| self.visible_chunks(camera));
-
         let center_height = (self.terrain_min_height + self.terrain_max_height) * 0.5;
         let (camera_x, camera_z) = self.camera_center(camera, center_height);
+        let camera_chunk = (camera_x, camera_z);
         let revision = self.generation_revision;
+        let signature = self.current_signature();
+        let chunk_size = self.active_chunk_config.size;
 
-        self.prune_obsolete(camera_x, camera_z);
-        self.drain_and_apply_results(revision);
-        self.schedule_jobs(camera_x, camera_z, revision, settings);
-        self.upload_pending(settings);
+        // Throttle: skip expensive required/visible/obsolete work when camera
+        // chunk, chunk size, generation revision, and settings signature are
+        // all unchanged since the last full update. Results, scheduling of
+        // already-needed chunks, and uploads still run each frame.
+        let should_full_update = self.throttle_camera_chunk != Some(camera_chunk)
+            || self.throttle_chunk_size != Some(chunk_size)
+            || self.throttle_revision != Some(revision)
+            || self.throttle_signature != Some(signature);
 
-        let visible_ref = visible.as_ref();
-        self.finish_profiling(update_started, visible_ref);
+        if should_full_update {
+            self.required = self.required_chunks(camera);
+            let visible = self
+                .profiling_enabled
+                .then(|| self.visible_chunks(camera));
+            let visible_ref = visible.as_ref();
+
+            self.prune_obsolete(camera_x, camera_z);
+            self.drain_and_apply_results(revision);
+            self.schedule_jobs(camera_x, camera_z, revision, settings);
+            self.upload_pending(settings);
+
+            self.throttle_camera_chunk = Some(camera_chunk);
+            self.throttle_chunk_size = Some(chunk_size);
+            self.throttle_revision = Some(revision);
+            self.throttle_signature = Some(signature);
+
+            self.finish_profiling(update_started, visible_ref);
+        } else {
+            // Throttled frame: still drain results, schedule jobs, and upload.
+            let visible_ref: Option<&Vec<ChunkKey>> = None;
+            self.drain_and_apply_results(revision);
+            self.schedule_jobs(camera_x, camera_z, revision, settings);
+            self.upload_pending(settings);
+
+            if let Some(started) = update_started {
+                let update_micros = started.elapsed().as_micros();
+                self.attached_count_profile
+                    .record(self.attached_chunks_this_frame as u128);
+                self.update_stream_profile.record(update_micros);
+            }
+            let _ = visible_ref;
+        }
     }
 
     /// Step 1: discard obsolete queued jobs, remove obsolete loaded chunks,
     /// trim queues to required set.
     fn prune_obsolete(&mut self, camera_x: i32, camera_z: i32) {
-        let _ = (camera_x, camera_z);
         if let Some(workers) = self.workers.as_deref() {
             let required_coords: std::collections::HashSet<_> = self
                 .required
@@ -64,14 +96,12 @@ impl GiloChunkManager {
             }
         }
 
-        let required_set: std::collections::HashSet<ChunkKey> =
-            self.required.iter().copied().collect();
-        let obsolete = self.find_obsolete(camera_x, camera_z);
+        let obsolete = self.find_obsolete();
         for key in obsolete {
             self.remove_loaded_chunk(key);
         }
 
-        self.state.prune_required(&required_set);
+        self.state.prune_required(&self.required);
     }
 
     /// Step 2: drain results from workers and apply them to state/cache/uploads.
