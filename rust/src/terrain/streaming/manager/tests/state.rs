@@ -35,7 +35,7 @@ fn stream_state_new_is_empty() {
     assert!(state.generating.is_empty());
     assert!(state.failed_keys.is_empty());
     assert!(state.has_ponds.is_empty());
-    assert!(state.check_invariants());
+    assert!(state.check_invariants(&HashSet::new(), &HashSet::new()));
 }
 
 #[test]
@@ -45,7 +45,7 @@ fn stream_state_mark_submitted_adds_to_generating() {
     state.mark_submitted(key);
     assert!(state.is_generating(&key));
     assert!(!state.is_pending(&key));
-    assert!(state.check_invariants());
+    assert!(state.check_invariants(&HashSet::new(), &HashSet::new()));
 }
 
 #[test]
@@ -55,7 +55,7 @@ fn stream_state_mark_result_received_removes_from_generating() {
     state.mark_submitted(key);
     state.mark_result_received(&key);
     assert!(!state.is_generating(&key));
-    assert!(state.check_invariants());
+    assert!(state.check_invariants(&HashSet::new(), &HashSet::new()));
 }
 
 #[test]
@@ -65,7 +65,7 @@ fn stream_state_queue_upload_adds_to_pending_keys() {
     state.queue_upload(key, make_mesh(), None);
     assert!(state.is_pending(&key));
     assert_eq!(state.pending_uploads.len(), 1);
-    assert!(state.check_invariants());
+    assert!(state.check_invariants(&HashSet::new(), &HashSet::new()));
 }
 
 #[test]
@@ -77,7 +77,7 @@ fn stream_state_pop_upload_removes_from_pending_keys() {
     let popped = state.pop_upload();
     assert!(popped.is_some());
     assert!(!state.is_pending(&key));
-    assert!(state.check_invariants());
+    assert!(state.check_invariants(&HashSet::new(), &HashSet::new()));
 }
 
 #[test]
@@ -86,7 +86,7 @@ fn stream_state_mark_failed_adds_to_failed_keys() {
     let key = make_key(0, 0);
     state.mark_failed(key);
     assert!(state.is_failed(&key));
-    assert!(state.check_invariants());
+    assert!(state.check_invariants(&HashSet::new(), &HashSet::new()));
 }
 
 #[test]
@@ -103,7 +103,7 @@ fn stream_state_clear_for_revision_clears_all() {
     assert!(state.generating.is_empty());
     assert!(state.failed_keys.is_empty());
     assert!(state.has_ponds.is_empty());
-    assert!(state.check_invariants());
+    assert!(state.check_invariants(&HashSet::new(), &HashSet::new()));
 }
 
 #[test]
@@ -118,7 +118,7 @@ fn stream_state_prune_required_keeps_only_required() {
     assert!(state.is_pending(&key1));
     assert!(!state.is_pending(&key2));
     assert_eq!(state.pending_uploads.len(), 1);
-    assert!(state.check_invariants());
+    assert!(state.check_invariants(&HashSet::new(), &HashSet::new()));
 }
 
 #[test]
@@ -133,8 +133,9 @@ fn stream_state_remove_key_clears_all_sets() {
     assert!(!state.is_pending(&key));
     assert!(!state.is_generating(&key));
     assert!(!state.is_failed(&key));
-    assert!(!state.has_ponds.contains_key(&key));
-    assert!(state.check_invariants());
+    // has_ponds is NOT cleared by remove_key (pruned on cache eviction / reset only)
+    assert!(state.has_ponds.contains_key(&key));
+    assert!(state.check_invariants(&HashSet::from([key]), &HashSet::new()));
 }
 
 #[test]
@@ -144,7 +145,7 @@ fn stream_state_check_invariants_detects_overlap() {
     state.queue_upload(key, make_mesh(), None);
     // Manually add to generating to create overlap
     state.generating.insert(key);
-    assert!(!state.check_invariants());
+    assert!(!state.check_invariants(&HashSet::new(), &HashSet::new()));
 }
 
 #[test]
@@ -153,5 +154,5 @@ fn stream_state_check_invariants_detects_missing_upload() {
     let key = make_key(0, 0);
     state.pending_keys.insert(key);
     // No matching upload entry
-    assert!(!state.check_invariants());
+    assert!(!state.check_invariants(&HashSet::new(), &HashSet::new()));
 }

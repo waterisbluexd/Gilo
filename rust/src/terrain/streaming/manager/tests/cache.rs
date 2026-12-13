@@ -44,13 +44,7 @@ fn completed_mesh_is_cached_even_when_no_longer_required() {
     });
     let mut cache = MeshCache::default();
 
-    let (required, evicted) = cache_completed_mesh(
-        &mut cache,
-        key,
-        Arc::clone(&mesh),
-        false,
-        4,
-    );
+    let (required, evicted) = cache_completed_mesh(&mut cache, key, Arc::clone(&mesh), false, 4);
     assert!(!required);
     assert!(evicted.is_empty());
     assert!(Arc::ptr_eq(&cache.get(key).unwrap(), &mesh));

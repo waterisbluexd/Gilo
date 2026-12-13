@@ -22,6 +22,7 @@ pub mod update;
 #[cfg(test)]
 mod tests;
 
+pub use required::RequiredKey;
 pub use state::StreamState;
 
 #[derive(GodotClass)]
@@ -85,13 +86,15 @@ pub struct GiloChunkManager {
     attached_chunks_this_frame: usize,
     fill_started: Option<Instant>,
     last_fill_micros: u128,
-    // Throttle state: skip expensive required/visible/obsolete work when
-    // camera chunk, chunk size, generation revision, and settings signature
-    // are unchanged since the last full update.
-    throttle_camera_chunk: Option<(i32, i32)>,
-    throttle_chunk_size: Option<f64>,
-    throttle_revision: Option<u64>,
-    throttle_signature: Option<u64>,
+    // Throttle key: reuse the required set when the frustum bounds,
+    // settings, revision, and chunk size are unchanged.
+    last_required_key: Option<RequiredKey>,
+    // Cached visible chunk list from the last required-set rebuild, used to
+    // evaluate fill-timer completion on throttled frames.
+    last_visible: Option<Vec<ChunkKey>>,
+    // Set when the required set was rebuilt, a result was applied,
+    // an upload was popped, or plan_and_submit reported queue_full last time.
+    schedule_dirty: bool,
 }
 
 #[godot_api]
@@ -142,10 +145,9 @@ impl INode3D for GiloChunkManager {
             attached_chunks_this_frame: 0,
             fill_started: None,
             last_fill_micros: 0,
-            throttle_camera_chunk: None,
-            throttle_chunk_size: None,
-            throttle_revision: None,
-            throttle_signature: None,
+            last_required_key: None,
+            last_visible: None,
+            schedule_dirty: true,
         }
     }
 
@@ -162,9 +164,8 @@ impl INode3D for GiloChunkManager {
         self.workers = Some(Box::new(crate::terrain::workers::WorkerPool::new(
             self.worker_count.clamp(1, 4) as usize,
         )));
-        self.default_pond_material = Some(
-            crate::terrain::water::pond_mesh::create_water_material().upcast(),
-        );
+        self.default_pond_material =
+            Some(crate::terrain::water::pond_mesh::create_water_material().upcast());
         self.attach_bootstrap_mesh();
     }
 

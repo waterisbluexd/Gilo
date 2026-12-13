@@ -6,11 +6,7 @@ use crate::terrain::workers::GenerationResult;
 
 impl GiloChunkManager {
     /// Handle a drained worker result.
-    pub(super) fn handle_result(
-        &mut self,
-        result: GenerationResult,
-        revision: u64,
-    ) {
+    pub(super) fn handle_result(&mut self, result: GenerationResult, revision: u64) {
         let ctx = ResultContext {
             revision,
             seed: self.active_seed,
@@ -33,11 +29,21 @@ impl GiloChunkManager {
         );
 
         match outcome {
-            ApplyOutcome::Uploaded { min_height, max_height }
-            | ApplyOutcome::UploadedWithPonds { min_height, max_height }
-            | ApplyOutcome::UploadedWithoutPonds { min_height, max_height } => {
+            ApplyOutcome::Uploaded {
+                min_height,
+                max_height,
+            }
+            | ApplyOutcome::UploadedWithPonds {
+                min_height,
+                max_height,
+            }
+            | ApplyOutcome::UploadedWithoutPonds {
+                min_height,
+                max_height,
+            } => {
                 self.observe_height_bounds(min_height, max_height);
             }
+            ApplyOutcome::CachedNotRequired => {}
             ApplyOutcome::Failed => {
                 godot_error!(
                     "Chunk generation failed for ({}, {}), seed={}",

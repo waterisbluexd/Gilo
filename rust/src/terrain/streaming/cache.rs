@@ -34,7 +34,12 @@ impl MeshCache {
         Some(mesh)
     }
 
-    pub(super) fn insert(&mut self, key: ChunkKey, mesh: Arc<MeshData>, capacity: usize) -> Vec<ChunkKey> {
+    pub(super) fn insert(
+        &mut self,
+        key: ChunkKey,
+        mesh: Arc<MeshData>,
+        capacity: usize,
+    ) -> Vec<ChunkKey> {
         let mut evicted = Vec::new();
         self.meshes.insert(key, mesh);
         self.least_recent.retain(|entry| *entry != key);
@@ -48,6 +53,10 @@ impl MeshCache {
             }
         }
         evicted
+    }
+
+    pub(super) fn keys(&self) -> impl Iterator<Item = ChunkKey> + '_ {
+        self.meshes.keys().copied()
     }
 }
 

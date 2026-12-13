@@ -9,22 +9,79 @@ use crate::terrain::streaming::visibility::{center_chunk, chunk_ranges};
 
 const UNLOAD_HYSTERESIS_CHUNKS: i32 = 2;
 
+/// Lightweight key describing the factors that determine the required chunk set.
+/// When this key is unchanged between frames, the required set (and therefore
+/// the expensive frustum bounds computation) can be reused.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RequiredKey {
+    pub min_x: i32,
+    pub max_x: i32,
+    pub min_z: i32,
+    pub max_z: i32,
+    pub max_stream_radius_chunks: i32,
+    pub view_margin_chunks: i32,
+    pub chunk_size_bits: u64,
+    pub revision: u64,
+    pub settings_signature: u64,
+    pub terrain_min_height_bits: u32,
+    pub terrain_max_height_bits: u32,
+}
+
+impl RequiredKey {
+    /// Compute the bounds key from camera + settings. This is the same
+    /// computation used by `required_chunks`, so both stay consistent.
+    pub fn compute(
+        camera: &Gd<Camera3D>,
+        terrain_min_height: f32,
+        terrain_max_height: f32,
+        chunk_size: f32,
+        margin: i32,
+        max_radius: i32,
+        revision: u64,
+        settings_signature: u64,
+    ) -> Self {
+        let (min_x, max_x, min_z, max_z) = chunk_ranges(
+            camera,
+            terrain_min_height,
+            terrain_max_height,
+            chunk_size,
+            margin,
+            max_radius,
+        );
+        Self {
+            min_x,
+            max_x,
+            min_z,
+            max_z,
+            max_stream_radius_chunks: max_radius,
+            view_margin_chunks: margin,
+            chunk_size_bits: chunk_size.to_bits() as u64,
+            revision,
+            settings_signature,
+            terrain_min_height_bits: terrain_min_height.to_bits(),
+            terrain_max_height_bits: terrain_max_height.to_bits(),
+        }
+    }
+}
+
 impl GiloChunkManager {
     pub(super) fn required_chunks(&self, camera: &Gd<Camera3D>) -> HashSet<ChunkKey> {
         let chunk_size = self.active_chunk_config.size as f32;
         let margin = self.view_margin_chunks.clamp(0, 8) as i32;
         let max_radius = self.max_stream_radius_chunks.clamp(1, 64) as i32;
-        let (min_x, max_x, min_z, max_z) = chunk_ranges(
+        let key = RequiredKey::compute(
             camera,
             self.terrain_min_height,
             self.terrain_max_height,
             chunk_size,
             margin,
             max_radius,
+            self.generation_revision,
+            self.settings_signature,
         );
         let mut required = HashSet::new();
-        for z in min_z..=max_z {
-            for x in min_x..=max_x {
+        for z in key.min_z..=key.max_z {
+            for x in key.min_x..=key.max_x {
                 required.insert(self.key(x, z));
             }
         }
@@ -93,17 +150,19 @@ impl GiloChunkManager {
         self.loaded
             .keys()
             .filter(|key| {
-                let outside_retention = required_bounds.is_none_or(|(min_x, max_x, min_z, max_z)| {
-                    key.coord.x < min_x - UNLOAD_HYSTERESIS_CHUNKS
-                        || key.coord.x > max_x + UNLOAD_HYSTERESIS_CHUNKS
-                        || key.coord.z < min_z - UNLOAD_HYSTERESIS_CHUNKS
-                        || key.coord.z > max_z + UNLOAD_HYSTERESIS_CHUNKS
-                });
+                let outside_retention =
+                    required_bounds.is_none_or(|(min_x, max_x, min_z, max_z)| {
+                        key.coord.x < min_x - UNLOAD_HYSTERESIS_CHUNKS
+                            || key.coord.x > max_x + UNLOAD_HYSTERESIS_CHUNKS
+                            || key.coord.z < min_z - UNLOAD_HYSTERESIS_CHUNKS
+                            || key.coord.z > max_z + UNLOAD_HYSTERESIS_CHUNKS
+                    });
                 let configuration_mismatch = key.seed != self.active_seed
                     || key.settings != self.settings_signature
                     || key.chunk_size_bits != self.active_chunk_config.size.to_bits()
                     || key.chunk_resolution != self.active_chunk_config.resolution;
-                !self.required.iter().any(|k| *k == **key) && (configuration_mismatch || outside_retention)
+                !self.required.iter().any(|k| *k == **key)
+                    && (configuration_mismatch || outside_retention)
             })
             .copied()
             .collect()

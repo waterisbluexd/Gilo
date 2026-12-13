@@ -1,13 +1,10 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
-use crate::terrain::biomes::biome_settings::TerrainSettings;
-use crate::terrain::generator::ChunkConfig;
 use crate::terrain::streaming::cache::ChunkKey;
 use crate::terrain::streaming::manager::jobs::ChunkWorkers;
-use crate::terrain::streaming::manager::state::StreamState;
-use crate::terrain::workers::{ChunkCoord, GenerationJob, GenerationResult};
 use crate::terrain::water::pond_mesh::PondMeshData;
+use crate::terrain::workers::{ChunkCoord, GenerationJob, GenerationResult};
 
 /// A stub worker pool for testing.
 ///
@@ -32,7 +29,7 @@ impl StubWorkers {
         self
     }
 
-    pub fn with_scripted_result(mut self, result: GenerationResult) -> Self {
+    pub fn with_scripted_result(self, result: GenerationResult) -> Self {
         self.scripted_results.lock().unwrap().push(result);
         self
     }

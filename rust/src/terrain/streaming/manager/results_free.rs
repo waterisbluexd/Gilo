@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 
-use crate::terrain::streaming::cache::{cache_completed_mesh, ChunkCoordKey, ChunkKey, MeshCache};
+use crate::terrain::streaming::cache::{ChunkCoordKey, ChunkKey, MeshCache, cache_completed_mesh};
 use crate::terrain::streaming::manager::state::StreamState;
 use crate::terrain::workers::GenerationResult;
 
@@ -24,6 +24,8 @@ pub enum ApplyOutcome {
     UploadedWithPonds { min_height: f32, max_height: f32 },
     /// Pond-only failure uploaded terrain without ponds. Carries height bounds.
     UploadedWithoutPonds { min_height: f32, max_height: f32 },
+    /// Full job result was cached but chunk is no longer required.
+    CachedNotRequired,
     /// Full job failed, recorded in failed_keys.
     Failed,
     /// Result skipped: stale revision.
@@ -38,7 +40,10 @@ pub enum ApplyOutcome {
 fn key_for_result(result: &GenerationResult, ctx: &ResultContext) -> ChunkKey {
     ChunkKey {
         seed: ctx.seed,
-        coord: ChunkCoordKey { x: result.coord.x, z: result.coord.z },
+        coord: ChunkCoordKey {
+            x: result.coord.x,
+            z: result.coord.z,
+        },
         settings: ctx.settings,
         chunk_size_bits: ctx.chunk_size_bits,
         chunk_resolution: ctx.chunk_resolution,
@@ -65,8 +70,14 @@ pub fn apply_result(
     let key = key_for_result(&result, ctx);
     state.mark_result_received(&key);
 
-    match result.mesh {
-        Some(mesh) => {
+    match (
+        result.pond_only,
+        result.mesh.is_some(),
+        result.pond_mesh_data.is_some(),
+    ) {
+        // Full job with mesh.
+        (false, true, _) => {
+            let mesh = result.mesh.unwrap();
             let min_height = mesh.min_height;
             let max_height = mesh.max_height;
             let capacity = ctx.cache_capacity.clamp(1, 512);
@@ -81,7 +92,7 @@ pub fn apply_result(
                 state.has_ponds.remove(&evicted_key);
             }
             if !required {
-                return ApplyOutcome::SkippedCacheMiss;
+                return ApplyOutcome::CachedNotRequired;
             }
             let has_ponds = result
                 .pond_mesh_data
@@ -94,60 +105,45 @@ pub fn apply_result(
                 max_height,
             }
         }
-        None => {
-            if result.pond_only && result.pond_mesh_data.is_none() {
-                // Pond-only job failed (no pond data produced): if cache still
-                // has mesh, upload terrain without ponds. Never mark as failed.
-                if let Some(cached_mesh) = cache.get(key) {
-                    let min_height = cached_mesh.min_height;
-                    let max_height = cached_mesh.max_height;
-                    state.has_ponds.insert(key, false);
-                    state.queue_upload(key, cached_mesh, None);
-                    ApplyOutcome::UploadedWithoutPonds {
-                        min_height,
-                        max_height,
-                    }
-                } else {
-                    ApplyOutcome::SkippedCacheMiss
-                }
-            } else if result.pond_only {
-                // Successful pond-only job: upload terrain with ponds.
-                if let Some(cached_mesh) = cache.get(key) {
-                    let min_height = cached_mesh.min_height;
-                    let max_height = cached_mesh.max_height;
-                    let has_ponds = !result.pond_mesh_data.as_ref().unwrap().vertices.is_empty();
-                    state.has_ponds.insert(key, has_ponds);
-                    state.queue_upload(key, cached_mesh, result.pond_mesh_data);
-                    ApplyOutcome::UploadedWithPonds {
-                        min_height,
-                        max_height,
-                    }
-                } else {
-                    ApplyOutcome::SkippedCacheMiss
+        // Full job without mesh (failed).
+        (false, false, _) => {
+            state.mark_failed(key);
+            ApplyOutcome::Failed
+        }
+        // Pond-only job failed (no pond data produced).
+        (true, false, false) => {
+            // If cache still has mesh, upload terrain without ponds.
+            // Never mark as failed.
+            if let Some(cached_mesh) = cache.get(key) {
+                let min_height = cached_mesh.min_height;
+                let max_height = cached_mesh.max_height;
+                state.has_ponds.insert(key, false);
+                state.queue_upload(key, cached_mesh, None);
+                ApplyOutcome::UploadedWithoutPonds {
+                    min_height,
+                    max_height,
                 }
             } else {
-                match result.pond_mesh_data {
-                    Some(pond_data) => {
-                        if let Some(cached_mesh) = cache.get(key) {
-                            let min_height = cached_mesh.min_height;
-                            let max_height = cached_mesh.max_height;
-                            let has_ponds = !pond_data.vertices.is_empty();
-                            state.has_ponds.insert(key, has_ponds);
-                            state.queue_upload(key, cached_mesh, Some(pond_data));
-                            ApplyOutcome::UploadedWithPonds {
-                                min_height,
-                                max_height,
-                            }
-                        } else {
-                            ApplyOutcome::SkippedCacheMiss
-                        }
-                    }
-                    None => {
-                        state.mark_failed(key);
-                        ApplyOutcome::Failed
-                    }
-                }
+                ApplyOutcome::SkippedCacheMiss
             }
         }
+        // Pond-only job succeeded with pond data.
+        (true, false, true) => {
+            if let Some(cached_mesh) = cache.get(key) {
+                let min_height = cached_mesh.min_height;
+                let max_height = cached_mesh.max_height;
+                let has_ponds = !result.pond_mesh_data.as_ref().unwrap().vertices.is_empty();
+                state.has_ponds.insert(key, has_ponds);
+                state.queue_upload(key, cached_mesh, result.pond_mesh_data);
+                ApplyOutcome::UploadedWithPonds {
+                    min_height,
+                    max_height,
+                }
+            } else {
+                ApplyOutcome::SkippedCacheMiss
+            }
+        }
+        // Unreachable: pond-only jobs always have mesh=None.
+        (true, true, _) => unreachable!("pond-only job with mesh"),
     }
 }

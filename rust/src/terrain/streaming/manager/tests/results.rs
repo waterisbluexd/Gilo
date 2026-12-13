@@ -1,8 +1,8 @@
 use crate::terrain::streaming::cache::{ChunkKey, MeshCache};
-use crate::terrain::streaming::manager::results_free::{apply_result, ApplyOutcome, ResultContext};
+use crate::terrain::streaming::manager::results_free::{ApplyOutcome, ResultContext, apply_result};
 use crate::terrain::streaming::manager::state::StreamState;
 use crate::terrain::streaming::manager::tests::support::{
-    failed_result, make_key, pond_empty, pond_only_result, pond_with_vertices, full_result,
+    failed_result, full_result, make_key, pond_only_result, pond_with_vertices,
 };
 use std::collections::HashSet;
 
@@ -29,7 +29,13 @@ fn apply_result_full_job_uploads_with_ponds() {
     let ctx = ctx(1, key);
     let outcome = apply_result(&mut state, &mut cache, result, &ctx);
 
-    assert_eq!(outcome, ApplyOutcome::Uploaded { min_height: 0.0, max_height: 0.0 });
+    assert_eq!(
+        outcome,
+        ApplyOutcome::Uploaded {
+            min_height: 0.0,
+            max_height: 0.0
+        }
+    );
     assert_eq!(state.pending_uploads.len(), 1);
     assert!(state.is_pending(&key));
     assert_eq!(state.has_ponds.get(&key), Some(&true));

@@ -2,8 +2,8 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 
 use crate::terrain::mesh::MeshData;
-use crate::terrain::water::pond_mesh::PondMeshData;
 use crate::terrain::streaming::cache::ChunkKey;
+use crate::terrain::water::pond_mesh::PondMeshData;
 
 /// Pure Rust streaming state, no godot types.
 ///
@@ -16,8 +16,6 @@ pub struct StreamState {
     pub generating: HashSet<ChunkKey>,
     pub failed_keys: HashSet<ChunkKey>,
     pub has_ponds: HashMap<ChunkKey, bool>,
-    pub cache_capacity: usize,
-    pub loaded_count: usize,
 }
 
 impl StreamState {
@@ -28,8 +26,6 @@ impl StreamState {
             generating: HashSet::new(),
             failed_keys: HashSet::new(),
             has_ponds: HashMap::new(),
-            cache_capacity: 0,
-            loaded_count: 0,
         }
     }
 
@@ -88,23 +84,30 @@ impl StreamState {
     }
 
     /// Remove a key from all state sets when a chunk is unloaded or evicted.
+    /// Does NOT remove has_ponds entries (those are pruned on cache eviction
+    /// and on reset/revision change).
     pub fn remove_key(&mut self, key: &ChunkKey) {
         self.pending_keys.remove(key);
         self.generating.remove(key);
         self.failed_keys.remove(key);
-        self.has_ponds.remove(key);
+        // has_ponds is NOT removed here; it is pruned when the mesh cache
+        // evicts the entry, and on clear_for_revision.
         // pending_uploads entries for this key are pruned by prune_required
         // using the required set, not by individual removal.
     }
 
     /// Check invariants used by debug_assert in update_stream.
-    pub fn check_invariants(&self) -> bool {
+    /// `cache_keys` are keys present in the mesh cache; `loaded_keys` are
+    /// keys present in the scene tree. Every has_ponds entry must be in one
+    /// of those two sets.
+    pub fn check_invariants(
+        &self,
+        cache_keys: &std::collections::HashSet<ChunkKey>,
+        loaded_keys: &std::collections::HashSet<ChunkKey>,
+    ) -> bool {
         // Every key in pending_keys must have a matching entry in pending_uploads.
-        let pending_upload_keys: HashSet<&ChunkKey> = self
-            .pending_uploads
-            .iter()
-            .map(|(k, _, _)| k)
-            .collect();
+        let pending_upload_keys: HashSet<&ChunkKey> =
+            self.pending_uploads.iter().map(|(k, _, _)| k).collect();
         let pending_keys_ok = self
             .pending_keys
             .iter()
@@ -116,10 +119,13 @@ impl StreamState {
             .iter()
             .all(|k| !self.generating.contains(k));
 
-        // has_ponds entries must be bounded by cache capacity + loaded chunks.
-        let has_ponds_bound = self.has_ponds.len() <= self.cache_capacity + self.loaded_count;
+        // Every has_ponds entry must be in cache or loaded.
+        let has_ponds_valid = self
+            .has_ponds
+            .keys()
+            .all(|k| cache_keys.contains(k) || loaded_keys.contains(k));
 
-        pending_keys_ok && no_overlap && has_ponds_bound
+        pending_keys_ok && no_overlap && has_ponds_valid
     }
 
     pub fn is_pending(&self, key: &ChunkKey) -> bool {
@@ -132,15 +138,5 @@ impl StreamState {
 
     pub fn is_failed(&self, key: &ChunkKey) -> bool {
         self.failed_keys.contains(key)
-    }
-
-    /// Set the cache capacity bound used for the has_ponds invariant check.
-    pub fn set_cache_capacity(&mut self, capacity: usize) {
-        self.cache_capacity = capacity;
-    }
-
-    /// Set the number of loaded chunks used for the has_ponds invariant check.
-    pub fn set_loaded_count(&mut self, count: usize) {
-        self.loaded_count = count;
     }
 }

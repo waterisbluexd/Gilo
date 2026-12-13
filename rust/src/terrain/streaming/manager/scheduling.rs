@@ -2,9 +2,22 @@ use std::collections::HashSet;
 
 use crate::terrain::biomes::biome_settings::TerrainSettings;
 use crate::terrain::streaming::cache::ChunkKey;
-use crate::terrain::streaming::manager::state::StreamState;
 use crate::terrain::streaming::manager::jobs::ChunkWorkers;
+use crate::terrain::streaming::manager::state::StreamState;
 use crate::terrain::workers::GenerationJob;
+
+/// Context for planning and submitting chunk generation jobs.
+pub struct ScheduleContext<'a> {
+    pub state: &'a mut StreamState,
+    pub cache: &'a mut crate::terrain::streaming::cache::MeshCache,
+    pub loaded: &'a dyn Fn(&ChunkKey) -> bool,
+    pub required: &'a HashSet<ChunkKey>,
+    pub camera_chunk: (i32, i32),
+    pub workers: &'a dyn ChunkWorkers,
+    pub settings: &'a TerrainSettings,
+    pub revision: u64,
+    pub job_factory: &'a dyn Fn(&ChunkKey, i64, i64, u64, &TerrainSettings, bool) -> GenerationJob,
+}
 
 /// Summary of a scheduling pass.
 #[derive(Debug, Clone, Copy, Default)]
@@ -17,22 +30,20 @@ pub struct SubmitSummary {
 
 /// Plan and submit jobs for needed chunks.
 ///
-/// `loaded` reports whether a chunk is already loaded in the scene tree.
-/// `job_factory(key, dx, dz, revision, settings, pond_only)` builds a
-/// `GenerationJob` for the given chunk.
-///
 /// Returns a `SubmitSummary` describing what happened.
-pub fn plan_and_submit(
-    state: &mut StreamState,
-    cache: &mut crate::terrain::streaming::cache::MeshCache,
-    loaded: &dyn Fn(&ChunkKey) -> bool,
-    required: &HashSet<ChunkKey>,
-    camera_chunk: (i32, i32),
-    workers: &dyn ChunkWorkers,
-    settings: &TerrainSettings,
-    revision: u64,
-    job_factory: &dyn Fn(&ChunkKey, i64, i64, u64, &TerrainSettings, bool) -> GenerationJob,
-) -> SubmitSummary {
+pub fn plan_and_submit(ctx: ScheduleContext<'_>) -> SubmitSummary {
+    let ScheduleContext {
+        state,
+        cache,
+        loaded,
+        required,
+        camera_chunk,
+        workers,
+        settings,
+        revision,
+        job_factory,
+    } = ctx;
+
     let camera_x = camera_chunk.0 as i64;
     let camera_z = camera_chunk.1 as i64;
 
