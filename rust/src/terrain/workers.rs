@@ -8,6 +8,8 @@ use std::{
 use super::{
     generator::{self, ChunkConfig, TerrainSettings},
     mesh::{self, MeshData},
+    noise::ValueNoise2,
+    water::pond_mesh::{self, PondMeshData},
 };
 
 const MAX_QUEUED_JOBS: usize = 96;
@@ -37,6 +39,7 @@ pub struct GenerationResult {
     pub mesh_data_micros: u128,
     pub profiled: bool,
     pub mesh: Option<Arc<MeshData>>,
+    pub pond_mesh_data: Option<PondMeshData>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -252,13 +255,30 @@ fn worker_loop(queue: Arc<SharedQueue>, results: mpsc::Sender<GenerationResult>)
             let mesh_data_micros = mesh_started
                 .map(|started| started.elapsed().as_micros())
                 .unwrap_or_default();
-            (data.generation_micros, mesh_data_micros, mesh)
+            let noise = ValueNoise2::new(job.seed);
+            let pond_data = pond_mesh::build_pond_mesh_data(
+                job.coord.x,
+                job.coord.z,
+                job.chunk_config.size as f32,
+                job.chunk_config.resolution,
+                &noise,
+                &job.settings.water,
+            );
+            (
+                data.generation_micros,
+                mesh_data_micros,
+                mesh,
+                Some(pond_data),
+            )
         });
-        let (generation_micros, mesh_data_micros, mesh) = match generated {
-            Some((generation_micros, mesh_data_micros, mesh)) => {
-                (generation_micros, mesh_data_micros, Some(mesh))
-            }
-            None => (0, 0, None),
+        let (generation_micros, mesh_data_micros, mesh, pond_mesh_data) = match generated {
+            Some((generation_micros, mesh_data_micros, mesh, pond_mesh_data)) => (
+                generation_micros,
+                mesh_data_micros,
+                Some(mesh),
+                pond_mesh_data,
+            ),
+            None => (0, 0, None, None),
         };
         if results
             .send(GenerationResult {
@@ -269,6 +289,7 @@ fn worker_loop(queue: Arc<SharedQueue>, results: mpsc::Sender<GenerationResult>)
                 mesh_data_micros,
                 profiled: job.profile,
                 mesh,
+                pond_mesh_data,
             })
             .is_err()
         {

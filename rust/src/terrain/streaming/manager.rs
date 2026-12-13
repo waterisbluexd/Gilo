@@ -14,7 +14,7 @@ use crate::terrain::{
     generator::{self, ChunkConfig},
     mesh::{self, MeshData},
     noise::ValueNoise2,
-    water::pond_mesh,
+    water::pond_mesh::{self, PondMeshData},
     workers::{ChunkCoord, GenerationJob, WorkerPool},
 };
 
@@ -44,6 +44,7 @@ pub struct GiloChunkManager {
     terrain_material: Option<Gd<Material>>,
     #[export]
     pond_water_material: Option<Gd<Material>>,
+    default_pond_material: Option<Gd<Material>>,
     fallback_material: Option<Gd<Material>>,
     #[export]
     bootstrap_mesh: Option<Gd<Mesh>>,
@@ -69,7 +70,7 @@ pub struct GiloChunkManager {
     required: HashSet<ChunkKey>,
     generating: HashSet<ChunkKey>,
     pending_keys: HashSet<ChunkKey>,
-    pending_uploads: VecDeque<(ChunkKey, Arc<MeshData>)>,
+    pending_uploads: VecDeque<(ChunkKey, Arc<MeshData>, Option<PondMeshData>)>,
     loaded: HashMap<ChunkKey, Gd<MeshInstance3D>>,
     loaded_ponds: HashMap<ChunkKey, Gd<MeshInstance3D>>,
     loaded_triangle_counts: HashMap<ChunkKey, usize>,
@@ -238,7 +239,7 @@ impl GiloChunkManager {
         }
 
         self.pending_uploads
-            .retain(|(key, _)| self.required.contains(key));
+            .retain(|(key, _, _)| self.required.contains(key));
         self.pending_keys.retain(|key| self.required.contains(key));
 
         let revision = self.generation_revision;
@@ -276,7 +277,8 @@ impl GiloChunkManager {
                 continue;
             }
             self.pending_keys.insert(key);
-            self.pending_uploads.push_back((key, mesh));
+            self.pending_uploads
+                .push_back((key, mesh, result.pond_mesh_data));
         }
 
         let settings = self.terrain_settings();
@@ -301,7 +303,16 @@ impl GiloChunkManager {
             if let Some(mesh_data) = self.cache.get(key) {
                 self.observe_height_bounds(mesh_data.min_height, mesh_data.max_height);
                 self.pending_keys.insert(key);
-                self.pending_uploads.push_back((key, mesh_data));
+                let pond_data = pond_mesh::build_pond_mesh_data(
+                    key.coord.x,
+                    key.coord.z,
+                    self.active_chunk_config.size as f32,
+                    self.active_chunk_config.resolution,
+                    &noise,
+                    &settings.water,
+                );
+                self.pending_uploads
+                    .push_back((key, mesh_data, Some(pond_data)));
                 continue;
             }
             let dx = key.coord.x as i64 - camera_x as i64;
@@ -331,7 +342,7 @@ impl GiloChunkManager {
 
         let upload_budget = self.max_uploads_per_frame.clamp(1, 16) as usize;
         for _ in 0..upload_budget {
-            let Some((key, mesh_data)) = self.pending_uploads.pop_front() else {
+            let Some((key, mesh_data, pond_data)) = self.pending_uploads.pop_front() else {
                 break;
             };
             self.pending_keys.remove(&key);
@@ -339,7 +350,7 @@ impl GiloChunkManager {
                 continue;
             }
             let upload_started = self.profiling_enabled.then(Instant::now);
-            self.attach_chunk(key, &mesh_data, &noise, &settings);
+            self.attach_chunk(key, &mesh_data, pond_data.as_ref(), &noise, &settings);
             if let Some(started) = upload_started {
                 self.upload_profile.record(started.elapsed().as_micros());
                 self.attached_chunks_this_frame += 1;
@@ -370,7 +381,8 @@ impl GiloChunkManager {
         &mut self,
         key: ChunkKey,
         mesh_data: &MeshData,
-        noise: &ValueNoise2,
+        pond_data: Option<&PondMeshData>,
+        _noise: &ValueNoise2,
         settings: &TerrainSettings,
     ) {
         if self.terrain_material.is_none() && self.fallback_material.is_none() {
@@ -402,24 +414,20 @@ impl GiloChunkManager {
             self.instance_profile.record(instance_micros);
             self.scene_tree_profile.record(scene_tree_micros);
         }
-        self.attach_pond_mesh(key, noise, settings);
+        if let Some(pond_data) = pond_data {
+            self.attach_pond_mesh(key, pond_data, settings);
+        }
     }
 
-    fn attach_pond_mesh(&mut self, key: ChunkKey, noise: &ValueNoise2, settings: &TerrainSettings) {
+    fn attach_pond_mesh(
+        &mut self,
+        key: ChunkKey,
+        pond_data: &PondMeshData,
+        settings: &TerrainSettings,
+    ) {
         if !settings.water.enabled || !settings.water.pond_enabled {
             return;
         }
-        let resolution = self.active_chunk_config.resolution;
-        let size = self.active_chunk_config.size as f32;
-        let pond_data = pond_mesh::build_pond_mesh_data(
-            key.coord.x,
-            key.coord.z,
-            size,
-            resolution,
-            noise,
-            &settings.water,
-        );
-
         if pond_data.vertices.is_empty() || pond_data.indices.is_empty() {
             return;
         }
@@ -427,9 +435,11 @@ impl GiloChunkManager {
         let pond_material: Gd<Material> = self
             .pond_water_material
             .clone()
-            .unwrap_or_else(|| pond_mesh::create_water_material().upcast());
+            .or(self.default_pond_material.clone())
+            .expect("default pond material is always initialized in ready");
 
-        let arrays = pond_mesh::pack_pond_mesh_arrays(&pond_data);
+        let size = self.active_chunk_config.size as f32;
+        let arrays = pond_mesh::pack_pond_mesh_arrays(pond_data);
         let mesh = pond_mesh::create_pond_array_mesh(&arrays, Some(&pond_material));
         let mesh: Gd<Mesh> = mesh.upcast();
 
@@ -560,6 +570,7 @@ impl INode3D for GiloChunkManager {
             camera_path: NodePath::default(),
             terrain_material: None,
             pond_water_material: None,
+            default_pond_material: None,
             fallback_material: None,
             bootstrap_mesh: None,
             worker_count: DEFAULT_WORKERS,
@@ -612,6 +623,7 @@ impl INode3D for GiloChunkManager {
         self.active_seed = self.seed as u32;
         self.reset_height_bounds();
         self.workers = Some(WorkerPool::new(self.worker_count.clamp(1, 4) as usize));
+        self.default_pond_material = Some(pond_mesh::create_water_material().upcast());
         self.attach_bootstrap_mesh();
     }
 

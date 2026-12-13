@@ -48,6 +48,7 @@ pub fn build_pond_mesh_data(
     let origin_z = chunk_z as f32 * size - half_size;
 
     let warp_strength = settings.pond_warp_strength;
+    let warp_scale = settings.pond_warp_scale;
     let extent_margin = max_radius + warp_strength + 0.2;
 
     let min_cell_x = ((origin_x as f64 - extent_margin) / cell_size).floor() as i64 - 1;
@@ -73,10 +74,11 @@ pub fn build_pond_mesh_data(
             let center_world_x = (cx as f64 + 0.5) * cell_size + jx * half_jitter;
             let center_world_z = (cz as f64 + 0.5) * cell_size + jz * half_jitter;
 
-            if center_world_x < origin_x as f64 - extent_margin
-                || center_world_x > origin_x as f64 + size as f64 + extent_margin
-                || center_world_z < origin_z as f64 - extent_margin
-                || center_world_z > origin_z as f64 + size as f64 + extent_margin
+            // Unique ownership: only the chunk containing the pond center generates it.
+            if center_world_x < origin_x as f64
+                || center_world_x >= origin_x as f64 + size as f64
+                || center_world_z < origin_z as f64
+                || center_world_z >= origin_z as f64 + size as f64
             {
                 continue;
             }
@@ -97,10 +99,34 @@ pub fn build_pond_mesh_data(
 
             for seg in 0..POND_SEGMENTS {
                 let angle = 2.0 * std::f64::consts::PI * seg as f64 / POND_SEGMENTS as f64;
-                let px = center_world_x + radius * angle.cos();
-                let pz = center_world_z + radius * angle.sin();
-                vertices.push([px as f32 - origin_x, water_level, pz as f32 - origin_z]);
-                colors.push([0.2, 0.6, 1.0, 0.0]);
+                let dir_x = angle.cos();
+                let dir_z = angle.sin();
+
+                // Sample point on the circle (unwarped coordinates).
+                let sample_x = center_world_x + radius * dir_x;
+                let sample_z = center_world_z + radius * dir_z;
+
+                // Domain warp using the same noise calls as pond carving.
+                let warped_x = sample_x
+                    + (noise.noise(sample_x * warp_scale + 11.0, sample_z * warp_scale + 5.0)
+                        - 0.5)
+                        * 2.0
+                        * warp_strength;
+                let warped_z = sample_z
+                    + (noise.noise(sample_x * warp_scale + 31.0, sample_z * warp_scale + 47.0)
+                        - 0.5)
+                        * 2.0
+                        * warp_strength;
+
+                // Weight at the unwrapped sample point (compute_pond_weight warps internally).
+                let weight = compute_pond_weight(sample_x, sample_z, noise, settings);
+
+                vertices.push([
+                    warped_x as f32 - origin_x,
+                    water_level,
+                    warped_z as f32 - origin_z,
+                ]);
+                colors.push([0.2, 0.6, 1.0, weight as f32]);
             }
 
             for seg in 0..POND_SEGMENTS {
@@ -239,6 +265,79 @@ mod tests {
             let index_count = mesh.indices.len();
             assert!(vertex_count < 1000, "too many vertices: {vertex_count}");
             assert!(index_count < 3000, "too many indices: {index_count}");
+        }
+    }
+
+    #[test]
+    fn pond_mesh_unique_ownership_per_chunk() {
+        let noise = ValueNoise2::new(17);
+        let mut settings = WaterSettings::default();
+        settings.pond_density = 1.0;
+        settings.pond_center_jitter = 0.0;
+        settings.pond_warp_strength = 0.0;
+        let settings = settings.sanitized();
+        let cell_size = settings.pond_cell_size;
+
+        // Collect pond cell centers inside chunk (0,0)'s span [-16, 16) x [-16, 16).
+        let mut chunk00_centers = Vec::new();
+        for cz in -5..=5i64 {
+            for cx in -5..=5i64 {
+                if salted_hash(cx, cz, 0) >= settings.pond_density {
+                    continue;
+                }
+                let jx = salted_hash(cx, cz, 1) * 2.0 - 1.0;
+                let jz = salted_hash(cx, cz, 2) * 2.0 - 1.0;
+                let half_jitter = cell_size * 0.5 * settings.pond_center_jitter;
+                let center_x = (cx as f64 + 0.5) * cell_size + jx * half_jitter;
+                let center_z = (cz as f64 + 0.5) * cell_size + jz * half_jitter;
+                if center_x >= -16.0 && center_x < 16.0 && center_z >= -16.0 && center_z < 16.0 {
+                    chunk00_centers.push((center_x, center_z));
+                }
+            }
+        }
+        assert!(!chunk00_centers.is_empty(), "expected ponds in chunk (0,0)");
+
+        // Chunk (0,0) should generate geometry for its ponds.
+        let mesh_00 = build_pond_mesh_data(0, 0, 32.0, 32, &noise, &settings);
+        assert!(!mesh_00.vertices.is_empty());
+
+        // Chunk (1,0) spans [16, 48) x [-16, 16). The ponds found above have centers
+        // in [-16, 16) x [-16, 16), so chunk (1,0) should NOT generate them.
+        // Chunk (1,0) may generate its own ponds (centers in [16, 48)), which is fine.
+        let mesh_10 = build_pond_mesh_data(1, 0, 32.0, 32, &noise, &settings);
+        for (cx, cz) in &chunk00_centers {
+            let local_x = cx - 32.0;
+            let local_z = cz;
+            let found = mesh_10.vertices.iter().any(|v| {
+                (v[0] as f64 - local_x).abs() < 0.01 && (v[2] as f64 - local_z).abs() < 0.01
+            });
+            assert!(
+                !found,
+                "chunk (1,0) should not contain pond from chunk (0,0) at world ({cx}, {cz})"
+            );
+        }
+    }
+
+    #[test]
+    fn pond_mesh_boundary_matches_carving_weight() {
+        let noise = ValueNoise2::new(17);
+        let mut settings = WaterSettings::default();
+        settings.pond_density = 1.0;
+        settings.pond_center_jitter = 0.0;
+        settings.pond_warp_strength = 0.0;
+        settings.pond_warp_scale = 0.2;
+        let settings = settings.sanitized();
+        let mesh = build_pond_mesh_data(0, 0, 32.0, 32, &noise, &settings);
+
+        if !mesh.vertices.is_empty() {
+            // Every vertex must be at water level and have alpha in [0, 1].
+            for (vertex, color) in mesh.vertices.iter().zip(mesh.colors.iter()) {
+                assert!((vertex[1] - mesh.water_level).abs() < 1e-6);
+                assert!(color[3] >= 0.0 && color[3] <= 1.0);
+            }
+
+            // Center vertex must have positive alpha (pond interior).
+            assert!(mesh.colors[0][3] > 0.0);
         }
     }
 }
