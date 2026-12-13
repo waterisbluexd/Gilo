@@ -1,0 +1,295 @@
+use std::collections::{HashMap, HashSet};
+use std::time::Instant;
+
+use godot::classes::{Engine, Material, Mesh, MeshInstance3D, Node3D};
+use godot::prelude::*;
+
+use crate::terrain::biomes::biome_resource::GiloTerrainConfig;
+use crate::terrain::generator::ChunkConfig;
+use crate::terrain::streaming::cache::{ChunkKey, MeshCache};
+use crate::terrain::streaming::profiling::ProfileCounter;
+
+pub mod attach;
+pub mod jobs;
+pub mod required;
+pub mod results;
+pub mod settings;
+pub mod state;
+pub mod update;
+
+#[cfg(test)]
+mod tests;
+
+pub use state::StreamState;
+
+#[derive(GodotClass)]
+#[class(base = Node3D)]
+pub struct GiloChunkManager {
+    base: Base<Node3D>,
+    #[export]
+    seed: i64,
+    #[export(range = (1.0, 512.0, 1.0))]
+    chunk_size: f64,
+    #[export(range = (1.0, 512.0, 1.0))]
+    chunk_resolution: i64,
+    #[export]
+    camera_path: NodePath,
+    #[export]
+    terrain_material: Option<Gd<Material>>,
+    #[export]
+    pond_water_material: Option<Gd<Material>>,
+    default_pond_material: Option<Gd<Material>>,
+    fallback_material: Option<Gd<Material>>,
+    #[export]
+    bootstrap_mesh: Option<Gd<Mesh>>,
+    #[export]
+    worker_count: i64,
+    #[export]
+    max_uploads_per_frame: i64,
+    #[export]
+    cache_capacity_chunks: i64,
+    #[export]
+    view_margin_chunks: i64,
+    #[export]
+    max_stream_radius_chunks: i64,
+    #[export]
+    config: Option<Gd<GiloTerrainConfig>>,
+    #[export]
+    profiling_enabled: bool,
+    workers: Option<Box<dyn jobs::ChunkWorkers>>,
+    settings_signature: u64,
+    generation_revision: u64,
+    active_seed: u32,
+    active_chunk_config: ChunkConfig,
+    required: HashSet<ChunkKey>,
+    state: StreamState,
+    loaded: HashMap<ChunkKey, Gd<MeshInstance3D>>,
+    loaded_ponds: HashMap<ChunkKey, Gd<MeshInstance3D>>,
+    loaded_triangle_counts: HashMap<ChunkKey, usize>,
+    total_loaded_triangles: usize,
+    bootstrap_key: Option<ChunkKey>,
+    cache: MeshCache,
+    terrain_min_height: f32,
+    terrain_max_height: f32,
+    generation_profile: ProfileCounter,
+    mesh_data_profile: ProfileCounter,
+    upload_profile: ProfileCounter,
+    conversion_profile: ProfileCounter,
+    array_mesh_profile: ProfileCounter,
+    instance_profile: ProfileCounter,
+    scene_tree_profile: ProfileCounter,
+    update_stream_profile: ProfileCounter,
+    attached_count_profile: ProfileCounter,
+    attached_chunks_this_frame: usize,
+    fill_started: Option<Instant>,
+    last_fill_micros: u128,
+}
+
+#[godot_api]
+impl INode3D for GiloChunkManager {
+    fn init(base: Base<Node3D>) -> Self {
+        Self {
+            base,
+            seed: 42,
+            chunk_size: crate::terrain::generator::DEFAULT_CHUNK_SIZE,
+            chunk_resolution: crate::terrain::generator::DEFAULT_CHUNK_RESOLUTION as i64,
+            camera_path: NodePath::default(),
+            terrain_material: None,
+            pond_water_material: None,
+            default_pond_material: None,
+            fallback_material: None,
+            bootstrap_mesh: None,
+            worker_count: 2,
+            max_uploads_per_frame: 2,
+            cache_capacity_chunks: 64,
+            view_margin_chunks: 1,
+            max_stream_radius_chunks: 48,
+            config: None,
+            profiling_enabled: false,
+            workers: None,
+            settings_signature: 0,
+            generation_revision: 0,
+            active_seed: 42,
+            active_chunk_config: ChunkConfig::default(),
+            required: HashSet::new(),
+            state: StreamState::new(),
+            loaded: HashMap::new(),
+            loaded_ponds: HashMap::new(),
+            loaded_triangle_counts: HashMap::new(),
+            total_loaded_triangles: 0,
+            bootstrap_key: None,
+            cache: MeshCache::default(),
+            terrain_min_height: 0.06,
+            terrain_max_height: 2.4,
+            generation_profile: ProfileCounter::default(),
+            mesh_data_profile: ProfileCounter::default(),
+            upload_profile: ProfileCounter::default(),
+            conversion_profile: ProfileCounter::default(),
+            array_mesh_profile: ProfileCounter::default(),
+            instance_profile: ProfileCounter::default(),
+            scene_tree_profile: ProfileCounter::default(),
+            update_stream_profile: ProfileCounter::default(),
+            attached_count_profile: ProfileCounter::default(),
+            attached_chunks_this_frame: 0,
+            fill_started: None,
+            last_fill_micros: 0,
+        }
+    }
+
+    fn ready(&mut self) {
+        if Engine::singleton().is_editor_hint() {
+            return;
+        }
+        self.base_mut().add_to_group("gilo_chunk_managers");
+        self.settings_signature = self.current_signature();
+        self.active_chunk_config = self.chunk_config();
+        self.generation_revision = 1;
+        self.active_seed = self.seed as u32;
+        self.reset_height_bounds();
+        self.workers = Some(Box::new(crate::terrain::workers::WorkerPool::new(
+            self.worker_count.clamp(1, 4) as usize,
+        )));
+        self.default_pond_material = Some(
+            crate::terrain::water::pond_mesh::create_water_material().upcast(),
+        );
+        self.attach_bootstrap_mesh();
+    }
+
+    fn process(&mut self, _delta: f64) {
+        if Engine::singleton().is_editor_hint() {
+            return;
+        }
+        let signature = self.current_signature();
+        let chunk_config = self.chunk_config();
+        if signature != self.settings_signature
+            || self.seed as u32 != self.active_seed
+            || chunk_config != self.active_chunk_config
+        {
+            let same_chunk_size =
+                chunk_config.size.to_bits() == self.active_chunk_config.size.to_bits();
+            self.apply_settings_change(same_chunk_size);
+        }
+        if let Some(camera) = self.camera() {
+            let settings = self.terrain_settings();
+            self.update_stream(&camera, &settings);
+        }
+    }
+}
+
+#[godot_api]
+impl GiloChunkManager {
+    #[func]
+    pub fn get_streaming_stats(&self) -> Dictionary<StringName, Variant> {
+        let mut stats = Dictionary::new();
+        if !self.profiling_enabled {
+            return stats;
+        }
+        let (queued, generating) = self
+            .workers
+            .as_deref()
+            .map(|w| w.queue_stats())
+            .unwrap_or_default();
+        stats.set("chunk_size", &self.active_chunk_config.size.to_variant());
+        stats.set(
+            "chunk_resolution",
+            &(self.active_chunk_config.resolution as i64).to_variant(),
+        );
+        stats.set("loaded_chunks", &(self.loaded.len() as i64).to_variant());
+        stats.set(
+            "loaded_triangles",
+            &(self.total_loaded_triangles as i64).to_variant(),
+        );
+        stats.set(
+            "pending_uploads",
+            &(self.state.pending_uploads.len() as i64).to_variant(),
+        );
+        stats.set(
+            "attached_chunks_this_frame",
+            &(self.attached_chunks_this_frame as i64).to_variant(),
+        );
+        stats.set(
+            "attached_chunks_per_frame_average",
+            &self.attached_count_profile.average_value().to_variant(),
+        );
+        stats.set(
+            "attached_chunks_per_frame_maximum",
+            &self.attached_count_profile.maximum_value().to_variant(),
+        );
+        stats.set("queued_jobs", &(queued as i64).to_variant());
+        stats.set("generating_chunks", &(generating as i64).to_variant());
+        stats.set(
+            "generation_average_ms",
+            &self.generation_profile.average_millis().to_variant(),
+        );
+        stats.set(
+            "generation_maximum_ms",
+            &self.generation_profile.maximum_millis().to_variant(),
+        );
+        stats.set(
+            "mesh_data_average_ms",
+            &self.mesh_data_profile.average_millis().to_variant(),
+        );
+        stats.set(
+            "mesh_data_maximum_ms",
+            &self.mesh_data_profile.maximum_millis().to_variant(),
+        );
+        stats.set(
+            "mesh_upload_average_ms",
+            &self.upload_profile.average_millis().to_variant(),
+        );
+        stats.set(
+            "mesh_upload_maximum_ms",
+            &self.upload_profile.maximum_millis().to_variant(),
+        );
+        stats.set(
+            "mesh_conversion_average_ms",
+            &self.conversion_profile.average_millis().to_variant(),
+        );
+        stats.set(
+            "mesh_conversion_maximum_ms",
+            &self.conversion_profile.maximum_millis().to_variant(),
+        );
+        stats.set(
+            "array_mesh_average_ms",
+            &self.array_mesh_profile.average_millis().to_variant(),
+        );
+        stats.set(
+            "array_mesh_maximum_ms",
+            &self.array_mesh_profile.maximum_millis().to_variant(),
+        );
+        stats.set(
+            "instance_setup_average_ms",
+            &self.instance_profile.average_millis().to_variant(),
+        );
+        stats.set(
+            "instance_setup_maximum_ms",
+            &self.instance_profile.maximum_millis().to_variant(),
+        );
+        stats.set(
+            "scene_tree_add_average_ms",
+            &self.scene_tree_profile.average_millis().to_variant(),
+        );
+        stats.set(
+            "scene_tree_add_maximum_ms",
+            &self.scene_tree_profile.maximum_millis().to_variant(),
+        );
+        stats.set(
+            "update_stream_average_ms",
+            &self.update_stream_profile.average_millis().to_variant(),
+        );
+        stats.set(
+            "update_stream_maximum_ms",
+            &self.update_stream_profile.maximum_millis().to_variant(),
+        );
+        stats.set(
+            "total_visible_fill_ms",
+            &(self
+                .fill_started
+                .map(|started| started.elapsed().as_micros())
+                .unwrap_or(self.last_fill_micros) as f64
+                / 1000.0)
+                .to_variant(),
+        );
+        stats
+    }
+}

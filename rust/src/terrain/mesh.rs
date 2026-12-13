@@ -8,7 +8,7 @@ use godot::prelude::*;
 
 use super::generator::TerrainData;
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct MeshData {
     pub vertices: Vec<[f32; 3]>,
     pub normals: Vec<[f32; 3]>,

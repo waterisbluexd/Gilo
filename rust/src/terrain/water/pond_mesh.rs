@@ -11,6 +11,7 @@ use crate::{
     terrain::water::pond_placement::{compute_pond_weight, salted_hash},
 };
 
+#[derive(Clone, Debug)]
 pub struct PondMeshData {
     pub vertices: Vec<[f32; 3]>,
     pub colors: Vec<[f32; 4]>,

@@ -5,7 +5,7 @@ use std::{
 
 use crate::terrain::mesh::MeshData;
 
-#[derive(Clone, Copy, Eq, Hash, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub(super) struct ChunkKey {
     pub(super) seed: u32,
     pub(super) coord: ChunkCoordKey,
@@ -14,7 +14,7 @@ pub(super) struct ChunkKey {
     pub(super) chunk_resolution: usize,
 }
 
-#[derive(Clone, Copy, Eq, Hash, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub(super) struct ChunkCoordKey {
     pub(super) x: i32,
     pub(super) z: i32,
