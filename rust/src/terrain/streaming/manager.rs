@@ -300,23 +300,39 @@ impl GiloChunkManager {
         });
 
         for key in needed {
-            if let Some(mesh_data) = self.cache.get(key) {
-                self.observe_height_bounds(mesh_data.min_height, mesh_data.max_height);
-                self.pending_keys.insert(key);
-                let pond_data = pond_mesh::build_pond_mesh_data(
-                    key.coord.x,
-                    key.coord.z,
-                    self.active_chunk_config.size as f32,
-                    self.active_chunk_config.resolution,
-                    &noise,
-                    &settings.water,
-                );
-                self.pending_uploads
-                    .push_back((key, mesh_data, Some(pond_data)));
-                continue;
-            }
             let dx = key.coord.x as i64 - camera_x as i64;
             let dz = key.coord.z as i64 - camera_z as i64;
+
+            if let Some(mesh_data) = self.cache.get(key) {
+                self.observe_height_bounds(mesh_data.min_height, mesh_data.max_height);
+                // Submit a worker job to obtain pond mesh data asynchronously,
+                // even though the terrain mesh is already cached. This keeps
+                // pond generation off the main thread for cached chunks.
+                self.pending_keys.insert(key);
+                let job = GenerationJob {
+                    seed: key.seed,
+                    coord: ChunkCoord {
+                        x: key.coord.x,
+                        z: key.coord.z,
+                    },
+                    settings: settings.clone(),
+                    chunk_config: self.active_chunk_config,
+                    revision,
+                    priority: (dx * dx + dz * dz) as u64,
+                    profile: self.profiling_enabled,
+                };
+                if self
+                    .workers
+                    .as_ref()
+                    .is_some_and(|workers| workers.try_submit(job))
+                {
+                    self.generating.insert(key);
+                } else {
+                    break;
+                }
+                continue;
+            }
+
             let job = GenerationJob {
                 seed: key.seed,
                 coord: ChunkCoord {
