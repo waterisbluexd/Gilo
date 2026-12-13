@@ -256,29 +256,46 @@ impl GiloChunkManager {
                 continue;
             }
             self.generating.remove(&key);
-            let Some(mesh) = result.mesh else {
-                continue;
-            };
-            if self.profiling_enabled {
-                self.generation_profile.record(result.generation_micros);
-                if result.profiled {
-                    self.mesh_data_profile.record(result.mesh_data_micros);
+
+            match result.mesh {
+                Some(mesh) => {
+                    // Full generation result: cache the mesh and pair with pond data.
+                    if self.profiling_enabled {
+                        self.generation_profile.record(result.generation_micros);
+                        if result.profiled {
+                            self.mesh_data_profile.record(result.mesh_data_micros);
+                        }
+                    }
+                    self.observe_height_bounds(mesh.min_height, mesh.max_height);
+                    let capacity = self.cache_capacity_chunks.clamp(1, 512) as usize;
+                    if !cache_completed_mesh(
+                        &mut self.cache,
+                        key,
+                        mesh.clone(),
+                        self.required.contains(&key),
+                        capacity,
+                    ) {
+                        continue;
+                    }
+                    self.pending_keys.insert(key);
+                    self.pending_uploads
+                        .push_back((key, mesh, result.pond_mesh_data));
+                }
+                None => {
+                    // Pond-only result for a cached chunk: pair pond data
+                    // with the existing cached MeshData.
+                    let Some(pond_data) = result.pond_mesh_data else {
+                        continue;
+                    };
+                    let Some(cached_mesh) = self.cache.get(key) else {
+                        continue;
+                    };
+                    self.observe_height_bounds(cached_mesh.min_height, cached_mesh.max_height);
+                    self.pending_keys.insert(key);
+                    self.pending_uploads
+                        .push_back((key, cached_mesh, Some(pond_data)));
                 }
             }
-            self.observe_height_bounds(mesh.min_height, mesh.max_height);
-            let capacity = self.cache_capacity_chunks.clamp(1, 512) as usize;
-            if !cache_completed_mesh(
-                &mut self.cache,
-                key,
-                mesh.clone(),
-                self.required.contains(&key),
-                capacity,
-            ) {
-                continue;
-            }
-            self.pending_keys.insert(key);
-            self.pending_uploads
-                .push_back((key, mesh, result.pond_mesh_data));
         }
 
         let settings = self.terrain_settings();
@@ -305,9 +322,8 @@ impl GiloChunkManager {
 
             if let Some(mesh_data) = self.cache.get(key) {
                 self.observe_height_bounds(mesh_data.min_height, mesh_data.max_height);
-                // Submit a worker job to obtain pond mesh data asynchronously,
-                // even though the terrain mesh is already cached. This keeps
-                // pond generation off the main thread for cached chunks.
+                // Submit a pond-only worker job to obtain pond mesh data
+                // asynchronously, since the terrain mesh is already cached.
                 self.pending_keys.insert(key);
                 let job = GenerationJob {
                     seed: key.seed,
@@ -320,6 +336,7 @@ impl GiloChunkManager {
                     revision,
                     priority: (dx * dx + dz * dz) as u64,
                     profile: self.profiling_enabled,
+                    pond_only: true,
                 };
                 if self
                     .workers
@@ -344,6 +361,7 @@ impl GiloChunkManager {
                 revision,
                 priority: (dx * dx + dz * dz) as u64,
                 profile: self.profiling_enabled,
+                pond_only: false,
             };
             if self
                 .workers
