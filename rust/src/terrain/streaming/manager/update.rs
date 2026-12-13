@@ -6,6 +6,7 @@ use crate::terrain::biomes::biome_settings::TerrainSettings;
 use crate::terrain::noise::ValueNoise2;
 use crate::terrain::streaming::cache::ChunkKey;
 use crate::terrain::streaming::manager::GiloChunkManager;
+use crate::terrain::streaming::manager::scheduling::plan_and_submit;
 use crate::terrain::workers::ChunkCoord;
 
 impl GiloChunkManager {
@@ -92,63 +93,40 @@ impl GiloChunkManager {
         revision: u64,
         settings: &TerrainSettings,
     ) {
-        let mut needed: Vec<ChunkKey> = self
-            .required
-            .iter()
-            .copied()
-            .filter(|key| {
-                (!self.loaded.contains_key(key) || self.bootstrap_key == Some(*key))
-                    && !self.state.is_pending(key)
-                    && !self.state.is_generating(key)
-                    && !self.state.is_failed(key)
-            })
-            .collect();
-        needed.sort_unstable_by_key(|key| {
-            let dx = key.coord.x as i64 - camera_x as i64;
-            let dz = key.coord.z as i64 - camera_z as i64;
-            dx * dx + dz * dz
-        });
-
-        for key in needed {
-            let dx = key.coord.x as i64 - camera_x as i64;
-            let dz = key.coord.z as i64 - camera_z as i64;
-
-            if let Some(mesh_data) = self.cache.get(key) {
-                self.observe_height_bounds(mesh_data.min_height, mesh_data.max_height);
-
-                // If we know this chunk has no ponds, push directly without a worker job.
-                if self.state.has_ponds.get(&key) == Some(&false) {
-                    self.state.queue_upload(key, mesh_data, None);
-                    continue;
+        let loaded: &dyn Fn(&ChunkKey) -> bool = &|key| self.loaded.contains_key(key);
+        let active_chunk_config = self.active_chunk_config;
+        let profiling_enabled = self.profiling_enabled;
+        let job_factory: &dyn Fn(&ChunkKey, i64, i64, u64, &TerrainSettings, bool) -> crate::terrain::workers::GenerationJob =
+            &|key, dx, dz, rev, settings, pond_only| {
+                crate::terrain::workers::GenerationJob {
+                    seed: key.seed,
+                    coord: crate::terrain::workers::ChunkCoord { x: key.coord.x, z: key.coord.z },
+                    settings: settings.clone(),
+                    chunk_config: active_chunk_config,
+                    revision: rev,
+                    priority: (dx * dx + dz * dz) as u64,
+                    profile: profiling_enabled,
+                    pond_only,
                 }
+            };
 
-                // Submit a pond-only worker job to obtain pond mesh data
-                // asynchronously, since the terrain mesh is already cached.
-                let job = self.build_pond_only_job(&key, dx, dz, revision, settings);
-                let workers_ref = self.workers.as_deref();
-                if let Some(workers) = workers_ref {
-                    if Self::submit_job(workers, job, key, &mut self.state) {
-                        continue;
-                    } else {
-                        break;
-                    }
-                } else {
-                    break;
-                }
-            }
+        let workers: &dyn crate::terrain::streaming::manager::jobs::ChunkWorkers =
+            match self.workers.as_deref() {
+                Some(w) => w,
+                None => return,
+            };
 
-            let job = self.build_full_job(&key, dx, dz, revision, settings);
-            let workers_ref = self.workers.as_deref();
-            if let Some(workers) = workers_ref {
-                if Self::submit_job(workers, job, key, &mut self.state) {
-                    continue;
-                } else {
-                    break;
-                }
-            } else {
-                break;
-            }
-        }
+        let _summary = plan_and_submit(
+            &mut self.state,
+            &mut self.cache,
+            loaded,
+            &self.required,
+            (camera_x, camera_z),
+            workers,
+            settings,
+            revision,
+            &job_factory,
+        );
     }
 
     /// Step 4: upload pending chunks (up to budget) to the scene tree.

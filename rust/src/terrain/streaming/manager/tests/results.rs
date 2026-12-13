@@ -1,21 +1,155 @@
-use crate::terrain::mesh::MeshData;
-use crate::terrain::streaming::cache::ChunkKey;
+use crate::terrain::streaming::cache::{ChunkKey, MeshCache};
+use crate::terrain::streaming::manager::results_free::{apply_result, ApplyOutcome, ResultContext};
 use crate::terrain::streaming::manager::state::StreamState;
-use crate::terrain::water::pond_mesh::PondMeshData;
-use std::sync::Arc;
+use crate::terrain::streaming::manager::tests::support::{
+    failed_result, make_key, pond_empty, pond_only_result, pond_with_vertices, full_result,
+};
+use std::collections::HashSet;
 
-fn make_key(x: i32, z: i32) -> ChunkKey {
-    ChunkKey {
+fn ctx(revision: u64, key: ChunkKey) -> ResultContext {
+    ResultContext {
+        revision,
         seed: 42,
-        coord: crate::terrain::streaming::cache::ChunkCoordKey { x, z },
         settings: 9,
         chunk_size_bits: 32.0_f64.to_bits(),
         chunk_resolution: 128,
+        required: HashSet::from([key]),
+        cache_capacity: 64,
     }
 }
 
-fn make_mesh() -> Arc<MeshData> {
-    Arc::new(MeshData {
+#[test]
+fn apply_result_full_job_uploads_with_ponds() {
+    let mut state = StreamState::new();
+    let mut cache = MeshCache::default();
+    let key = make_key(0, 0);
+    cache.insert(key, std::sync::Arc::new(test_mesh()), 64);
+
+    let result = full_result(42, 0, 0, 1, Some(pond_with_vertices()));
+    let ctx = ctx(1, key);
+    let outcome = apply_result(&mut state, &mut cache, result, &ctx);
+
+    assert_eq!(outcome, ApplyOutcome::Uploaded { min_height: 0.0, max_height: 0.0 });
+    assert_eq!(state.pending_uploads.len(), 1);
+    assert!(state.is_pending(&key));
+    assert_eq!(state.has_ponds.get(&key), Some(&true));
+}
+
+#[test]
+fn apply_result_pond_only_failure_uploads_terrain_without_ponds() {
+    let mut state = StreamState::new();
+    let mut cache = MeshCache::default();
+    let key = make_key(0, 0);
+    cache.insert(key, std::sync::Arc::new(test_mesh()), 64);
+
+    // Pond-only result with None pond data (failed pond-only job)
+    let result = pond_only_result(42, 0, 0, 1, None);
+    let ctx = ctx(1, key);
+    let outcome = apply_result(&mut state, &mut cache, result, &ctx);
+
+    // Should be UploadedWithoutPonds, not Failed
+    assert_eq!(
+        outcome,
+        ApplyOutcome::UploadedWithoutPonds {
+            min_height: 0.0,
+            max_height: 0.0
+        }
+    );
+    assert_eq!(state.pending_uploads.len(), 1);
+    assert!(state.is_pending(&key));
+    // has_ponds should be false
+    assert_eq!(state.has_ponds.get(&key), Some(&false));
+    // Key must NOT be in failed_keys
+    assert!(!state.is_failed(&key));
+}
+
+#[test]
+fn apply_result_pond_only_failure_cache_miss_skips() {
+    let mut state = StreamState::new();
+    let mut cache = MeshCache::default();
+    let key = make_key(0, 0);
+    // Don't insert anything into cache
+
+    let result = pond_only_result(42, 0, 0, 1, None);
+    let ctx = ctx(1, key);
+    let outcome = apply_result(&mut state, &mut cache, result, &ctx);
+
+    assert_eq!(outcome, ApplyOutcome::SkippedCacheMiss);
+    assert_eq!(state.pending_uploads.len(), 0);
+    assert!(!state.is_pending(&key));
+}
+
+#[test]
+fn apply_result_stale_revision_skipped() {
+    let mut state = StreamState::new();
+    let mut cache = MeshCache::default();
+    let key = make_key(0, 0);
+    cache.insert(key, std::sync::Arc::new(test_mesh()), 64);
+
+    let result = full_result(42, 0, 0, 1, None);
+    let ctx = ctx(2, key);
+    let outcome = apply_result(&mut state, &mut cache, result, &ctx);
+
+    assert_eq!(outcome, ApplyOutcome::SkippedStale);
+    assert_eq!(state.pending_uploads.len(), 0);
+}
+
+#[test]
+fn apply_result_wrong_seed_skipped() {
+    let mut state = StreamState::new();
+    let mut cache = MeshCache::default();
+    let key = make_key(0, 0);
+    cache.insert(key, std::sync::Arc::new(test_mesh()), 64);
+
+    let result = full_result(99, 0, 0, 1, None);
+    let ctx = ctx(1, key);
+    let outcome = apply_result(&mut state, &mut cache, result, &ctx);
+
+    assert_eq!(outcome, ApplyOutcome::SkippedWrongSeed);
+    assert_eq!(state.pending_uploads.len(), 0);
+}
+
+#[test]
+fn apply_result_failed_full_job_records_failed_keys() {
+    let mut state = StreamState::new();
+    let mut cache = MeshCache::default();
+    let key = make_key(0, 0);
+    cache.insert(key, std::sync::Arc::new(test_mesh()), 64);
+
+    let result = failed_result(42, 0, 0, 1);
+    let ctx = ctx(1, key);
+    let outcome = apply_result(&mut state, &mut cache, result, &ctx);
+
+    assert_eq!(outcome, ApplyOutcome::Failed);
+    assert!(state.is_failed(&key));
+    assert_eq!(state.pending_uploads.len(), 0);
+}
+
+#[test]
+fn apply_result_pond_only_with_pond_data_uploads() {
+    let mut state = StreamState::new();
+    let mut cache = MeshCache::default();
+    let key = make_key(0, 0);
+    cache.insert(key, std::sync::Arc::new(test_mesh()), 64);
+
+    let result = pond_only_result(42, 0, 0, 1, Some(pond_with_vertices()));
+    let ctx = ctx(1, key);
+    let outcome = apply_result(&mut state, &mut cache, result, &ctx);
+
+    assert_eq!(
+        outcome,
+        ApplyOutcome::UploadedWithPonds {
+            min_height: 0.0,
+            max_height: 0.0
+        }
+    );
+    assert_eq!(state.pending_uploads.len(), 1);
+    assert!(state.is_pending(&key));
+    assert_eq!(state.has_ponds.get(&key), Some(&true));
+}
+
+fn test_mesh() -> crate::terrain::mesh::MeshData {
+    crate::terrain::mesh::MeshData {
         vertices: Vec::new(),
         normals: Vec::new(),
         colors: Vec::new(),
@@ -24,53 +158,5 @@ fn make_mesh() -> Arc<MeshData> {
         indices: Vec::new(),
         min_height: 0.0,
         max_height: 0.0,
-    })
-}
-
-fn make_pond_data() -> PondMeshData {
-    PondMeshData {
-        vertices: vec![[0.0; 3]],
-        colors: vec![[0.0; 4]],
-        indices: vec![0],
-        water_level: 0.0,
     }
-}
-
-#[test]
-fn handle_result_stale_revision_is_skipped() {
-    // This test verifies the logic conceptually; the actual GiloChunkManager
-    // requires godot initialization, so we test the invariant check instead.
-    let manager_state = crate::terrain::streaming::manager::state::StreamState::new();
-    assert!(manager_state.check_invariants());
-}
-
-#[test]
-fn failed_full_goes_to_failed_keys_not_pond_only() {
-    // Conceptual test: verify that the distinction between full and pond-only
-    // failures is captured by the result handling logic. The StreamState
-    // already tracks failed_keys separately.
-    let mut state = StreamState::new();
-    let key = make_key(0, 0);
-    state.mark_failed(key);
-    assert!(state.is_failed(&key));
-    assert!(state.check_invariants());
-}
-
-#[test]
-fn has_ponds_reflects_non_empty_vertices() {
-    // has_ponds should be true only when pond mesh has vertices
-    let pond_empty = PondMeshData {
-        vertices: vec![],
-        colors: vec![],
-        indices: vec![],
-        water_level: 0.0,
-    };
-    let pond_with_data = PondMeshData {
-        vertices: vec![[0.0; 3]],
-        colors: vec![[0.0; 4]],
-        indices: vec![0],
-        water_level: 0.0,
-    };
-    assert!(pond_empty.vertices.is_empty());
-    assert!(!pond_with_data.vertices.is_empty());
 }

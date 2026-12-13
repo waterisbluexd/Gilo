@@ -13,6 +13,8 @@ pub mod attach;
 pub mod jobs;
 pub mod required;
 pub mod results;
+pub mod results_free;
+pub mod scheduling;
 pub mod settings;
 pub mod state;
 pub mod update;
