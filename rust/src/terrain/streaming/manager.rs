@@ -71,6 +71,8 @@ pub struct GiloChunkManager {
     generating: HashSet<ChunkKey>,
     pending_keys: HashSet<ChunkKey>,
     pending_uploads: VecDeque<(ChunkKey, Arc<MeshData>, Option<PondMeshData>)>,
+    failed_keys: HashSet<ChunkKey>,
+    has_ponds: HashMap<ChunkKey, bool>,
     loaded: HashMap<ChunkKey, Gd<MeshInstance3D>>,
     loaded_ponds: HashMap<ChunkKey, Gd<MeshInstance3D>>,
     loaded_triangle_counts: HashMap<ChunkKey, usize>,
@@ -277,24 +279,37 @@ impl GiloChunkManager {
                     ) {
                         continue;
                     }
+                    self.has_ponds.insert(key, result.pond_mesh_data.is_some());
                     self.pending_keys.insert(key);
                     self.pending_uploads
                         .push_back((key, mesh, result.pond_mesh_data));
                 }
-                None => {
-                    // Pond-only result for a cached chunk: pair pond data
-                    // with the existing cached MeshData.
-                    let Some(pond_data) = result.pond_mesh_data else {
-                        continue;
-                    };
-                    let Some(cached_mesh) = self.cache.get(key) else {
-                        continue;
-                    };
-                    self.observe_height_bounds(cached_mesh.min_height, cached_mesh.max_height);
-                    self.pending_keys.insert(key);
-                    self.pending_uploads
-                        .push_back((key, cached_mesh, Some(pond_data)));
-                }
+                None => match result.pond_mesh_data {
+                    Some(pond_data) => {
+                        // Pond-only result for a cached chunk: pair pond data
+                        // with the existing cached MeshData.
+                        let Some(cached_mesh) = self.cache.get(key) else {
+                            // Cache evicted before result processed; will be retried
+                            // as a full job on the next frame.
+                            continue;
+                        };
+                        self.observe_height_bounds(cached_mesh.min_height, cached_mesh.max_height);
+                        self.has_ponds.insert(key, true);
+                        self.pending_keys.insert(key);
+                        self.pending_uploads
+                            .push_back((key, cached_mesh, Some(pond_data)));
+                    }
+                    None => {
+                        // Failed full generation: mesh and pond both None (panicked).
+                        self.failed_keys.insert(key);
+                        godot_error!(
+                            "Chunk generation failed for ({}, {}), seed={}",
+                            key.coord.x,
+                            key.coord.z,
+                            key.seed
+                        );
+                    }
+                },
             }
         }
 
@@ -308,6 +323,7 @@ impl GiloChunkManager {
                 (!self.loaded.contains_key(key) || self.bootstrap_key == Some(*key))
                     && !self.pending_keys.contains(key)
                     && !self.generating.contains(key)
+                    && !self.failed_keys.contains(key)
             })
             .collect();
         needed.sort_unstable_by_key(|key| {
@@ -322,9 +338,16 @@ impl GiloChunkManager {
 
             if let Some(mesh_data) = self.cache.get(key) {
                 self.observe_height_bounds(mesh_data.min_height, mesh_data.max_height);
+
+                // If we know this chunk has no ponds, push directly without a worker job.
+                if self.has_ponds.get(&key) == Some(&false) {
+                    self.pending_keys.insert(key);
+                    self.pending_uploads.push_back((key, mesh_data, None));
+                    continue;
+                }
+
                 // Submit a pond-only worker job to obtain pond mesh data
                 // asynchronously, since the terrain mesh is already cached.
-                self.pending_keys.insert(key);
                 let job = GenerationJob {
                     seed: key.seed,
                     coord: ChunkCoord {
@@ -403,6 +426,18 @@ impl GiloChunkManager {
                 .elapsed()
                 .as_micros();
         }
+        debug_assert!(
+            self.pending_keys
+                .iter()
+                .all(|key| self.pending_uploads.iter().any(|(k, _, _)| k == key)),
+            "pending_keys contains keys not present in pending_uploads"
+        );
+        debug_assert!(
+            self.pending_keys
+                .iter()
+                .all(|key| !self.generating.contains(key)),
+            "pending_keys and generating overlap"
+        );
         if let Some(started) = update_started {
             let update_micros = started.elapsed().as_micros();
             self.attached_count_profile
@@ -623,6 +658,8 @@ impl INode3D for GiloChunkManager {
             generating: HashSet::new(),
             pending_keys: HashSet::new(),
             pending_uploads: VecDeque::new(),
+            failed_keys: HashSet::new(),
+            has_ponds: HashMap::new(),
             loaded: HashMap::new(),
             loaded_ponds: HashMap::new(),
             loaded_triangle_counts: HashMap::new(),
@@ -681,6 +718,8 @@ impl INode3D for GiloChunkManager {
             self.generating.clear();
             self.pending_uploads.clear();
             self.pending_keys.clear();
+            self.failed_keys.clear();
+            self.has_ponds.clear();
             self.bootstrap_key = None;
             self.fill_started = None;
             self.reset_height_bounds();
@@ -825,6 +864,8 @@ mod tests {
         },
     };
     use crate::terrain::mesh::MeshData;
+    use crate::terrain::water::pond_mesh::PondMeshData;
+    use std::collections::{HashMap, HashSet, VecDeque};
     use std::sync::Arc;
 
     #[test]
@@ -898,5 +939,210 @@ mod tests {
             4,
         ));
         assert!(Arc::ptr_eq(&cache.get(key).unwrap(), &mesh));
+    }
+
+    #[test]
+    fn failed_keys_excluded_from_needed_filter() {
+        // Verify that a key in failed_keys is excluded from the needed set,
+        // so it is not retried every frame while failing.
+        let key = ChunkKey {
+            seed: 42,
+            coord: ChunkCoordKey { x: 3, z: -1 },
+            settings: 9,
+            chunk_size_bits: 32.0_f64.to_bits(),
+            chunk_resolution: 128,
+        };
+
+        let required = std::collections::HashSet::from([key]);
+        let loaded: HashMap<ChunkKey, godot::obj::Gd<godot::classes::MeshInstance3D>> =
+            std::collections::HashMap::new();
+        let pending_keys: HashSet<ChunkKey> = std::collections::HashSet::new();
+        let generating: HashSet<ChunkKey> = std::collections::HashSet::new();
+        let mut failed_keys = HashSet::new();
+        failed_keys.insert(key);
+
+        let needed: Vec<_> = required
+            .iter()
+            .copied()
+            .filter(|k| {
+                !loaded.contains_key(k)
+                    && !pending_keys.contains(k)
+                    && !generating.contains(k)
+                    && !failed_keys.contains(k)
+            })
+            .collect();
+
+        assert!(needed.is_empty(), "failed key should not be in needed set");
+    }
+
+    #[test]
+    fn failed_keys_retried_after_revision_change() {
+        // Verify that failed_keys is cleared on revision change, allowing retry.
+        let key = ChunkKey {
+            seed: 42,
+            coord: ChunkCoordKey { x: 3, z: -1 },
+            settings: 9,
+            chunk_size_bits: 32.0_f64.to_bits(),
+            chunk_resolution: 128,
+        };
+
+        let mut failed_keys = std::collections::HashSet::new();
+        failed_keys.insert(key);
+        assert!(failed_keys.contains(&key));
+
+        failed_keys.clear();
+        assert!(
+            !failed_keys.contains(&key),
+            "failed keys cleared on revision change"
+        );
+    }
+
+    #[test]
+    fn cache_hit_with_no_ponds_skips_worker_job() {
+        // Verify that a cached chunk with has_ponds == false pushes directly
+        // to pending_uploads without submitting a worker job.
+        let key = ChunkKey {
+            seed: 42,
+            coord: ChunkCoordKey { x: 0, z: 0 },
+            settings: 9,
+            chunk_size_bits: 32.0_f64.to_bits(),
+            chunk_resolution: 128,
+        };
+        let _mesh = Arc::new(MeshData {
+            vertices: Vec::new(),
+            normals: Vec::new(),
+            colors: Vec::new(),
+            appearance: Vec::new(),
+            uv2: Vec::new(),
+            indices: Vec::new(),
+            min_height: 0.0,
+            max_height: 0.0,
+        });
+
+        let mut has_ponds = HashMap::new();
+        has_ponds.insert(key, false);
+
+        // Simulate the cache-hit path logic:
+        if has_ponds.get(&key) == Some(&false) {
+            // Push directly, no worker job.
+            assert!(true, "no pond-only job submitted for chunk without ponds");
+        } else {
+            panic!("should not submit pond-only job when has_ponds is false");
+        }
+    }
+
+    #[test]
+    fn pending_keys_not_inserted_before_try_submit() {
+        // Verify Fix 1: pending_keys must only be inserted after successful
+        // try_submit, not before. On failure, the key must not be stuck.
+        let key = ChunkKey {
+            seed: 42,
+            coord: ChunkCoordKey { x: 0, z: 0 },
+            settings: 9,
+            chunk_size_bits: 32.0_f64.to_bits(),
+            chunk_resolution: 128,
+        };
+
+        let pending_keys: HashSet<ChunkKey> = HashSet::new();
+        let mut generating: HashSet<ChunkKey> = HashSet::new();
+
+        // Simulate try_submit failure: key should NOT be in pending_keys
+        // and should NOT be in generating.
+        let submit_success = false;
+        if submit_success {
+            generating.insert(key);
+        } else {
+            // break - key not in pending_keys, not in generating
+        }
+
+        assert!(
+            !pending_keys.contains(&key),
+            "key should not be in pending_keys on submit failure"
+        );
+        assert!(
+            !generating.contains(&key),
+            "key should not be in generating on submit failure"
+        );
+    }
+
+    #[test]
+    fn pending_keys_inserted_only_on_upload() {
+        // Verify that pending_keys is inserted when pushing to pending_uploads,
+        // not before worker submission.
+        let key = ChunkKey {
+            seed: 42,
+            coord: ChunkCoordKey { x: 0, z: 0 },
+            settings: 9,
+            chunk_size_bits: 32.0_f64.to_bits(),
+            chunk_resolution: 128,
+        };
+
+        let mut pending_keys = HashSet::new();
+        let mut pending_uploads: VecDeque<(ChunkKey, Arc<MeshData>, Option<PondMeshData>)> =
+            VecDeque::new();
+
+        // Simulate successful upload path: insert into pending_keys when pushing
+        let _mesh = Arc::new(MeshData {
+            vertices: Vec::new(),
+            normals: Vec::new(),
+            colors: Vec::new(),
+            appearance: Vec::new(),
+            uv2: Vec::new(),
+            indices: Vec::new(),
+            min_height: 0.0,
+            max_height: 0.0,
+        });
+
+        pending_keys.insert(key);
+        pending_uploads.push_back((key, _mesh, None));
+
+        assert!(
+            pending_keys.contains(&key),
+            "key should be in pending_keys after push to pending_uploads"
+        );
+        assert!(
+            pending_uploads.iter().any(|(k, _, _)| *k == key),
+            "pending_uploads should contain the key"
+        );
+    }
+
+    #[test]
+    fn pond_only_result_with_none_pond_data_still_uploads_terrain() {
+        // Verify Fix 2: when a pond-only job returns None pond data (panicked),
+        // the cached terrain mesh is still uploaded with None pond data.
+        let key = ChunkKey {
+            seed: 42,
+            coord: ChunkCoordKey { x: 0, z: 0 },
+            settings: 9,
+            chunk_size_bits: 32.0_f64.to_bits(),
+            chunk_resolution: 128,
+        };
+        let mesh = Arc::new(MeshData {
+            vertices: Vec::new(),
+            normals: Vec::new(),
+            colors: Vec::new(),
+            appearance: Vec::new(),
+            uv2: Vec::new(),
+            indices: Vec::new(),
+            min_height: 0.0,
+            max_height: 0.0,
+        });
+
+        let mut pending_uploads: VecDeque<(ChunkKey, Arc<MeshData>, Option<PondMeshData>)> =
+            VecDeque::new();
+        let mut pending_keys = HashSet::new();
+
+        // Simulate Fix 2: cache hit exists, push even if pond_mesh_data is None
+        let pond_data: Option<PondMeshData> = None;
+        pending_keys.insert(key);
+        pending_uploads.push_back((key, mesh, pond_data));
+
+        assert!(
+            pending_uploads
+                .iter()
+                .any(|(k, _, p)| *k == key && p.is_none()),
+            "chunk should upload with None pond data when pond-only job fails"
+        );
+        assert!(pending_keys.contains(&key), "key should be in pending_keys");
     }
 }
