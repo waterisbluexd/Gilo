@@ -1,9 +1,12 @@
 use crate::terrain::streaming::cache::{ChunkKey, MeshCache};
-use crate::terrain::streaming::manager::results_free::{ApplyOutcome, ResultContext, apply_result};
+use crate::terrain::streaming::manager::results_free::{
+    apply_result, ApplyOutcome, record_worker_timing, ResultContext,
+};
 use crate::terrain::streaming::manager::state::StreamState;
 use crate::terrain::streaming::manager::tests::support::{
     failed_result, full_result, make_key, pond_only_result, pond_with_vertices,
 };
+use crate::terrain::streaming::profiling::ProfileCounter;
 use std::collections::HashSet;
 
 fn ctx<'a>(revision: u64, _key: ChunkKey, required: &'a HashSet<ChunkKey>) -> ResultContext<'a> {
@@ -172,4 +175,43 @@ fn test_mesh() -> crate::terrain::mesh::MeshData {
         min_height: 0.0,
         max_height: 0.0,
     }
+}
+
+#[test]
+fn record_worker_timing_records_profiled_results() {
+    let mut gen_profile = ProfileCounter::default();
+    let mut mesh_profile = ProfileCounter::default();
+
+    // Non-profiled result: nothing recorded
+    record_worker_timing(
+        &mut gen_profile,
+        &mut mesh_profile,
+        1500,
+        300,
+        false,
+    );
+    assert_eq!(gen_profile.average_millis(), 0.0);
+    assert_eq!(mesh_profile.average_millis(), 0.0);
+
+    // Profiled result: recorded
+    record_worker_timing(
+        &mut gen_profile,
+        &mut mesh_profile,
+        1500,
+        300,
+        true,
+    );
+    assert!((gen_profile.average_millis() - 1.5).abs() < f64::EPSILON);
+    assert!((mesh_profile.average_millis() - 0.3).abs() < f64::EPSILON);
+
+    // Another profiled result: average accumulates
+    record_worker_timing(
+        &mut gen_profile,
+        &mut mesh_profile,
+        500,
+        100,
+        true,
+    );
+    assert!((gen_profile.average_millis() - 1.0).abs() < f64::EPSILON); // (1500+500)/2 = 1000ms = 1.0s
+    assert!((mesh_profile.average_millis() - 0.2).abs() < f64::EPSILON); // (300+100)/2 = 200ms = 0.2s
 }

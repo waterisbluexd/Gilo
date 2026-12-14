@@ -17,6 +17,11 @@ impl GiloChunkManager {
             cache_capacity: self.cache_capacity_chunks.clamp(1, 512) as usize,
         };
 
+        // Copy timing data before result is moved into apply_result
+        let generation_micros = result.generation_micros;
+        let mesh_data_micros = result.mesh_data_micros;
+        let profiled = result.profiled;
+
         let coord_x = result.coord.x;
         let coord_z = result.coord.z;
         let result_seed = result.seed;
@@ -26,6 +31,15 @@ impl GiloChunkManager {
             &mut self.cache,
             result,
             &ctx,
+        );
+
+        // Record worker timing for profiled results
+        crate::terrain::streaming::manager::results_free::record_worker_timing(
+            &mut self.generation_profile,
+            &mut self.mesh_data_profile,
+            generation_micros,
+            mesh_data_micros,
+            profiled,
         );
 
         match outcome {
