@@ -330,9 +330,9 @@ mod tests {
                 for i in 0..side {
                     let skirt_idx = edge_start + i;
                     let border_idx = match edge {
-                        0 => i, // top edge: row 0
+                        0 => i,                     // top edge: row 0
                         1 => resolution * side + i, // bottom edge
-                        2 => i * side, // left edge
+                        2 => i * side,              // left edge
                         _ => i * side + resolution, // right edge
                     };
                     let border = mesh.vertices[border_idx];
@@ -378,7 +378,7 @@ mod tests {
                 e1[0] * e2[1] - e1[1] * e2[0],
             ]
         };
-        let dot = |a: &[f32; 3], b: &[f32; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+        let _dot = |a: &[f32; 3], b: &[f32; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
         // Top edge: outward -Z, normal should have negative Z
         for col in 0..resolution {
@@ -387,11 +387,27 @@ mod tests {
             let a_skirt = skirt_start + col;
             let b_skirt = a_skirt + 1;
             // Triangle 1: a -> b_skirt -> a_skirt
-            let n1 = tri_normal(&mesh.vertices[a], &mesh.vertices[b_skirt], &mesh.vertices[a_skirt]);
-            assert!(n1[2] < 0.0, "top edge tri1 normal Z should be negative, got {}", n1[2]);
+            let n1 = tri_normal(
+                &mesh.vertices[a],
+                &mesh.vertices[b_skirt],
+                &mesh.vertices[a_skirt],
+            );
+            assert!(
+                n1[2] < 0.0,
+                "top edge tri1 normal Z should be negative, got {}",
+                n1[2]
+            );
             // Triangle 2: a -> b -> b_skirt
-            let n2 = tri_normal(&mesh.vertices[a], &mesh.vertices[b], &mesh.vertices[b_skirt]);
-            assert!(n2[2] < 0.0, "top edge tri2 normal Z should be negative, got {}", n2[2]);
+            let n2 = tri_normal(
+                &mesh.vertices[a],
+                &mesh.vertices[b],
+                &mesh.vertices[b_skirt],
+            );
+            assert!(
+                n2[2] < 0.0,
+                "top edge tri2 normal Z should be negative, got {}",
+                n2[2]
+            );
         }
 
         // Bottom edge: outward +Z, normal should have positive Z
@@ -401,11 +417,27 @@ mod tests {
             let a_skirt = skirt_start + side + col;
             let b_skirt = a_skirt + 1;
             // Triangle 1: a -> a_skirt -> b_skirt
-            let n1 = tri_normal(&mesh.vertices[a], &mesh.vertices[a_skirt], &mesh.vertices[b_skirt]);
-            assert!(n1[2] > 0.0, "bottom edge tri1 normal Z should be positive, got {}", n1[2]);
+            let n1 = tri_normal(
+                &mesh.vertices[a],
+                &mesh.vertices[a_skirt],
+                &mesh.vertices[b_skirt],
+            );
+            assert!(
+                n1[2] > 0.0,
+                "bottom edge tri1 normal Z should be positive, got {}",
+                n1[2]
+            );
             // Triangle 2: a -> b_skirt -> b
-            let n2 = tri_normal(&mesh.vertices[a], &mesh.vertices[b_skirt], &mesh.vertices[b]);
-            assert!(n2[2] > 0.0, "bottom edge tri2 normal Z should be positive, got {}", n2[2]);
+            let n2 = tri_normal(
+                &mesh.vertices[a],
+                &mesh.vertices[b_skirt],
+                &mesh.vertices[b],
+            );
+            assert!(
+                n2[2] > 0.0,
+                "bottom edge tri2 normal Z should be positive, got {}",
+                n2[2]
+            );
         }
 
         // Left edge: outward -X, normal should have negative X
@@ -415,11 +447,27 @@ mod tests {
             let a_skirt = skirt_start + 2 * side + row;
             let b_skirt = a_skirt + 1;
             // Triangle 1: a -> a_skirt -> b_skirt
-            let n1 = tri_normal(&mesh.vertices[a], &mesh.vertices[a_skirt], &mesh.vertices[b_skirt]);
-            assert!(n1[0] < 0.0, "left edge tri1 normal X should be negative, got {}", n1[0]);
+            let n1 = tri_normal(
+                &mesh.vertices[a],
+                &mesh.vertices[a_skirt],
+                &mesh.vertices[b_skirt],
+            );
+            assert!(
+                n1[0] < 0.0,
+                "left edge tri1 normal X should be negative, got {}",
+                n1[0]
+            );
             // Triangle 2: a -> b_skirt -> b
-            let n2 = tri_normal(&mesh.vertices[a], &mesh.vertices[b_skirt], &mesh.vertices[b]);
-            assert!(n2[0] < 0.0, "left edge tri2 normal X should be negative, got {}", n2[0]);
+            let n2 = tri_normal(
+                &mesh.vertices[a],
+                &mesh.vertices[b_skirt],
+                &mesh.vertices[b],
+            );
+            assert!(
+                n2[0] < 0.0,
+                "left edge tri2 normal X should be negative, got {}",
+                n2[0]
+            );
         }
 
         // Right edge: outward +X, normal should have positive X
@@ -429,11 +477,27 @@ mod tests {
             let a_skirt = skirt_start + 3 * side + row;
             let b_skirt = a_skirt + 1;
             // Triangle 1: a -> b_skirt -> a_skirt
-            let n1 = tri_normal(&mesh.vertices[a], &mesh.vertices[b_skirt], &mesh.vertices[a_skirt]);
-            assert!(n1[0] > 0.0, "right edge tri1 normal X should be positive, got {}", n1[0]);
+            let n1 = tri_normal(
+                &mesh.vertices[a],
+                &mesh.vertices[b_skirt],
+                &mesh.vertices[a_skirt],
+            );
+            assert!(
+                n1[0] > 0.0,
+                "right edge tri1 normal X should be positive, got {}",
+                n1[0]
+            );
             // Triangle 2: a -> b -> b_skirt
-            let n2 = tri_normal(&mesh.vertices[a], &mesh.vertices[b], &mesh.vertices[b_skirt]);
-            assert!(n2[0] > 0.0, "right edge tri2 normal X should be positive, got {}", n2[2]);
+            let n2 = tri_normal(
+                &mesh.vertices[a],
+                &mesh.vertices[b],
+                &mesh.vertices[b_skirt],
+            );
+            assert!(
+                n2[0] > 0.0,
+                "right edge tri2 normal X should be positive, got {}",
+                n2[2]
+            );
         }
     }
 

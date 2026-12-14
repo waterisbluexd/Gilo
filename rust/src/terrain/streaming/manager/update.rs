@@ -50,20 +50,20 @@ impl GiloChunkManager {
                 .as_ref()
                 .map(|v| v.get_visible_rect().size.x)
                 .unwrap_or(800.0);
-            let aspect = viewport.as_ref().map(|v| {
-                let visible = v.get_visible_rect();
-                if visible.size.y > 0.0 {
-                    visible.size.x / visible.size.y
-                } else {
-                    16.0 / 9.0
-                }
-            }).unwrap_or(16.0 / 9.0);
+            let aspect = viewport
+                .as_ref()
+                .map(|v| {
+                    let visible = v.get_visible_rect();
+                    if visible.size.y > 0.0 {
+                        visible.size.x / visible.size.y
+                    } else {
+                        16.0 / 9.0
+                    }
+                })
+                .unwrap_or(16.0 / 9.0);
             let camera_size = camera.get_size();
-            let px_per_unit = crate::terrain::streaming::lod::px_per_unit(
-                viewport_width_px,
-                camera_size,
-                aspect,
-            );
+            let px_per_unit =
+                crate::terrain::streaming::lod::px_per_unit(viewport_width_px, camera_size, aspect);
             crate::terrain::streaming::lod::lod_resolution(
                 px_per_unit,
                 chunk_size,
@@ -96,6 +96,7 @@ impl GiloChunkManager {
             revision,
             self.settings_signature,
             lod_resolution,
+            self.max_required_chunks,
         );
 
         // Rebuild required set only when the key changed.
@@ -204,7 +205,6 @@ impl GiloChunkManager {
     }
 
     /// Step 3: schedule generation/upload jobs for needed chunks.
-    #[allow(clippy::type_complexity)]
     fn schedule_jobs(
         &mut self,
         camera_x: i32,
@@ -247,67 +247,19 @@ impl GiloChunkManager {
                 None => return,
             };
 
-        // Collect needed chunks, applying max_required_chunks limit if set.
-        let mut needed: Vec<&ChunkKey> = self
-            .required
-            .iter()
-            .filter(|key| {
-                !loaded(key)
-                    && !self.state.is_pending(key)
-                    && !self.state.is_generating(key)
-                    && !self.state.is_failed(key)
-            })
-            .collect();
-        needed.sort_unstable_by_key(|key| {
-            let dx = key.coord.x as i64 - camera_x as i64;
-            let dz = key.coord.z as i64 - camera_z as i64;
-            dx * dx + dz * dz
-        });
-
-        // Apply max_required_chunks limit: keep nearest N to centre.
-        if self.max_required_chunks > 0 && needed.len() > self.max_required_chunks as usize {
-            needed.truncate(self.max_required_chunks as usize);
-        }
-
-        let mut summary = crate::terrain::streaming::manager::scheduling::SubmitSummary {
-            ..Default::default()
-        };
-
-        for key in needed {
-            let dx = key.coord.x as i64 - camera_x as i64;
-            let dz = key.coord.z as i64 - camera_z as i64;
-
-            if let Some(mesh_data) = self.cache.get(*key) {
-                // Cached terrain mesh: check if we know there are no ponds.
-                if self.state.has_ponds.get(key) == Some(&false) {
-                    self.state.queue_upload(*key, mesh_data, None);
-                    summary.uploads_queued += 1;
-                    continue;
-                }
-
-                // Submit a pond-only job for cached chunks.
-                let job = job_factory(key, dx, dz, revision, settings, true);
-                if workers.try_submit(job) {
-                    self.state.mark_submitted(*key);
-                    summary.submitted_count += 1;
-                    continue;
-                } else {
-                    summary.queue_full = true;
-                    break;
-                }
-            }
-
-            // No cached mesh: submit a full generation job.
-            let job = job_factory(key, dx, dz, revision, settings, false);
-            if workers.try_submit(job) {
-                self.state.mark_submitted(*key);
-                summary.submitted_count += 1;
-                continue;
-            } else {
-                summary.queue_full = true;
-                break;
-            }
-        }
+        let summary = crate::terrain::streaming::manager::scheduling::plan_and_submit(
+            crate::terrain::streaming::manager::scheduling::ScheduleContext {
+                state: &mut self.state,
+                cache: &mut self.cache,
+                loaded,
+                required: &self.required,
+                camera_chunk: (camera_x, camera_z),
+                workers,
+                settings,
+                revision,
+                job_factory: &job_factory,
+            },
+        );
 
         if summary.queue_full {
             self.schedule_dirty = true;

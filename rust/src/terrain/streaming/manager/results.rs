@@ -12,6 +12,7 @@ impl GiloChunkManager {
             seed: self.active_seed,
             settings: self.settings_signature,
             chunk_size_bits: self.active_chunk_config.size.to_bits(),
+            skirt_depth_bits: self.active_chunk_config.skirt_depth.to_bits(),
             required: &self.required,
             cache_capacity: self.cache_capacity_chunks.clamp(1, 512) as usize,
         };

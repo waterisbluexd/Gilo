@@ -143,6 +143,7 @@ pub fn make_key(x: i32, z: i32) -> crate::terrain::streaming::cache::ChunkKey {
         settings: 9,
         chunk_size_bits: 32.0_f64.to_bits(),
         chunk_resolution: 128,
+        skirt_depth_bits: 0.0_f32.to_bits(),
     }
 }
 

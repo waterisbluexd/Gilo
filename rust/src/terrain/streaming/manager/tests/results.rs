@@ -15,6 +15,7 @@ fn ctx<'a>(revision: u64, _key: ChunkKey, required: &'a HashSet<ChunkKey>) -> Re
         seed: 42,
         settings: 9,
         chunk_size_bits: 32.0_f64.to_bits(),
+        skirt_depth_bits: 0.0_f32.to_bits(),
         required,
         cache_capacity: 64,
     }

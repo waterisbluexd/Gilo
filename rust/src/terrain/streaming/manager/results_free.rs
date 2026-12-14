@@ -11,6 +11,7 @@ pub struct ResultContext<'a> {
     pub seed: u32,
     pub settings: u64,
     pub chunk_size_bits: u64,
+    pub skirt_depth_bits: u32,
     pub required: &'a HashSet<ChunkKey>,
     pub cache_capacity: usize,
 }
@@ -47,6 +48,7 @@ fn key_for_result(result: &GenerationResult, ctx: &ResultContext) -> ChunkKey {
         settings: ctx.settings,
         chunk_size_bits: ctx.chunk_size_bits,
         chunk_resolution: result.resolution,
+        skirt_depth_bits: ctx.skirt_depth_bits,
     }
 }
 

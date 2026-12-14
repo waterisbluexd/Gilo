@@ -11,6 +11,7 @@ fn base_params() -> RequiredKeyParams {
         terrain_min_height_bits: 0.06_f32.to_bits(),
         terrain_max_height_bits: 2.4_f32.to_bits(),
         lod_resolution: 32,
+        max_required_chunks: 0,
     }
 }
 

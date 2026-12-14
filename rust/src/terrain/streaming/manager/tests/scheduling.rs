@@ -25,7 +25,11 @@ fn make_job_factory() -> impl Fn(&ChunkKey, i64, i64, u64, &TerrainSettings, boo
                 z: key.coord.z,
             },
             settings: settings.clone(),
-            chunk_config: crate::terrain::generator::ChunkConfig::default(),
+            chunk_config: crate::terrain::generator::ChunkConfig {
+                size: 32.0,
+                resolution: key.chunk_resolution,
+                skirt_depth: 1.5,
+            },
             revision: rev,
             priority: (dx * dx + dz * dz) as u64,
             profile: false,
@@ -40,6 +44,7 @@ fn ctx<'a>(revision: u64, _key: ChunkKey, required: &'a HashSet<ChunkKey>) -> Re
         seed: 42,
         settings: 9,
         chunk_size_bits: 32.0_f64.to_bits(),
+        skirt_depth_bits: 0.0_f32.to_bits(),
         required,
         cache_capacity: 64,
     }
@@ -339,6 +344,7 @@ fn randomized_invariant_holds_after_mixed_events() {
                         settings: 9,
                         chunk_size_bits: 32.0_f64.to_bits(),
                         chunk_resolution: 128,
+                        skirt_depth_bits: 0.0_f32.to_bits(),
                     };
                     apply_result(
                         &mut state,

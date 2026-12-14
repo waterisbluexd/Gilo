@@ -35,6 +35,7 @@ impl GiloChunkManager {
             settings: self.settings_signature,
             chunk_size_bits: self.active_chunk_config.size.to_bits(),
             chunk_resolution: resolution,
+            skirt_depth_bits: self.active_chunk_config.skirt_depth.to_bits(),
         }
     }
 

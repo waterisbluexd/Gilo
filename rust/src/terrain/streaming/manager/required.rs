@@ -21,6 +21,7 @@ pub struct RequiredKeyParams {
     pub terrain_min_height_bits: u32,
     pub terrain_max_height_bits: u32,
     pub lod_resolution: usize,
+    pub max_required_chunks: i64,
 }
 
 /// Lightweight key describing the factors that determine the required chunk set.
@@ -40,6 +41,7 @@ pub struct RequiredKey {
     pub terrain_min_height_bits: u32,
     pub terrain_max_height_bits: u32,
     pub lod_resolution: usize,
+    pub max_required_chunks: i64,
 }
 
 impl RequiredKey {
@@ -59,6 +61,7 @@ impl RequiredKey {
             terrain_min_height_bits: params.terrain_min_height_bits,
             terrain_max_height_bits: params.terrain_max_height_bits,
             lod_resolution: params.lod_resolution,
+            max_required_chunks: params.max_required_chunks,
         }
     }
 
@@ -75,6 +78,7 @@ impl RequiredKey {
         revision: u64,
         settings_signature: u64,
         lod_resolution: usize,
+        max_required_chunks: i64,
     ) -> Self {
         let bounds = chunk_ranges(
             camera,
@@ -94,6 +98,7 @@ impl RequiredKey {
             terrain_min_height_bits: terrain_min_height.to_bits(),
             terrain_max_height_bits: terrain_max_height.to_bits(),
             lod_resolution,
+            max_required_chunks,
         })
     }
 }
@@ -112,9 +117,9 @@ pub(super) fn should_obsolete_chunk(
             || key.coord.z < min_z - UNLOAD_HYSTERESIS_CHUNKS
             || key.coord.z > max_z + UNLOAD_HYSTERESIS_CHUNKS
     });
-    let configuration_mismatch =
-        key.seed != active_seed || key.settings != settings_signature
-            || key.chunk_size_bits != active_chunk_size_bits;
+    let configuration_mismatch = key.seed != active_seed
+        || key.settings != settings_signature
+        || key.chunk_size_bits != active_chunk_size_bits;
     let coord_not_required = !required_coords.contains(&(key.coord.x, key.coord.z));
     coord_not_required && (configuration_mismatch || outside_retention)
 }
@@ -130,6 +135,7 @@ mod tests {
             settings: 9,
             chunk_size_bits: 32.0_f64.to_bits(),
             chunk_resolution: 128,
+            skirt_depth_bits: 0.0_f32.to_bits(),
         }
     }
 
@@ -156,6 +162,7 @@ mod tests {
             settings: 9,
             chunk_size_bits: 32.0_f64.to_bits(),
             chunk_resolution: 16,
+            skirt_depth_bits: 0.0_f32.to_bits(),
         };
         let required_coords = std::collections::HashSet::from([(0, 0)]);
         let bounds = Some((-10, 10, -10, 10));
@@ -177,6 +184,7 @@ mod tests {
             settings: 9,
             chunk_size_bits: 32.0_f64.to_bits(),
             chunk_resolution: 128,
+            skirt_depth_bits: 0.0_f32.to_bits(),
         };
         let required_coords = std::collections::HashSet::new();
         let bounds = None;
@@ -198,6 +206,7 @@ mod tests {
             settings: 99,
             chunk_size_bits: 32.0_f64.to_bits(),
             chunk_resolution: 128,
+            skirt_depth_bits: 0.0_f32.to_bits(),
         };
         let required_coords = std::collections::HashSet::new();
         let bounds = None;
@@ -219,6 +228,7 @@ mod tests {
             settings: 9,
             chunk_size_bits: 64.0_f64.to_bits(),
             chunk_resolution: 128,
+            skirt_depth_bits: 0.0_f32.to_bits(),
         };
         let required_coords = std::collections::HashSet::new();
         let bounds = None;
@@ -282,14 +292,25 @@ impl GiloChunkManager {
             self.generation_revision,
             self.settings_signature,
             lod_resolution,
+            self.max_required_chunks,
         );
-        let mut required = HashSet::new();
-        for z in key.min_z..=key.max_z {
-            for x in key.min_x..=key.max_x {
-                required.insert(self.key(x, z, lod_resolution));
-            }
+        let mut required: Vec<ChunkKey> = (key.min_z..=key.max_z)
+            .flat_map(|z| (key.min_x..=key.max_x).map(move |x| self.key(x, z, lod_resolution)))
+            .collect();
+        // Cap at max_required_chunks: keep the N nearest to the camera center
+        if self.max_required_chunks > 0 && required.len() > self.max_required_chunks as usize {
+            let center = self.camera_center(
+                camera,
+                (self.terrain_min_height + self.terrain_max_height) * 0.5,
+            );
+            required.sort_unstable_by_key(|k| {
+                let dx = k.coord.x as i64 - center.0 as i64;
+                let dz = k.coord.z as i64 - center.1 as i64;
+                dx * dx + dz * dz
+            });
+            required.truncate(self.max_required_chunks as usize);
         }
-        required
+        required.into_iter().collect()
     }
 
     pub(super) fn visible_chunks(
@@ -311,7 +332,7 @@ impl GiloChunkManager {
         for z in min_z..=max_z {
             for x in min_x..=max_x {
                 let key = self.key(x, z, lod_resolution);
-                if self.required.iter().any(|k| *k == key) {
+                if self.required.contains(&key) {
                     visible.push(key);
                 }
             }

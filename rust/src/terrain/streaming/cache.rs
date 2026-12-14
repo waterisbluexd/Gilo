@@ -12,6 +12,7 @@ pub(super) struct ChunkKey {
     pub(super) settings: u64,
     pub(super) chunk_size_bits: u64,
     pub(super) chunk_resolution: usize,
+    pub(super) skirt_depth_bits: u32,
 }
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]

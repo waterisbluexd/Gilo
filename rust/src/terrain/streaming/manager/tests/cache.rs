@@ -10,6 +10,7 @@ fn cache_identity_distinguishes_geometry_configurations() {
         settings: 9,
         chunk_size_bits: 32.0_f64.to_bits(),
         chunk_resolution: 128,
+        skirt_depth_bits: 0.0_f32.to_bits(),
     };
     let changed_size = ChunkKey {
         chunk_size_bits: 24.0_f64.to_bits(),
@@ -31,6 +32,7 @@ fn completed_mesh_is_cached_even_when_no_longer_required() {
         settings: 9,
         chunk_size_bits: 32.0_f64.to_bits(),
         chunk_resolution: 128,
+        skirt_depth_bits: 0.0_f32.to_bits(),
     };
     let mesh = Arc::new(MeshData {
         vertices: Vec::new(),
@@ -59,6 +61,7 @@ fn cache_eviction_removes_oldest() {
         settings: 9,
         chunk_size_bits: 32.0_f64.to_bits(),
         chunk_resolution: 128,
+        skirt_depth_bits: 0.0_f32.to_bits(),
     };
     let k2 = ChunkKey {
         seed: 1,
@@ -66,6 +69,7 @@ fn cache_eviction_removes_oldest() {
         settings: 9,
         chunk_size_bits: 32.0_f64.to_bits(),
         chunk_resolution: 128,
+        skirt_depth_bits: 0.0_f32.to_bits(),
     };
     let k3 = ChunkKey {
         seed: 1,
@@ -73,6 +77,7 @@ fn cache_eviction_removes_oldest() {
         settings: 9,
         chunk_size_bits: 32.0_f64.to_bits(),
         chunk_resolution: 128,
+        skirt_depth_bits: 0.0_f32.to_bits(),
     };
     let mesh = Arc::new(MeshData {
         vertices: Vec::new(),
