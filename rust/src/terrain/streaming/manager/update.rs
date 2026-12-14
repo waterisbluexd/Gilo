@@ -160,6 +160,7 @@ impl GiloChunkManager {
     }
 
     /// Step 3: schedule generation/upload jobs for needed chunks.
+    #[allow(clippy::type_complexity)]
     fn schedule_jobs(
         &mut self,
         camera_x: i32,

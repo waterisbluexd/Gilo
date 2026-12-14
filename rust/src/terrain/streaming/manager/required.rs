@@ -61,6 +61,7 @@ impl RequiredKey {
 
     /// Compute the bounds key from camera + settings. This is the same
     /// computation used by `required_chunks`, so both stay consistent.
+    #[allow(clippy::too_many_arguments)]
     pub fn compute(
         camera: &Gd<Camera3D>,
         terrain_min_height: f32,

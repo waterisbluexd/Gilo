@@ -1,3 +1,5 @@
+#![allow(clippy::too_many_arguments)]
+
 use godot::classes::{Engine, IMeshInstance3D, Material, MeshInstance3D};
 use godot::prelude::*;
 mod terrain;

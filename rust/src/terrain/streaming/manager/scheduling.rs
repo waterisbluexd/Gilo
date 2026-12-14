@@ -7,6 +7,7 @@ use crate::terrain::streaming::manager::state::StreamState;
 use crate::terrain::workers::GenerationJob;
 
 /// Context for planning and submitting chunk generation jobs.
+#[allow(clippy::type_complexity)]
 pub struct ScheduleContext<'a> {
     pub state: &'a mut StreamState,
     pub cache: &'a mut crate::terrain::streaming::cache::MeshCache,
@@ -22,7 +23,6 @@ pub struct ScheduleContext<'a> {
 /// Summary of a scheduling pass.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct SubmitSummary {
-    pub needed_count: usize,
     pub submitted_count: usize,
     pub uploads_queued: usize,
     pub queue_full: bool,
@@ -63,7 +63,6 @@ pub fn plan_and_submit(ctx: ScheduleContext<'_>) -> SubmitSummary {
     });
 
     let mut summary = SubmitSummary {
-        needed_count: needed.len(),
         ..Default::default()
     };
 

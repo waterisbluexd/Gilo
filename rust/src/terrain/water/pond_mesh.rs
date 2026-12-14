@@ -16,6 +16,7 @@ pub struct PondMeshData {
     pub vertices: Vec<[f32; 3]>,
     pub colors: Vec<[f32; 4]>,
     pub indices: Vec<i32>,
+    #[allow(dead_code)]
     pub water_level: f32,
 }
 

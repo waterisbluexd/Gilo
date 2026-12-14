@@ -2,7 +2,7 @@ use godot::{classes::Resource, prelude::*};
 
 use super::{
     biome_settings::{BiomeAppearance, BiomeProfile, BiomeSettings, WaterSettings},
-    flat_meadow::settings::{FlatMeadowSettings, GiloFlatMeadowSettings},
+    flat_meadow::settings::GiloFlatMeadowSettings,
 };
 
 #[derive(GodotClass)]
@@ -98,7 +98,7 @@ impl GiloFlatMeadowBiome {
             self.flat_meadow_settings
                 .as_ref()
                 .map(|settings| settings.bind().snapshot())
-                .unwrap_or_else(FlatMeadowSettings::default),
+                .unwrap_or_default(),
         );
         self.biome_settings
             .as_ref()
@@ -235,7 +235,7 @@ pub fn snapshot_biomes(biomes: &Array<Gd<Resource>>) -> Vec<BiomeSettings> {
                 .map(|biome| biome.bind().snapshot())
         })
         .collect();
-    if snapshots.is_empty() && biomes.len() == 0 {
+    if snapshots.is_empty() && biomes.is_empty() {
         vec![BiomeSettings::default()]
     } else {
         snapshots

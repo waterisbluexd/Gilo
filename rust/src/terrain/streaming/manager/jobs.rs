@@ -1,9 +1,5 @@
 use std::collections::HashSet;
 
-use crate::terrain::biomes::biome_settings::TerrainSettings;
-use crate::terrain::streaming::cache::ChunkKey;
-use crate::terrain::streaming::manager::GiloChunkManager;
-use crate::terrain::streaming::manager::state::StreamState;
 use crate::terrain::workers::{ChunkCoord, GenerationJob, WorkerPool};
 
 /// Abstraction over the background worker pool so tests can inject a stub.
@@ -39,45 +35,5 @@ impl ChunkWorkers for WorkerPool {
 
     fn queue_stats(&self) -> (usize, usize) {
         WorkerPool::queue_stats(self)
-    }
-}
-
-impl GiloChunkManager {
-    pub(super) fn build_job(
-        &self,
-        key: &ChunkKey,
-        dx: i64,
-        dz: i64,
-        revision: u64,
-        settings: &TerrainSettings,
-        pond_only: bool,
-    ) -> GenerationJob {
-        GenerationJob {
-            seed: key.seed,
-            coord: ChunkCoord {
-                x: key.coord.x,
-                z: key.coord.z,
-            },
-            settings: settings.clone(),
-            chunk_config: self.active_chunk_config,
-            revision,
-            priority: (dx * dx + dz * dz) as u64,
-            profile: self.profiling_enabled,
-            pond_only,
-        }
-    }
-
-    pub(super) fn submit_job(
-        workers: &dyn ChunkWorkers,
-        job: GenerationJob,
-        key: ChunkKey,
-        state: &mut StreamState,
-    ) -> bool {
-        if workers.try_submit(job) {
-            state.mark_submitted(key);
-            true
-        } else {
-            false
-        }
     }
 }

@@ -46,6 +46,8 @@ pub struct GiloChunkManager {
     #[export]
     bootstrap_mesh: Option<Gd<Mesh>>,
     #[export]
+    /// Number of worker threads for terrain generation.
+    /// 0 = auto (max(2, logical_cpus / 2)); otherwise explicit (1 to 16).
     worker_count: i64,
     #[export]
     max_uploads_per_frame: i64,
@@ -111,7 +113,7 @@ impl INode3D for GiloChunkManager {
             default_pond_material: None,
             fallback_material: None,
             bootstrap_mesh: None,
-            worker_count: 2,
+            worker_count: 0,
             max_uploads_per_frame: 2,
             cache_capacity_chunks: 64,
             view_margin_chunks: 1,
@@ -161,8 +163,19 @@ impl INode3D for GiloChunkManager {
         self.generation_revision = 1;
         self.active_seed = self.seed as u32;
         self.reset_height_bounds();
+        let available = std::thread::available_parallelism()
+            .map(|n| n.get())
+            .unwrap_or(4);
+        let resolved_worker_count =
+            crate::terrain::workers::resolve_worker_count(self.worker_count, available);
+        godot_print!(
+            "GiloChunkManager: using {} worker threads (logical CPUs: {}, requested: {})",
+            resolved_worker_count,
+            available,
+            self.worker_count
+        );
         self.workers = Some(Box::new(crate::terrain::workers::WorkerPool::new(
-            self.worker_count.clamp(1, 4) as usize,
+            resolved_worker_count,
         )));
         self.default_pond_material =
             Some(crate::terrain::water::pond_mesh::create_water_material().upcast());

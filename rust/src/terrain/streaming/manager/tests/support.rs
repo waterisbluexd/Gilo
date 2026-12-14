@@ -1,7 +1,6 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
 
-use crate::terrain::streaming::cache::ChunkKey;
 use crate::terrain::streaming::manager::jobs::ChunkWorkers;
 use crate::terrain::water::pond_mesh::PondMeshData;
 use crate::terrain::workers::{ChunkCoord, GenerationJob, GenerationResult};
@@ -36,10 +35,6 @@ impl StubWorkers {
 
     pub fn submitted_jobs(&self) -> Vec<GenerationJob> {
         self.submitted_jobs.lock().unwrap().clone()
-    }
-
-    pub fn clear_submitted(&self) {
-        self.submitted_jobs.lock().unwrap().clear();
     }
 }
 

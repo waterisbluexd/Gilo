@@ -6,7 +6,7 @@ use crate::terrain::streaming::manager::tests::support::{
 };
 use std::collections::HashSet;
 
-fn ctx<'a>(revision: u64, key: ChunkKey, required: &'a HashSet<ChunkKey>) -> ResultContext<'a> {
+fn ctx<'a>(revision: u64, _key: ChunkKey, required: &'a HashSet<ChunkKey>) -> ResultContext<'a> {
     ResultContext {
         revision,
         seed: 42,

@@ -34,7 +34,7 @@ fn make_job_factory() -> impl Fn(&ChunkKey, i64, i64, u64, &TerrainSettings, boo
     }
 }
 
-fn ctx<'a>(revision: u64, key: ChunkKey, required: &'a HashSet<ChunkKey>) -> ResultContext<'a> {
+fn ctx<'a>(revision: u64, _key: ChunkKey, required: &'a HashSet<ChunkKey>) -> ResultContext<'a> {
     ResultContext {
         revision,
         seed: 42,
@@ -119,7 +119,7 @@ fn pond_only_failure_uploads_terrain_without_ponds_key_not_in_failed_keys() {
     let required = HashSet::from([key]);
     let loaded: &dyn Fn(&ChunkKey) -> bool = &|_| false;
 
-    let _summary = plan_and_submit(ScheduleContext {
+    let summary = plan_and_submit(ScheduleContext {
         state: &mut state,
         cache: &mut cache,
         loaded,
@@ -285,11 +285,11 @@ fn has_ponds_true_only_for_non_empty_pond_meshes() {
 fn randomized_invariant_holds_after_mixed_events() {
     let mut state = StreamState::new();
     let mut cache = MeshCache::default();
-    let mut workers = StubWorkers::new().with_submit_ok(true);
+    let workers = StubWorkers::new().with_submit_ok(true);
     let required: HashSet<ChunkKey> = (0..5)
         .flat_map(|x| (0..5).map(move |z| make_key(x, z)))
         .collect();
-    let loaded: &dyn Fn(&ChunkKey) -> bool = &|_| false;
+    let _loaded: &dyn Fn(&ChunkKey) -> bool = &|_| false;
 
     let mut rng_seed: u64 = 12345;
     let mut next_rng = move || {

@@ -51,10 +51,6 @@ impl Default for ProfileCounter {
     }
 }
 
-pub(super) fn is_current_revision(result_revision: u64, current_revision: u64) -> bool {
-    result_revision == current_revision
-}
-
 pub(super) fn advance_generation_revision(revision: u64) -> u64 {
     revision.wrapping_add(1)
 }

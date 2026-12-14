@@ -36,8 +36,11 @@ pub struct GenerationResult {
     pub seed: u32,
     pub coord: ChunkCoord,
     pub revision: u64,
+    #[allow(dead_code)]
     pub generation_micros: u128,
+    #[allow(dead_code)]
     pub mesh_data_micros: u128,
+    #[allow(dead_code)]
     pub profiled: bool,
     pub pond_only: bool,
     pub mesh: Option<Arc<MeshData>>,
@@ -97,6 +100,19 @@ pub struct WorkerPool {
     handles: Vec<JoinHandle<()>>,
 }
 
+/// Resolve the number of worker threads to use.
+///
+/// - `requested <= 0`: auto mode, returns `max(2, available / 2)`.
+/// - `requested > 0`: returns `requested.clamp(1, 16)`, then capped at `available`
+///   (never more threads than logical CPUs).
+pub fn resolve_worker_count(requested: i64, available: usize) -> usize {
+    if requested <= 0 {
+        (2usize).max(available / 2).min(available)
+    } else {
+        (requested.clamp(1, 16) as usize).min(available)
+    }
+}
+
 impl WorkerPool {
     pub fn new(worker_count: usize) -> Self {
         let queue = Arc::new(SharedQueue {
@@ -108,7 +124,6 @@ impl WorkerPool {
             available: Condvar::new(),
         });
         let (result_sender, results) = mpsc::channel();
-        let worker_count = worker_count.clamp(1, 4);
         let mut handles = Vec::with_capacity(worker_count);
 
         for worker_index in 0..worker_count {
@@ -116,7 +131,7 @@ impl WorkerPool {
             let result_sender = result_sender.clone();
             handles.push(
                 thread::Builder::new()
-                    .name(format!("gilo-terrain-{worker_index}"))
+                    .name(format!("gilo-worker-{worker_index}"))
                     .spawn(move || worker_loop(queue, result_sender))
                     .expect("failed to create terrain worker"),
             );
@@ -371,5 +386,35 @@ mod tests {
 
         assert!(run_job_and_release(&queue, identity, || panic!("test worker panic")).is_none());
         assert!(!queue.state.lock().unwrap().active_jobs.contains(&identity));
+    }
+
+    #[test]
+    fn resolve_worker_count_auto_on_16_returns_8() {
+        assert_eq!(super::resolve_worker_count(0, 16), 8);
+    }
+
+    #[test]
+    fn resolve_worker_count_auto_on_1_returns_2_capped_to_available() {
+        assert_eq!(super::resolve_worker_count(0, 1), 1);
+    }
+
+    #[test]
+    fn resolve_worker_count_explicit_8_on_16_returns_8() {
+        assert_eq!(super::resolve_worker_count(8, 16), 8);
+    }
+
+    #[test]
+    fn resolve_worker_count_explicit_8_on_4_returns_4() {
+        assert_eq!(super::resolve_worker_count(8, 4), 4);
+    }
+
+    #[test]
+    fn resolve_worker_count_explicit_99_on_32_returns_16() {
+        assert_eq!(super::resolve_worker_count(99, 32), 16);
+    }
+
+    #[test]
+    fn resolve_worker_count_negative_returns_auto() {
+        assert_eq!(super::resolve_worker_count(-1, 16), 8);
     }
 }
