@@ -12,6 +12,7 @@
 [ext_resource type="FontFile" uid="uid://dmdmw07pccfpk" path="res://resources/fonts/Monocraft-ttf/Monocraft.ttf" id="8_trceg"]
 [ext_resource type="GiloFlatMeadowBiome" uid="uid://bdto71atm1an5" path="res://resources/preset/terrain/gilo_flat_meadow_biome.tres" id="11_ya4ey"]
 [ext_resource type="GiloWaterSettings" uid="uid://d14whrfoif6oy" path="res://resources/preset/terrain/gilo_water_settings.tres" id="12_eb6dy"]
+[ext_resource type="PackedScene" uid="uid://y4dr6565u6lg" path="res://scenes/models_scenes/farn/wind_mill.tscn" id="13_trceg"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_terrain"]
 render_priority = 0
@@ -42,16 +43,16 @@ Panel/styles/panel = SubResource("StyleBoxFlat_1bvp3")
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_tefeu"]
 shader = ExtResource("5_tefeu")
-shader_parameter/limit = 0.32
-shader_parameter/blur = 2.0
-shader_parameter/intensity = 0.14
+shader_parameter/limit = 0.1350000064125
+shader_parameter/blur = 1.30400006194
+shader_parameter/intensity = 0.09200000437
 shader_parameter/debug = false
 
 [sub_resource type="ViewportTexture" id="ViewportTexture_tefeu"]
 
 [sub_resource type="CapsuleMesh" id="CapsuleMesh_ffe5y"]
 radius = 0.276
-height = 13.799
+height = 10.74325
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_jhqji"]
 shading_mode = 0
@@ -63,28 +64,20 @@ shader = ExtResource("2_o6xl0")
 shader_parameter/seed_off = Vector3(32.885, 44.055, 75.665)
 shader_parameter/pixel_world = 0.03
 shader_parameter/light_dir = Vector3(-0.45, 0.62, -0.55)
-shader_parameter/edge_light = 0.999999977648
-shader_parameter/grass_broad_scale = 0.03999999910592
-shader_parameter/grass_broad_strength = 0.0999999977648
+shader_parameter/edge_light = 0.0
+shader_parameter/grass_broad_scale = 0.14
+shader_parameter/grass_broad_strength = 0.0
 shader_parameter/grass_medium_scale = 0.05000000074506
 shader_parameter/grass_medium_strength = 0.07
 shader_parameter/grass_fine_scale = 2.4
 shader_parameter/grass_fine_strength = 0.025
-shader_parameter/grass_domain_warp = 0.0
+shader_parameter/grass_domain_warp = 0.35
 shader_parameter/grass_contrast = 1.0
 shader_parameter/dither_influence = 0.22
 
 [sub_resource type="GiloTerrainConfig" id="GiloTerrainConfig_tefeu"]
 biomes = Array[Resource]([ExtResource("11_ya4ey")])
 water_settings = ExtResource("12_eb6dy")
-
-[sub_resource type="BoxMesh" id="BoxMesh_ffe5y"]
-
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_006t5"]
-shading_mode = 0
-
-[sub_resource type="BoxMesh" id="BoxMesh_tipki"]
-size = Vector3(0.76660156, 0.7573242, 0.772583)
 
 [node name="Main" type="Node3D" unique_id=1680021949 node_paths=PackedStringArray("target_viewport")]
 script = ExtResource("1_tefeu")
@@ -205,12 +198,14 @@ base_size = 36.0
 smoothing = 10.25
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="Render/SubViewportContainer/SubViewport/Camera_Pivot" unique_id=986466411]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -1.527875, 0)
 mesh = SubResource("CapsuleMesh_ffe5y")
 surface_material_override/0 = SubResource("StandardMaterial3D_jhqji")
 
 [node name="Meshes" type="Node" parent="." unique_id=144886688]
 
 [node name="GiloChunkManager" type="GiloChunkManager" parent="Meshes" unique_id=453746174]
+chunk_size = 64.0
 chunk_resolution = 32
 camera_path = NodePath("../../Render/SubViewportContainer/SubViewport/Camera_Pivot/Camera3D")
 terrain_material = SubResource("ShaderMaterial_o6xl0")
@@ -223,12 +218,12 @@ profiling_enabled = true
 
 [node name="House_example" type="Node" parent="." unique_id=433550656]
 
-[node name="MeshInstance3D" type="MeshInstance3D" parent="House_example" unique_id=1132416789]
-transform = Transform3D(0.70710677, 0, 0.70710677, 0, 1, 0, -0.70710677, 0, 0.70710677, 0.00201869, 5.6629605, -0.0072903633)
-mesh = SubResource("BoxMesh_ffe5y")
-surface_material_override/0 = SubResource("StandardMaterial3D_006t5")
+[node name="WindMill" parent="House_example" unique_id=187423877 instance=ExtResource("13_trceg")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 6.4377894, 0)
+spin_axis = Vector3(-0.689, 0.049, -1.145)
+step_deg = null
+steps_per_second = null
 
-[node name="MeshInstance3D2" type="MeshInstance3D" parent="House_example/MeshInstance3D" unique_id=1345990533]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.019042969, 0.8786622, -0.008728027)
-mesh = SubResource("BoxMesh_tipki")
-surface_material_override/0 = SubResource("StandardMaterial3D_006t5")
+[node name="WindMill2" parent="House_example" unique_id=1135138344 instance=ExtResource("13_trceg")]
+transform = Transform3D(0.25881907, 0, 0.9659258, 0, 1, 0, -0.9659258, 0, 0.25881907, 0, 4.783108, 9.5)
+spin_axis = Vector3(-0.689, 0.049, -1.145)
