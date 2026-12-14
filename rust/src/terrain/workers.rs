@@ -12,7 +12,7 @@ use super::{
     water::pond_mesh::{self, PondMeshData},
 };
 
-const MAX_QUEUED_JOBS: usize = 96;
+pub(crate) const MAX_QUEUED_JOBS: usize = 96;
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub struct ChunkCoord {

@@ -1,6 +1,6 @@
 use crate::terrain::streaming::cache::{ChunkKey, MeshCache};
 use crate::terrain::streaming::manager::results_free::{
-    apply_result, ApplyOutcome, record_worker_timing, ResultContext,
+    ApplyOutcome, ResultContext, apply_result, record_worker_timing,
 };
 use crate::terrain::streaming::manager::state::StreamState;
 use crate::terrain::streaming::manager::tests::support::{
@@ -183,35 +183,17 @@ fn record_worker_timing_records_profiled_results() {
     let mut mesh_profile = ProfileCounter::default();
 
     // Non-profiled result: nothing recorded
-    record_worker_timing(
-        &mut gen_profile,
-        &mut mesh_profile,
-        1500,
-        300,
-        false,
-    );
+    record_worker_timing(&mut gen_profile, &mut mesh_profile, 1500, 300, false);
     assert_eq!(gen_profile.average_millis(), 0.0);
     assert_eq!(mesh_profile.average_millis(), 0.0);
 
     // Profiled result: recorded
-    record_worker_timing(
-        &mut gen_profile,
-        &mut mesh_profile,
-        1500,
-        300,
-        true,
-    );
+    record_worker_timing(&mut gen_profile, &mut mesh_profile, 1500, 300, true);
     assert!((gen_profile.average_millis() - 1.5).abs() < f64::EPSILON);
     assert!((mesh_profile.average_millis() - 0.3).abs() < f64::EPSILON);
 
     // Another profiled result: average accumulates
-    record_worker_timing(
-        &mut gen_profile,
-        &mut mesh_profile,
-        500,
-        100,
-        true,
-    );
+    record_worker_timing(&mut gen_profile, &mut mesh_profile, 500, 100, true);
     assert!((gen_profile.average_millis() - 1.0).abs() < f64::EPSILON); // (1500+500)/2 = 1000ms = 1.0s
     assert!((mesh_profile.average_millis() - 0.2).abs() < f64::EPSILON); // (300+100)/2 = 200ms = 0.2s
 }

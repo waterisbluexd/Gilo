@@ -216,6 +216,16 @@ impl GiloChunkManager {
             .as_deref()
             .map(|w| w.queue_stats())
             .unwrap_or_default();
+        let available = std::thread::available_parallelism()
+            .map(|n| n.get())
+            .unwrap_or(4);
+        let resolved_worker_count =
+            crate::terrain::workers::resolve_worker_count(self.worker_count, available);
+        stats.set("worker_count", &(resolved_worker_count as i64).to_variant());
+        stats.set(
+            "queue_capacity",
+            &(crate::terrain::workers::MAX_QUEUED_JOBS as i64).to_variant(),
+        );
         stats.set("chunk_size", &self.active_chunk_config.size.to_variant());
         stats.set(
             "chunk_resolution",
