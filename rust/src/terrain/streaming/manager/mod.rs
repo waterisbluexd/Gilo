@@ -371,10 +371,22 @@ impl GiloChunkManager {
             "vertex_spacing_world",
             &(vertex_spacing_world as f64).to_variant(),
         );
-        let px_per_unit = self
-            .camera()
-            .map(|c| self.compute_px_per_unit(&c))
-            .unwrap_or(1.0);
+        let px_per_unit = self.camera().map(|c| {
+            let viewport = c.get_viewport();
+            let viewport_width_px = viewport
+                .as_ref()
+                .map(|v| v.get_visible_rect().size.x)
+                .unwrap_or(800.0);
+            let aspect = viewport.as_ref().map(|v| {
+                let visible = v.get_visible_rect();
+                if visible.size.y > 0.0 {
+                    visible.size.x / visible.size.y
+                } else {
+                    16.0 / 9.0
+                }
+            }).unwrap_or(16.0 / 9.0);
+            crate::terrain::streaming::lod::px_per_unit(viewport_width_px, c.get_size(), aspect)
+        }).unwrap_or(1.0);
         stats.set(
             "vertex_spacing_px",
             &(vertex_spacing_world * px_per_unit).to_variant(),

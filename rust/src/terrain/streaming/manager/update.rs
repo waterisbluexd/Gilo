@@ -45,7 +45,25 @@ impl GiloChunkManager {
         // Compute LOD resolution from camera zoom.
         let lod_resolution = if self.lod_enabled {
             // Horizontal pixels per world unit: viewport width px / visible width units.
-            let px_per_unit = self.compute_px_per_unit(camera);
+            let viewport = camera.get_viewport();
+            let viewport_width_px = viewport
+                .as_ref()
+                .map(|v| v.get_visible_rect().size.x)
+                .unwrap_or(800.0);
+            let aspect = viewport.as_ref().map(|v| {
+                let visible = v.get_visible_rect();
+                if visible.size.y > 0.0 {
+                    visible.size.x / visible.size.y
+                } else {
+                    16.0 / 9.0
+                }
+            }).unwrap_or(16.0 / 9.0);
+            let camera_size = camera.get_size();
+            let px_per_unit = crate::terrain::streaming::lod::px_per_unit(
+                viewport_width_px,
+                camera_size,
+                aspect,
+            );
             crate::terrain::streaming::lod::lod_resolution(
                 px_per_unit,
                 chunk_size,
@@ -293,33 +311,6 @@ impl GiloChunkManager {
 
         if summary.queue_full {
             self.schedule_dirty = true;
-        }
-    }
-
-    /// Compute horizontal pixels per world unit from the camera viewport.
-    /// For an orthographic camera: px_per_unit = viewport_width_px / viewport_width_world_units.
-    pub(super) fn compute_px_per_unit(&self, camera: &Gd<Camera3D>) -> f32 {
-        let viewport_width_px = camera
-            .get_viewport()
-            .map(|v| v.get_visible_rect().size.x)
-            .unwrap_or(800.0);
-        let camera_size = self.chunk_size as f32; // orthographic size (half-height)
-        let aspect = camera
-            .get_viewport()
-            .map(|v| {
-                let visible = v.get_visible_rect();
-                if visible.size.y > 0.0 {
-                    visible.size.x / visible.size.y
-                } else {
-                    16.0 / 9.0
-                }
-            })
-            .unwrap_or(16.0 / 9.0);
-        let viewport_width_world = camera_size * aspect; // full width in world units
-        if viewport_width_world > 0.0 {
-            viewport_width_px / viewport_width_world
-        } else {
-            1.0
         }
     }
 

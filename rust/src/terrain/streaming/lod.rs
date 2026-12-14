@@ -153,3 +153,83 @@ mod tests {
         assert_eq!(res, 16);
     }
 }
+
+/// Pure function: horizontal pixels per world unit from camera viewport.
+///
+/// For an orthographic camera: px_per_unit = viewport_width_px / viewport_width_world_units,
+/// where viewport_width_world_units = camera_size * aspect.
+///
+/// # Parameters
+/// - `viewport_width_px`: viewport width in pixels
+/// - `camera_size`: orthographic camera size (half-height)
+/// - `aspect`: viewport aspect ratio (width / height)
+pub fn px_per_unit(viewport_width_px: f32, camera_size: f32, aspect: f32) -> f32 {
+    let viewport_width_world = camera_size * aspect;
+    if viewport_width_world > 0.0 {
+        viewport_width_px / viewport_width_world
+    } else {
+        1.0
+    }
+}
+
+#[cfg(test)]
+mod px_per_unit_tests {
+    use super::*;
+
+    #[test]
+    fn px_per_unit_halving_camera_size_doubles_px_per_unit() {
+        let viewport_width_px = 800.0;
+        let aspect = 16.0 / 9.0;
+
+        let ppu_small = px_per_unit(viewport_width_px, 16.0, aspect);
+        let ppu_large = px_per_unit(viewport_width_px, 8.0, aspect);
+
+        assert!(
+            (ppu_large - 2.0 * ppu_small).abs() < f32::EPSILON,
+            "halving camera_size should double px_per_unit: {} vs {}",
+            ppu_small,
+            ppu_large
+        );
+    }
+
+    #[test]
+    fn px_per_unit_zero_viewport_returns_zero() {
+        assert_eq!(px_per_unit(0.0, 16.0, 16.0 / 9.0), 0.0);
+    }
+
+    #[test]
+    fn px_per_unit_zero_world_returns_one() {
+        assert_eq!(px_per_unit(800.0, 0.0, 1.0), 1.0);
+    }
+
+    #[test]
+    fn lod_resolution_decreases_as_camera_size_grows() {
+        let viewport_width_px = 800.0;
+        let aspect = 16.0 / 9.0;
+        let chunk_size = 32.0;
+        let base_res = 32;
+        let min_res = 4;
+
+        let res_small_camera = lod_resolution(
+            px_per_unit(viewport_width_px, 8.0, aspect),
+            chunk_size,
+            base_res,
+            min_res,
+            16.0,
+            0.12,
+            None,
+        );
+        let res_large_camera = lod_resolution(
+            px_per_unit(viewport_width_px, 32.0, aspect),
+            chunk_size,
+            base_res,
+            min_res,
+            16.0,
+            0.12,
+            None,
+        );
+
+        // Smaller camera size = more pixels per unit = higher resolution
+        assert!(res_small_camera >= res_large_camera);
+    }
+}
