@@ -98,6 +98,171 @@ impl RequiredKey {
     }
 }
 
+pub(super) fn should_obsolete_chunk(
+    key: &ChunkKey,
+    required_coords: &std::collections::HashSet<(i32, i32)>,
+    required_bounds: Option<(i32, i32, i32, i32)>,
+    active_seed: u32,
+    settings_signature: u64,
+    active_chunk_size_bits: u64,
+) -> bool {
+    let outside_retention = required_bounds.is_none_or(|(min_x, max_x, min_z, max_z)| {
+        key.coord.x < min_x - UNLOAD_HYSTERESIS_CHUNKS
+            || key.coord.x > max_x + UNLOAD_HYSTERESIS_CHUNKS
+            || key.coord.z < min_z - UNLOAD_HYSTERESIS_CHUNKS
+            || key.coord.z > max_z + UNLOAD_HYSTERESIS_CHUNKS
+    });
+    let configuration_mismatch =
+        key.seed != active_seed || key.settings != settings_signature
+            || key.chunk_size_bits != active_chunk_size_bits;
+    let coord_not_required = !required_coords.contains(&(key.coord.x, key.coord.z));
+    coord_not_required && (configuration_mismatch || outside_retention)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn make_key(x: i32, z: i32) -> ChunkKey {
+        ChunkKey {
+            seed: 42,
+            coord: crate::terrain::streaming::cache::ChunkCoordKey { x, z },
+            settings: 9,
+            chunk_size_bits: 32.0_f64.to_bits(),
+            chunk_resolution: 128,
+        }
+    }
+
+    #[test]
+    fn chunk_leaving_view_is_obsolete() {
+        let key = make_key(100, 100);
+        let required_coords = std::collections::HashSet::from([(0, 0), (1, 0), (0, 1)]);
+        let bounds = Some((-10, 10, -10, 10));
+        assert!(should_obsolete_chunk(
+            &key,
+            &required_coords,
+            bounds,
+            42,
+            9,
+            32.0_f64.to_bits(),
+        ));
+    }
+
+    #[test]
+    fn chunk_with_old_resolution_at_required_coord_is_not_obsolete() {
+        let key = ChunkKey {
+            seed: 42,
+            coord: crate::terrain::streaming::cache::ChunkCoordKey { x: 0, z: 0 },
+            settings: 9,
+            chunk_size_bits: 32.0_f64.to_bits(),
+            chunk_resolution: 16,
+        };
+        let required_coords = std::collections::HashSet::from([(0, 0)]);
+        let bounds = Some((-10, 10, -10, 10));
+        assert!(!should_obsolete_chunk(
+            &key,
+            &required_coords,
+            bounds,
+            42,
+            9,
+            32.0_f64.to_bits(),
+        ));
+    }
+
+    #[test]
+    fn seed_mismatch_for_not_required_coord_is_obsolete() {
+        let key = ChunkKey {
+            seed: 99,
+            coord: crate::terrain::streaming::cache::ChunkCoordKey { x: 5, z: 5 },
+            settings: 9,
+            chunk_size_bits: 32.0_f64.to_bits(),
+            chunk_resolution: 128,
+        };
+        let required_coords = std::collections::HashSet::new();
+        let bounds = None;
+        assert!(should_obsolete_chunk(
+            &key,
+            &required_coords,
+            bounds,
+            42,
+            9,
+            32.0_f64.to_bits(),
+        ));
+    }
+
+    #[test]
+    fn settings_mismatch_for_not_required_coord_is_obsolete() {
+        let key = ChunkKey {
+            seed: 42,
+            coord: crate::terrain::streaming::cache::ChunkCoordKey { x: 5, z: 5 },
+            settings: 99,
+            chunk_size_bits: 32.0_f64.to_bits(),
+            chunk_resolution: 128,
+        };
+        let required_coords = std::collections::HashSet::new();
+        let bounds = None;
+        assert!(should_obsolete_chunk(
+            &key,
+            &required_coords,
+            bounds,
+            42,
+            9,
+            32.0_f64.to_bits(),
+        ));
+    }
+
+    #[test]
+    fn chunk_size_mismatch_for_not_required_coord_is_obsolete() {
+        let key = ChunkKey {
+            seed: 42,
+            coord: crate::terrain::streaming::cache::ChunkCoordKey { x: 5, z: 5 },
+            settings: 9,
+            chunk_size_bits: 64.0_f64.to_bits(),
+            chunk_resolution: 128,
+        };
+        let required_coords = std::collections::HashSet::new();
+        let bounds = None;
+        assert!(should_obsolete_chunk(
+            &key,
+            &required_coords,
+            bounds,
+            42,
+            9,
+            32.0_f64.to_bits(),
+        ));
+    }
+
+    #[test]
+    fn required_coord_within_bounds_is_not_obsolete() {
+        let key = make_key(0, 0);
+        let required_coords = std::collections::HashSet::from([(0, 0)]);
+        let bounds = Some((-10, 10, -10, 10));
+        assert!(!should_obsolete_chunk(
+            &key,
+            &required_coords,
+            bounds,
+            42,
+            9,
+            32.0_f64.to_bits(),
+        ));
+    }
+
+    #[test]
+    fn coord_outside_hysteresis_is_obsolete() {
+        let key = make_key(15, 0);
+        let required_coords = std::collections::HashSet::new();
+        let bounds = Some((-10, 10, -10, 10));
+        assert!(should_obsolete_chunk(
+            &key,
+            &required_coords,
+            bounds,
+            42,
+            9,
+            32.0_f64.to_bits(),
+        ));
+    }
+}
+
 impl GiloChunkManager {
     pub(super) fn required_chunks(
         &self,
@@ -198,20 +363,14 @@ impl GiloChunkManager {
         self.loaded
             .keys()
             .filter(|key| {
-                let outside_retention =
-                    required_bounds.is_none_or(|(min_x, max_x, min_z, max_z)| {
-                        key.coord.x < min_x - UNLOAD_HYSTERESIS_CHUNKS
-                            || key.coord.x > max_x + UNLOAD_HYSTERESIS_CHUNKS
-                            || key.coord.z < min_z - UNLOAD_HYSTERESIS_CHUNKS
-                            || key.coord.z > max_z + UNLOAD_HYSTERESIS_CHUNKS
-                    });
-                let configuration_mismatch = key.seed != self.active_seed
-                    || key.settings != self.settings_signature
-                    || key.chunk_size_bits != self.active_chunk_config.size.to_bits();
-                // Resolution differences are OK if coord is still required;
-                // attach_mesh will replace the older mesh at the same coord.
-                let coord_not_required = !required_coords.contains(&(key.coord.x, key.coord.z));
-                !coord_not_required && (configuration_mismatch || outside_retention)
+                should_obsolete_chunk(
+                    key,
+                    &required_coords,
+                    required_bounds,
+                    self.active_seed,
+                    self.settings_signature,
+                    self.active_chunk_config.size.to_bits(),
+                )
             })
             .copied()
             .collect()
