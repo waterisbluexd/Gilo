@@ -119,7 +119,7 @@ fn pond_only_failure_uploads_terrain_without_ponds_key_not_in_failed_keys() {
     let required = HashSet::from([key]);
     let loaded: &dyn Fn(&ChunkKey) -> bool = &|_| false;
 
-    let summary = plan_and_submit(ScheduleContext {
+    let _summary = plan_and_submit(ScheduleContext {
         state: &mut state,
         cache: &mut cache,
         loaded,
