@@ -95,13 +95,13 @@ pub fn build_mesh_data(data: &TerrainData, skirt_depth: f32) -> MeshData {
             uv2.push(uv2[idx]);
         }
 
-        // Left edge (col = 0, excluding corners): outward is -X.
+        // Left edge (col = 0): outward is -X.
         let left_skirt_start = skirt_start + 2 * side as i32;
-        for row in 1..resolution {
+        for row in 0..side {
             let idx = row * side;
             vertices.push([
-                vertices[idx][0] - skirt_depth,
-                vertices[idx][1],
+                vertices[idx][0],
+                vertices[idx][1] - skirt_depth,
                 vertices[idx][2],
             ]);
             normals.push(normals[idx]);
@@ -110,13 +110,13 @@ pub fn build_mesh_data(data: &TerrainData, skirt_depth: f32) -> MeshData {
             uv2.push(uv2[idx]);
         }
 
-        // Right edge (col = resolution, excluding corners): outward is +X.
-        let right_skirt_start = skirt_start + 2 * side as i32 + (side - 2) as i32;
-        for row in 1..resolution {
+        // Right edge (col = resolution): outward is +X.
+        let right_skirt_start = skirt_start + 3 * side as i32;
+        for row in 0..side {
             let idx = row * side + resolution;
             vertices.push([
-                vertices[idx][0] + skirt_depth,
-                vertices[idx][1],
+                vertices[idx][0],
+                vertices[idx][1] - skirt_depth,
                 vertices[idx][2],
             ]);
             normals.push(normals[idx]);
@@ -125,22 +125,22 @@ pub fn build_mesh_data(data: &TerrainData, skirt_depth: f32) -> MeshData {
             uv2.push(uv2[idx]);
         }
 
-        // Top edge quads (outward -Z): a -> a_skirt -> b_skirt, a -> b_skirt -> b
+        // Top edge quads (outward -Z): a -> b_skirt -> a_skirt, a -> b -> b_skirt
         for col in 0..resolution {
             let a = col as i32;
             let b = a + 1;
             let a_skirt = skirt_start + col as i32;
             let b_skirt = a_skirt + 1;
-            indices.extend_from_slice(&[a, a_skirt, b_skirt, a, b_skirt, b]);
+            indices.extend_from_slice(&[a, b_skirt, a_skirt, a, b, b_skirt]);
         }
 
-        // Bottom edge quads (outward +Z): a -> b -> b_skirt, a -> b_skirt -> a_skirt
+        // Bottom edge quads (outward +Z): a -> a_skirt -> b_skirt, a -> b_skirt -> b
         for col in 0..resolution {
             let a = (resolution * side + col) as i32;
             let b = a + 1;
             let a_skirt = bottom_skirt_start + col as i32;
             let b_skirt = a_skirt + 1;
-            indices.extend_from_slice(&[a, b, b_skirt, a, b_skirt, a_skirt]);
+            indices.extend_from_slice(&[a, a_skirt, b_skirt, a, b_skirt, b]);
         }
 
         // Left edge quads (outward -X): a -> a_skirt -> b_skirt, a -> b_skirt -> b
@@ -152,13 +152,13 @@ pub fn build_mesh_data(data: &TerrainData, skirt_depth: f32) -> MeshData {
             indices.extend_from_slice(&[a, a_skirt, b_skirt, a, b_skirt, b]);
         }
 
-        // Right edge quads (outward +X): a -> b -> b_skirt, a -> b_skirt -> a_skirt
+        // Right edge quads (outward +X): a -> b_skirt -> a_skirt, a -> b -> b_skirt
         for row in 0..resolution {
             let a = (row * side + resolution) as i32;
             let b = ((row + 1) * side + resolution) as i32;
             let a_skirt = right_skirt_start + row as i32;
             let b_skirt = a_skirt + 1;
-            indices.extend_from_slice(&[a, b, b_skirt, a, b_skirt, a_skirt]);
+            indices.extend_from_slice(&[a, b_skirt, a_skirt, a, b, b_skirt]);
         }
     }
 
@@ -287,6 +287,192 @@ mod tests {
             assert_eq!(
                 terrain.triangle_count,
                 config.resolution * config.resolution * 2
+            );
+        }
+    }
+
+    #[test]
+    fn skirt_geometry_vertex_and_index_counts() {
+        for resolution in [4, 8] {
+            let side = resolution + 1;
+            let config = ChunkConfig {
+                size: 32.0,
+                resolution,
+                skirt_depth: 2.0,
+            };
+            let terrain = generate_with_config(9, 0, 0, &TerrainSettings::default(), config);
+            let mesh = build_mesh_data(&terrain, config.skirt_depth);
+
+            // Vertex count: side*side grid + 4*side skirt vertices
+            assert_eq!(
+                mesh.vertices.len(),
+                side * side + 4 * side,
+                "vertex count for resolution {resolution}"
+            );
+            // Index count: resolution*resolution*6 grid + 4*resolution*6 skirt
+            assert_eq!(
+                mesh.indices.len(),
+                resolution * resolution * 6 + 4 * resolution * 6,
+                "index count for resolution {resolution}"
+            );
+            // All indices must be valid
+            for &idx in &mesh.indices {
+                assert!(
+                    (idx as usize) < mesh.vertices.len(),
+                    "index {idx} out of bounds for resolution {resolution}"
+                );
+            }
+
+            // Every skirt vertex equals its border vertex with y - depth and same x/z
+            let skirt_start = side * side;
+            for edge in 0..4usize {
+                let edge_start = skirt_start + edge * side;
+                for i in 0..side {
+                    let skirt_idx = edge_start + i;
+                    let border_idx = match edge {
+                        0 => i, // top edge: row 0
+                        1 => resolution * side + i, // bottom edge
+                        2 => i * side, // left edge
+                        _ => i * side + resolution, // right edge
+                    };
+                    let border = mesh.vertices[border_idx];
+                    let skirt = mesh.vertices[skirt_idx];
+                    assert!(
+                        (skirt[0] - border[0]).abs() < f32::EPSILON,
+                        "skirt x mismatch at edge {edge} i {i} for resolution {resolution}"
+                    );
+                    assert!(
+                        (skirt[2] - border[2]).abs() < f32::EPSILON,
+                        "skirt z mismatch at edge {edge} i {i} for resolution {resolution}"
+                    );
+                    assert!(
+                        (skirt[1] - (border[1] - config.skirt_depth)).abs() < f32::EPSILON,
+                        "skirt y mismatch at edge {edge} i {i} for resolution {resolution}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn skirt_triangle_normals_point_outward() {
+        let resolution = 8;
+        let side = resolution + 1;
+        let config = ChunkConfig {
+            size: 32.0,
+            resolution,
+            skirt_depth: 2.0,
+        };
+        let terrain = generate_with_config(9, 0, 0, &TerrainSettings::default(), config);
+        let mesh = build_mesh_data(&terrain, config.skirt_depth);
+
+        let skirt_start = side * side;
+
+        // Helper to compute triangle normal
+        let tri_normal = |v0: &[f32; 3], v1: &[f32; 3], v2: &[f32; 3]| -> [f32; 3] {
+            let e1 = [v1[0] - v0[0], v1[1] - v0[1], v1[2] - v0[2]];
+            let e2 = [v2[0] - v0[0], v2[1] - v0[1], v2[2] - v0[2]];
+            [
+                e1[1] * e2[2] - e1[2] * e2[1],
+                e1[2] * e2[0] - e1[0] * e2[2],
+                e1[0] * e2[1] - e1[1] * e2[0],
+            ]
+        };
+        let dot = |a: &[f32; 3], b: &[f32; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+
+        // Top edge: outward -Z, normal should have negative Z
+        for col in 0..resolution {
+            let a = col as usize;
+            let b = a + 1;
+            let a_skirt = skirt_start + col;
+            let b_skirt = a_skirt + 1;
+            // Triangle 1: a -> b_skirt -> a_skirt
+            let n1 = tri_normal(&mesh.vertices[a], &mesh.vertices[b_skirt], &mesh.vertices[a_skirt]);
+            assert!(n1[2] < 0.0, "top edge tri1 normal Z should be negative, got {}", n1[2]);
+            // Triangle 2: a -> b -> b_skirt
+            let n2 = tri_normal(&mesh.vertices[a], &mesh.vertices[b], &mesh.vertices[b_skirt]);
+            assert!(n2[2] < 0.0, "top edge tri2 normal Z should be negative, got {}", n2[2]);
+        }
+
+        // Bottom edge: outward +Z, normal should have positive Z
+        for col in 0..resolution {
+            let a = (resolution * side + col) as usize;
+            let b = a + 1;
+            let a_skirt = skirt_start + side + col;
+            let b_skirt = a_skirt + 1;
+            // Triangle 1: a -> a_skirt -> b_skirt
+            let n1 = tri_normal(&mesh.vertices[a], &mesh.vertices[a_skirt], &mesh.vertices[b_skirt]);
+            assert!(n1[2] > 0.0, "bottom edge tri1 normal Z should be positive, got {}", n1[2]);
+            // Triangle 2: a -> b_skirt -> b
+            let n2 = tri_normal(&mesh.vertices[a], &mesh.vertices[b_skirt], &mesh.vertices[b]);
+            assert!(n2[2] > 0.0, "bottom edge tri2 normal Z should be positive, got {}", n2[2]);
+        }
+
+        // Left edge: outward -X, normal should have negative X
+        for row in 0..resolution {
+            let a = (row * side) as usize;
+            let b = ((row + 1) * side) as usize;
+            let a_skirt = skirt_start + 2 * side + row;
+            let b_skirt = a_skirt + 1;
+            // Triangle 1: a -> a_skirt -> b_skirt
+            let n1 = tri_normal(&mesh.vertices[a], &mesh.vertices[a_skirt], &mesh.vertices[b_skirt]);
+            assert!(n1[0] < 0.0, "left edge tri1 normal X should be negative, got {}", n1[0]);
+            // Triangle 2: a -> b_skirt -> b
+            let n2 = tri_normal(&mesh.vertices[a], &mesh.vertices[b_skirt], &mesh.vertices[b]);
+            assert!(n2[0] < 0.0, "left edge tri2 normal X should be negative, got {}", n2[0]);
+        }
+
+        // Right edge: outward +X, normal should have positive X
+        for row in 0..resolution {
+            let a = (row * side + resolution) as usize;
+            let b = ((row + 1) * side + resolution) as usize;
+            let a_skirt = skirt_start + 3 * side + row;
+            let b_skirt = a_skirt + 1;
+            // Triangle 1: a -> b_skirt -> a_skirt
+            let n1 = tri_normal(&mesh.vertices[a], &mesh.vertices[b_skirt], &mesh.vertices[a_skirt]);
+            assert!(n1[0] > 0.0, "right edge tri1 normal X should be positive, got {}", n1[0]);
+            // Triangle 2: a -> b -> b_skirt
+            let n2 = tri_normal(&mesh.vertices[a], &mesh.vertices[b], &mesh.vertices[b_skirt]);
+            assert!(n2[0] > 0.0, "right edge tri2 normal X should be positive, got {}", n2[2]);
+        }
+    }
+
+    #[test]
+    fn adjacent_chunks_share_border_positions() {
+        let resolution = 8;
+        let config_a = ChunkConfig {
+            size: 32.0,
+            resolution,
+            skirt_depth: 2.0,
+        };
+        let config_b = ChunkConfig {
+            size: 32.0,
+            resolution,
+            skirt_depth: 2.0,
+        };
+        // Chunk A at (0, 0), Chunk B at (1, 0) - adjacent in X
+        let terrain_a = generate_with_config(9, 0, 0, &TerrainSettings::default(), config_a);
+        let terrain_b = generate_with_config(9, 1, 0, &TerrainSettings::default(), config_b);
+        let mesh_a = build_mesh_data(&terrain_a, config_a.skirt_depth);
+        let mesh_b = build_mesh_data(&terrain_b, config_b.skirt_depth);
+
+        let side = resolution + 1;
+        // Chunk A's right edge (col = resolution) should match Chunk B's left edge (col = 0)
+        // World x = chunk_x * size + local_x; chunk A at x=0, chunk B at x=1
+        for row in 0..side {
+            let idx_a = row * side + resolution; // right edge of chunk A
+            let idx_b = row * side; // left edge of chunk B
+            let world_x_a = 0.0 * 32.0 + mesh_a.vertices[idx_a][0];
+            let world_x_b = 1.0 * 32.0 + mesh_b.vertices[idx_b][0];
+            assert!(
+                (world_x_a - world_x_b).abs() < f32::EPSILON,
+                "adjacent chunks world x mismatch at row {row}: {} vs {}",
+                world_x_a,
+                world_x_b
+            );
+            assert!(
+                (mesh_a.vertices[idx_a][2] - mesh_b.vertices[idx_b][2]).abs() < f32::EPSILON,
+                "adjacent chunks z mismatch at row {row}"
             );
         }
     }
