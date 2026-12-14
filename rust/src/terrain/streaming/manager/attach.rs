@@ -171,7 +171,7 @@ impl GiloChunkManager {
         };
         let bounds = mesh.get_aabb();
         self.observe_height_bounds(bounds.position.y, bounds.position.y + bounds.size.y);
-        let key = self.key(0, 0);
+        let key = self.key(0, 0, self.lod_resolution);
         let triangle_count = mesh.get_faces().len() / 3;
         self.attach_mesh(key, &mesh, triangle_count);
         self.bootstrap_key = Some(key);

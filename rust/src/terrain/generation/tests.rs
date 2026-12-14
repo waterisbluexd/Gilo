@@ -84,10 +84,12 @@ fn configured_chunks_use_requested_dimensions_and_share_edges_at_signed_coords()
         ChunkConfig {
             size: 12.5,
             resolution: 8,
+            skirt_depth: 0.0,
         },
         ChunkConfig {
             size: 47.0,
             resolution: 31,
+            skirt_depth: 0.0,
         },
     ] {
         let west = generate_with_config(23, -3, 2, &settings, config);

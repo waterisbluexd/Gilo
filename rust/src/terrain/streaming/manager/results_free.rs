@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 
-use crate::terrain::streaming::cache::{ChunkCoordKey, ChunkKey, MeshCache, cache_completed_mesh};
+use crate::terrain::streaming::cache::{ChunkKey, MeshCache, cache_completed_mesh};
 use crate::terrain::streaming::manager::state::StreamState;
 use crate::terrain::streaming::profiling::ProfileCounter;
 use crate::terrain::workers::GenerationResult;
@@ -11,7 +11,6 @@ pub struct ResultContext<'a> {
     pub seed: u32,
     pub settings: u64,
     pub chunk_size_bits: u64,
-    pub chunk_resolution: usize,
     pub required: &'a HashSet<ChunkKey>,
     pub cache_capacity: usize,
 }
@@ -41,13 +40,13 @@ pub enum ApplyOutcome {
 fn key_for_result(result: &GenerationResult, ctx: &ResultContext) -> ChunkKey {
     ChunkKey {
         seed: ctx.seed,
-        coord: ChunkCoordKey {
+        coord: crate::terrain::streaming::cache::ChunkCoordKey {
             x: result.coord.x,
             z: result.coord.z,
         },
         settings: ctx.settings,
         chunk_size_bits: ctx.chunk_size_bits,
-        chunk_resolution: ctx.chunk_resolution,
+        chunk_resolution: result.resolution,
     }
 }
 

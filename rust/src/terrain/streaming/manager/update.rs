@@ -1,3 +1,5 @@
+#![allow(clippy::type_complexity)]
+
 use godot::classes::Camera3D;
 use godot::prelude::*;
 use std::time::Instant;
@@ -7,7 +9,6 @@ use crate::terrain::noise::ValueNoise2;
 use crate::terrain::streaming::cache::ChunkKey;
 use crate::terrain::streaming::manager::GiloChunkManager;
 use crate::terrain::streaming::manager::required::RequiredKey;
-use crate::terrain::streaming::manager::scheduling::plan_and_submit;
 use crate::terrain::workers::ChunkCoord;
 
 /// Pure decision: whether scheduling should run this frame.
@@ -41,8 +42,30 @@ impl GiloChunkManager {
         let revision = self.generation_revision;
         let chunk_size = self.active_chunk_config.size as f32;
 
+        // Compute LOD resolution from camera zoom.
+        let lod_resolution = if self.lod_enabled {
+            // Horizontal pixels per world unit: viewport width px / visible width units.
+            let px_per_unit = self.compute_px_per_unit(camera);
+            crate::terrain::streaming::lod::lod_resolution(
+                px_per_unit,
+                chunk_size,
+                self.active_chunk_config
+                    .resolution
+                    .max(self.lod_min_resolution as usize),
+                self.lod_min_resolution as usize,
+                self.lod_target_spacing_px as f32,
+                self.lod_hysteresis as f32,
+                Some(self.lod_resolution),
+            )
+        } else {
+            self.active_chunk_config
+                .resolution
+                .max(self.lod_min_resolution as usize)
+        };
+        self.lod_resolution = lod_resolution;
+
         // Compute the throttle key every frame. It captures the frustum bounds,
-        // chunk size, revision, settings signature, and height bounds.
+        // chunk size, revision, settings signature, height bounds, and LOD resolution.
         let margin = self.view_margin_chunks.clamp(0, 8) as i32;
         let max_radius = self.max_stream_radius_chunks.clamp(1, 64) as i32;
         let required_key = RequiredKey::compute(
@@ -54,12 +77,13 @@ impl GiloChunkManager {
             max_radius,
             revision,
             self.settings_signature,
+            lod_resolution,
         );
 
         // Rebuild required set only when the key changed.
         let required_changed = self.last_required_key != Some(required_key);
         if required_changed {
-            self.required = self.required_chunks(camera);
+            self.required = self.required_chunks(camera, lod_resolution);
             self.last_required_key = Some(required_key);
             self.schedule_dirty = true;
 
@@ -67,7 +91,7 @@ impl GiloChunkManager {
             self.prune_obsolete(camera_x, camera_z);
 
             if self.profiling_enabled {
-                self.last_visible = Some(self.visible_chunks(camera));
+                self.last_visible = Some(self.visible_chunks(camera, lod_resolution));
             }
         }
 
@@ -145,9 +169,11 @@ impl GiloChunkManager {
                 },
             );
             for job in discarded {
-                self.state
-                    .generating
-                    .remove(&self.key(job.coord.x, job.coord.z));
+                self.state.generating.remove(&self.key(
+                    job.coord.x,
+                    job.coord.z,
+                    job.chunk_config.resolution,
+                ));
             }
         }
 
@@ -186,7 +212,11 @@ impl GiloChunkManager {
                     z: key.coord.z,
                 },
                 settings: settings.clone(),
-                chunk_config: active_chunk_config,
+                chunk_config: crate::terrain::generator::ChunkConfig {
+                    size: active_chunk_config.size,
+                    resolution: key.chunk_resolution,
+                    skirt_depth: self.lod_skirt_depth as f32,
+                },
                 revision: rev,
                 priority: (dx * dx + dz * dz) as u64,
                 profile: profiling_enabled,
@@ -199,22 +229,97 @@ impl GiloChunkManager {
                 None => return,
             };
 
-        let summary = plan_and_submit(
-            crate::terrain::streaming::manager::scheduling::ScheduleContext {
-                state: &mut self.state,
-                cache: &mut self.cache,
-                loaded,
-                required: &self.required,
-                camera_chunk: (camera_x, camera_z),
-                workers,
-                settings,
-                revision,
-                job_factory: &job_factory,
-            },
-        );
+        // Collect needed chunks, applying max_required_chunks limit if set.
+        let mut needed: Vec<&ChunkKey> = self
+            .required
+            .iter()
+            .filter(|key| {
+                !loaded(key)
+                    && !self.state.is_pending(key)
+                    && !self.state.is_generating(key)
+                    && !self.state.is_failed(key)
+            })
+            .collect();
+        needed.sort_unstable_by_key(|key| {
+            let dx = key.coord.x as i64 - camera_x as i64;
+            let dz = key.coord.z as i64 - camera_z as i64;
+            dx * dx + dz * dz
+        });
+
+        // Apply max_required_chunks limit: keep nearest N to centre.
+        if self.max_required_chunks > 0 && needed.len() > self.max_required_chunks as usize {
+            needed.truncate(self.max_required_chunks as usize);
+        }
+
+        let mut summary = crate::terrain::streaming::manager::scheduling::SubmitSummary {
+            ..Default::default()
+        };
+
+        for key in needed {
+            let dx = key.coord.x as i64 - camera_x as i64;
+            let dz = key.coord.z as i64 - camera_z as i64;
+
+            if let Some(mesh_data) = self.cache.get(*key) {
+                // Cached terrain mesh: check if we know there are no ponds.
+                if self.state.has_ponds.get(key) == Some(&false) {
+                    self.state.queue_upload(*key, mesh_data, None);
+                    summary.uploads_queued += 1;
+                    continue;
+                }
+
+                // Submit a pond-only job for cached chunks.
+                let job = job_factory(key, dx, dz, revision, settings, true);
+                if workers.try_submit(job) {
+                    self.state.mark_submitted(*key);
+                    summary.submitted_count += 1;
+                    continue;
+                } else {
+                    summary.queue_full = true;
+                    break;
+                }
+            }
+
+            // No cached mesh: submit a full generation job.
+            let job = job_factory(key, dx, dz, revision, settings, false);
+            if workers.try_submit(job) {
+                self.state.mark_submitted(*key);
+                summary.submitted_count += 1;
+                continue;
+            } else {
+                summary.queue_full = true;
+                break;
+            }
+        }
 
         if summary.queue_full {
             self.schedule_dirty = true;
+        }
+    }
+
+    /// Compute horizontal pixels per world unit from the camera viewport.
+    /// For an orthographic camera: px_per_unit = viewport_width_px / viewport_width_world_units.
+    pub(super) fn compute_px_per_unit(&self, camera: &Gd<Camera3D>) -> f32 {
+        let viewport_width_px = camera
+            .get_viewport()
+            .map(|v| v.get_visible_rect().size.x)
+            .unwrap_or(800.0);
+        let camera_size = self.chunk_size as f32; // orthographic size (half-height)
+        let aspect = camera
+            .get_viewport()
+            .map(|v| {
+                let visible = v.get_visible_rect();
+                if visible.size.y > 0.0 {
+                    visible.size.x / visible.size.y
+                } else {
+                    16.0 / 9.0
+                }
+            })
+            .unwrap_or(16.0 / 9.0);
+        let viewport_width_world = camera_size * aspect; // full width in world units
+        if viewport_width_world > 0.0 {
+            viewport_width_px / viewport_width_world
+        } else {
+            1.0
         }
     }
 

@@ -19,6 +19,7 @@ impl GiloChunkManager {
         ChunkConfig {
             size: self.chunk_size,
             resolution: self.chunk_resolution.max(1) as usize,
+            skirt_depth: self.lod_skirt_depth as f32,
         }
         .sanitized()
     }
@@ -27,13 +28,13 @@ impl GiloChunkManager {
         self.terrain_settings().signature()
     }
 
-    pub(super) fn key(&self, x: i32, z: i32) -> ChunkKey {
+    pub(super) fn key(&self, x: i32, z: i32, resolution: usize) -> ChunkKey {
         ChunkKey {
             seed: self.seed as u32,
             coord: ChunkCoordKey { x, z },
             settings: self.settings_signature,
             chunk_size_bits: self.active_chunk_config.size.to_bits(),
-            chunk_resolution: self.active_chunk_config.resolution,
+            chunk_resolution: resolution,
         }
     }
 

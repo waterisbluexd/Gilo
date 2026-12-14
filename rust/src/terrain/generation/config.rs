@@ -13,6 +13,7 @@ pub(super) const WORLD_SCALE: f64 = 10.0;
 pub struct ChunkConfig {
     pub size: f64,
     pub resolution: usize,
+    pub skirt_depth: f32,
 }
 
 impl Default for ChunkConfig {
@@ -20,6 +21,7 @@ impl Default for ChunkConfig {
         Self {
             size: DEFAULT_CHUNK_SIZE,
             resolution: DEFAULT_CHUNK_RESOLUTION,
+            skirt_depth: 0.0,
         }
     }
 }
@@ -35,6 +37,7 @@ impl ChunkConfig {
             resolution: self
                 .resolution
                 .clamp(MIN_CHUNK_RESOLUTION, MAX_CHUNK_RESOLUTION),
+            skirt_depth: self.skirt_depth,
         }
     }
 }

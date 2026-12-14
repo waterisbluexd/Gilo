@@ -43,6 +43,7 @@ pub struct GenerationResult {
     #[allow(dead_code)]
     pub profiled: bool,
     pub pond_only: bool,
+    pub resolution: usize,
     pub mesh: Option<Arc<MeshData>>,
     pub pond_mesh_data: Option<PondMeshData>,
 }
@@ -268,6 +269,7 @@ fn worker_loop(queue: Arc<SharedQueue>, results: mpsc::Sender<GenerationResult>)
                     job.coord.z,
                     job.chunk_config.size as f32,
                     job.chunk_config.resolution,
+                    4.0,
                     &noise,
                     &job.settings.water,
                 );
@@ -281,7 +283,7 @@ fn worker_loop(queue: Arc<SharedQueue>, results: mpsc::Sender<GenerationResult>)
                     job.chunk_config,
                 );
                 let mesh_started = job.profile.then(Instant::now);
-                let mesh = Arc::new(mesh::build_mesh_data(&data));
+                let mesh = Arc::new(mesh::build_mesh_data(&data, job.chunk_config.skirt_depth));
                 let mesh_data_micros = mesh_started
                     .map(|started| started.elapsed().as_micros())
                     .unwrap_or_default();
@@ -291,6 +293,7 @@ fn worker_loop(queue: Arc<SharedQueue>, results: mpsc::Sender<GenerationResult>)
                     job.coord.z,
                     job.chunk_config.size as f32,
                     job.chunk_config.resolution,
+                    4.0,
                     &noise,
                     &job.settings.water,
                 );
@@ -317,6 +320,7 @@ fn worker_loop(queue: Arc<SharedQueue>, results: mpsc::Sender<GenerationResult>)
                 mesh_data_micros,
                 profiled: job.profile,
                 pond_only: job.pond_only,
+                resolution: job.chunk_config.resolution,
                 mesh,
                 pond_mesh_data,
             })

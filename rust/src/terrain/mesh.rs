@@ -20,7 +20,7 @@ pub struct MeshData {
     pub max_height: f32,
 }
 
-pub fn build_mesh_data(data: &TerrainData) -> MeshData {
+pub fn build_mesh_data(data: &TerrainData, skirt_depth: f32) -> MeshData {
     let resolution = data.resolution;
     let side = resolution + 1;
     let half_size = data.size * 0.5;
@@ -59,6 +59,106 @@ pub fn build_mesh_data(data: &TerrainData) -> MeshData {
             } else {
                 indices.extend_from_slice(&[a, b, d, b, c, d]);
             }
+        }
+    }
+
+    // Add skirt geometry along all four edges.
+    if skirt_depth > 0.0 {
+        let skirt_start = vertices.len() as i32;
+
+        // Top edge (row = 0): outward is -Z.
+        for col in 0..side {
+            let idx = col;
+            vertices.push([
+                vertices[idx][0],
+                vertices[idx][1] - skirt_depth,
+                vertices[idx][2],
+            ]);
+            normals.push(normals[idx]);
+            colors.push(colors[idx]);
+            appearance.push(appearance[idx]);
+            uv2.push(uv2[idx]);
+        }
+
+        // Bottom edge (row = resolution): outward is +Z.
+        let bottom_skirt_start = skirt_start + side as i32;
+        for col in 0..side {
+            let idx = resolution * side + col;
+            vertices.push([
+                vertices[idx][0],
+                vertices[idx][1] - skirt_depth,
+                vertices[idx][2],
+            ]);
+            normals.push(normals[idx]);
+            colors.push(colors[idx]);
+            appearance.push(appearance[idx]);
+            uv2.push(uv2[idx]);
+        }
+
+        // Left edge (col = 0, excluding corners): outward is -X.
+        let left_skirt_start = skirt_start + 2 * side as i32;
+        for row in 1..resolution {
+            let idx = row * side;
+            vertices.push([
+                vertices[idx][0] - skirt_depth,
+                vertices[idx][1],
+                vertices[idx][2],
+            ]);
+            normals.push(normals[idx]);
+            colors.push(colors[idx]);
+            appearance.push(appearance[idx]);
+            uv2.push(uv2[idx]);
+        }
+
+        // Right edge (col = resolution, excluding corners): outward is +X.
+        let right_skirt_start = skirt_start + 2 * side as i32 + (side - 2) as i32;
+        for row in 1..resolution {
+            let idx = row * side + resolution;
+            vertices.push([
+                vertices[idx][0] + skirt_depth,
+                vertices[idx][1],
+                vertices[idx][2],
+            ]);
+            normals.push(normals[idx]);
+            colors.push(colors[idx]);
+            appearance.push(appearance[idx]);
+            uv2.push(uv2[idx]);
+        }
+
+        // Top edge quads (outward -Z): a -> a_skirt -> b_skirt, a -> b_skirt -> b
+        for col in 0..resolution {
+            let a = col as i32;
+            let b = a + 1;
+            let a_skirt = skirt_start + col as i32;
+            let b_skirt = a_skirt + 1;
+            indices.extend_from_slice(&[a, a_skirt, b_skirt, a, b_skirt, b]);
+        }
+
+        // Bottom edge quads (outward +Z): a -> b -> b_skirt, a -> b_skirt -> a_skirt
+        for col in 0..resolution {
+            let a = (resolution * side + col) as i32;
+            let b = a + 1;
+            let a_skirt = bottom_skirt_start + col as i32;
+            let b_skirt = a_skirt + 1;
+            indices.extend_from_slice(&[a, b, b_skirt, a, b_skirt, a_skirt]);
+        }
+
+        // Left edge quads (outward -X): a -> a_skirt -> b_skirt, a -> b_skirt -> b
+        for row in 0..resolution {
+            let a = (row * side) as i32;
+            let b = ((row + 1) * side) as i32;
+            let a_skirt = left_skirt_start + row as i32;
+            let b_skirt = a_skirt + 1;
+            indices.extend_from_slice(&[a, a_skirt, b_skirt, a, b_skirt, b]);
+        }
+
+        // Right edge quads (outward +X): a -> b -> b_skirt, a -> b_skirt -> a_skirt
+        for row in 0..resolution {
+            let a = (row * side + resolution) as i32;
+            let b = ((row + 1) * side + resolution) as i32;
+            let a_skirt = right_skirt_start + row as i32;
+            let b_skirt = a_skirt + 1;
+            indices.extend_from_slice(&[a, b, b_skirt, a, b_skirt, a_skirt]);
         }
     }
 
@@ -164,14 +264,16 @@ mod tests {
             ChunkConfig {
                 size: 18.0,
                 resolution: 6,
+                skirt_depth: 0.0,
             },
             ChunkConfig {
                 size: 41.0,
                 resolution: 17,
+                skirt_depth: 0.0,
             },
         ] {
             let terrain = generate_with_config(9, -2, 3, &TerrainSettings::default(), config);
-            let mesh = build_mesh_data(&terrain);
+            let mesh = build_mesh_data(&terrain, 0.0);
             let side = config.resolution + 1;
             assert_eq!(mesh.vertices.len(), side * side);
             assert_eq!(

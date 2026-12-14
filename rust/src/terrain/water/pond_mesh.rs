@@ -26,11 +26,23 @@ pub fn build_pond_mesh_data(
     chunk_x: i32,
     chunk_z: i32,
     size: f32,
-    _resolution: usize,
+    resolution: usize,
+    pond_max_spacing: f32,
     noise: &ValueNoise2,
     settings: &WaterSettings,
 ) -> PondMeshData {
     let water_level = settings.water_level as f32;
+
+    // Skip pond mesh when vertex spacing is too coarse to resolve pond carves.
+    if size / resolution as f32 > pond_max_spacing {
+        return PondMeshData {
+            vertices: Vec::new(),
+            colors: Vec::new(),
+            indices: Vec::new(),
+            water_level,
+        };
+    }
+
     let cell_size = settings.pond_cell_size;
     let max_radius = cell_size * settings.pond_radius;
     let max_half_jitter = (cell_size * 1.5 - max_radius).max(0.0);
@@ -218,7 +230,7 @@ mod tests {
         settings.pond_center_jitter = 0.0;
         settings.pond_warp_strength = 0.0;
         let settings = settings.sanitized();
-        let mesh = build_pond_mesh_data(0, 0, 32.0, 32, &noise, &settings);
+        let mesh = build_pond_mesh_data(0, 0, 32.0, 32, 4.0, &noise, &settings);
         assert!(!mesh.vertices.is_empty());
         assert!(!mesh.indices.is_empty());
         assert_eq!(mesh.water_level, settings.water_level as f32);
@@ -232,7 +244,7 @@ mod tests {
         settings.pond_center_jitter = 0.0;
         settings.pond_warp_strength = 0.0;
         let settings = settings.sanitized();
-        let mesh = build_pond_mesh_data(0, 0, 32.0, 32, &noise, &settings);
+        let mesh = build_pond_mesh_data(0, 0, 32.0, 32, 4.0, &noise, &settings);
         for vertex in &mesh.vertices {
             assert!((vertex[1] - mesh.water_level).abs() < 1e-6);
         }
@@ -243,7 +255,7 @@ mod tests {
         let noise = ValueNoise2::new(17);
         let mut settings = WaterSettings::default();
         settings.pond_enabled = false;
-        let mesh = build_pond_mesh_data(0, 0, 32.0, 32, &noise, &settings);
+        let mesh = build_pond_mesh_data(0, 0, 32.0, 32, 4.0, &noise, &settings);
         assert!(mesh.vertices.is_empty());
         assert!(mesh.indices.is_empty());
     }
@@ -254,7 +266,7 @@ mod tests {
         let mut settings = WaterSettings::default();
         settings.pond_density = 0.0;
         let settings = settings.sanitized();
-        let mesh = build_pond_mesh_data(1000, 1000, 32.0, 32, &noise, &settings);
+        let mesh = build_pond_mesh_data(1000, 1000, 32.0, 32, 4.0, &noise, &settings);
         assert!(mesh.vertices.is_empty());
         assert!(mesh.indices.is_empty());
     }
@@ -267,7 +279,7 @@ mod tests {
         settings.pond_center_jitter = 0.0;
         settings.pond_warp_strength = 0.0;
         let settings = settings.sanitized();
-        let mesh = build_pond_mesh_data(0, 0, 32.0, 32, &noise, &settings);
+        let mesh = build_pond_mesh_data(0, 0, 32.0, 32, 4.0, &noise, &settings);
         if !mesh.vertices.is_empty() {
             let vertex_count = mesh.vertices.len();
             let index_count = mesh.indices.len();
@@ -306,13 +318,13 @@ mod tests {
         assert!(!chunk00_centers.is_empty(), "expected ponds in chunk (0,0)");
 
         // Chunk (0,0) should generate geometry for its ponds.
-        let mesh_00 = build_pond_mesh_data(0, 0, 32.0, 32, &noise, &settings);
+        let mesh_00 = build_pond_mesh_data(0, 0, 32.0, 32, 4.0, &noise, &settings);
         assert!(!mesh_00.vertices.is_empty());
 
         // Chunk (1,0) spans [16, 48) x [-16, 16). The ponds found above have centers
         // in [-16, 16) x [-16, 16), so chunk (1,0) should NOT generate them.
         // Chunk (1,0) may generate its own ponds (centers in [16, 48)), which is fine.
-        let mesh_10 = build_pond_mesh_data(1, 0, 32.0, 32, &noise, &settings);
+        let mesh_10 = build_pond_mesh_data(1, 0, 32.0, 32, 4.0, &noise, &settings);
         for (cx, cz) in &chunk00_centers {
             let local_x = cx - 32.0;
             let local_z = cz;
@@ -335,7 +347,7 @@ mod tests {
         settings.pond_warp_strength = 0.0;
         settings.pond_warp_scale = 0.2;
         let settings = settings.sanitized();
-        let mesh = build_pond_mesh_data(0, 0, 32.0, 32, &noise, &settings);
+        let mesh = build_pond_mesh_data(0, 0, 32.0, 32, 4.0, &noise, &settings);
 
         if !mesh.vertices.is_empty() {
             // Every vertex must be at water level and have alpha in [0, 1].
@@ -360,9 +372,9 @@ mod tests {
         settings.pond_center_jitter = 0.0;
         settings.pond_warp_strength = 0.0;
         let settings = settings.sanitized();
+        let first = build_pond_mesh_data(3, -2, 32.0, 32, 4.0, &noise, &settings);
 
-        let first = build_pond_mesh_data(3, -2, 32.0, 32, &noise, &settings);
-        let second = build_pond_mesh_data(3, -2, 32.0, 32, &noise, &settings);
+        let second = build_pond_mesh_data(3, -2, 32.0, 32, 4.0, &noise, &settings);
 
         assert_eq!(first.vertices, second.vertices);
         assert_eq!(first.colors, second.colors);
@@ -408,7 +420,7 @@ mod tests {
         let (world_x, world_z) = center_world.expect("expected pond near origin");
 
         // Chunk (0,0): local should equal world - 0 = world.
-        let mesh = build_pond_mesh_data(0, 0, size, 32, &noise, &settings);
+        let mesh = build_pond_mesh_data(0, 0, size, 32, 4.0, &noise, &settings);
         assert!(!mesh.vertices.is_empty());
         let found = mesh
             .vertices
@@ -452,7 +464,7 @@ mod tests {
         let chunk_center_z: f64 = 0.0;
 
         // Chunk (-1, 0): center = (-56, 0), span [-84, -28) x [-28, 28).
-        let mesh = build_pond_mesh_data(-1, 0, size, 32, &noise, &settings);
+        let mesh = build_pond_mesh_data(-1, 0, size, 32, 4.0, &noise, &settings);
 
         if mesh.vertices.is_empty() {
             return;
@@ -515,7 +527,7 @@ mod tests {
         let chunk_center_z: f64 = -1.0 * size as f64;
 
         // Chunk (2, -1): center = (112, -56), span [84, 140) x [-84, -28).
-        let mesh = build_pond_mesh_data(2, -1, size, 32, &noise, &settings);
+        let mesh = build_pond_mesh_data(2, -1, size, 32, 4.0, &noise, &settings);
 
         if mesh.vertices.is_empty() {
             return;

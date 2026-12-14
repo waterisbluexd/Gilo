@@ -78,6 +78,7 @@ pub fn full_result(
         mesh_data_micros: 0,
         profiled: false,
         pond_only: false,
+        resolution: 128,
         mesh: Some(Arc::new(test_mesh())),
         pond_mesh_data: pond_data,
     }
@@ -99,6 +100,7 @@ pub fn pond_only_result(
         mesh_data_micros: 0,
         profiled: false,
         pond_only: true,
+        resolution: 128,
         mesh: None,
         pond_mesh_data: pond_data,
     }
@@ -114,6 +116,7 @@ pub fn failed_result(seed: u32, x: i32, z: i32, revision: u64) -> GenerationResu
         mesh_data_micros: 0,
         profiled: false,
         pond_only: false,
+        resolution: 128,
         mesh: None,
         pond_mesh_data: None,
     }

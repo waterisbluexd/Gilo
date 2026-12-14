@@ -58,6 +58,24 @@ pub struct GiloChunkManager {
     #[export]
     max_stream_radius_chunks: i64,
     #[export]
+    /// Enable LOD resolution based on camera zoom.
+    lod_enabled: bool,
+    #[export]
+    /// Target pixel spacing between adjacent vertices (lower = higher res).
+    lod_target_spacing_px: f64,
+    #[export]
+    /// Minimum LOD resolution (power of two).
+    lod_min_resolution: i64,
+    #[export]
+    /// Hysteresis band to prevent flapping around LOD thresholds.
+    lod_hysteresis: f64,
+    #[export]
+    /// Vertical skirt depth added to chunk edges to hide LOD seams.
+    lod_skirt_depth: f64,
+    #[export]
+    /// Maximum required chunks (0 = unlimited). If > 0, keep nearest N to centre.
+    max_required_chunks: i64,
+    #[export]
     config: Option<Gd<GiloTerrainConfig>>,
     #[export]
     profiling_enabled: bool,
@@ -89,7 +107,7 @@ pub struct GiloChunkManager {
     fill_started: Option<Instant>,
     last_fill_micros: u128,
     // Throttle key: reuse the required set when the frustum bounds,
-    // settings, revision, and chunk size are unchanged.
+    // settings, revision, chunk size, or LOD resolution are unchanged.
     last_required_key: Option<RequiredKey>,
     // Cached visible chunk list from the last required-set rebuild, used to
     // evaluate fill-timer completion on throttled frames.
@@ -97,6 +115,8 @@ pub struct GiloChunkManager {
     // Set when the required set was rebuilt, a result was applied,
     // an upload was popped, or plan_and_submit reported queue_full last time.
     schedule_dirty: bool,
+    // Current LOD resolution computed from camera zoom.
+    lod_resolution: usize,
 }
 
 #[godot_api]
@@ -118,6 +138,18 @@ impl INode3D for GiloChunkManager {
             cache_capacity_chunks: 64,
             view_margin_chunks: 1,
             max_stream_radius_chunks: 48,
+            // Enable LOD resolution based on camera zoom.
+            lod_enabled: true,
+            // Target pixel spacing between adjacent vertices (lower = higher res).
+            lod_target_spacing_px: 16.0,
+            // Minimum LOD resolution (power of two).
+            lod_min_resolution: 4,
+            // Hysteresis band to prevent flapping around LOD thresholds.
+            lod_hysteresis: 0.12,
+            // Vertical skirt depth added to chunk edges to hide LOD seams.
+            lod_skirt_depth: 1.5,
+            // Maximum required chunks (0 = unlimited).
+            max_required_chunks: 0,
             config: None,
             profiling_enabled: false,
             workers: None,
@@ -150,6 +182,7 @@ impl INode3D for GiloChunkManager {
             last_required_key: None,
             last_visible: None,
             schedule_dirty: true,
+            lod_resolution: crate::terrain::generator::DEFAULT_CHUNK_RESOLUTION,
         }
     }
 
@@ -327,6 +360,36 @@ impl GiloChunkManager {
                 / 1000.0)
                 .to_variant(),
         );
+        // LOD panel fields
+        stats.set("lod_resolution", &(self.lod_resolution as i64).to_variant());
+        let vertex_spacing_world = if self.lod_resolution > 0 {
+            self.active_chunk_config.size as f32 / self.lod_resolution as f32
+        } else {
+            0.0
+        };
+        stats.set(
+            "vertex_spacing_world",
+            &(vertex_spacing_world as f64).to_variant(),
+        );
+        let px_per_unit = self
+            .camera()
+            .map(|c| self.compute_px_per_unit(&c))
+            .unwrap_or(1.0);
+        stats.set(
+            "vertex_spacing_px",
+            &(vertex_spacing_world * px_per_unit).to_variant(),
+        );
+        // Count loaded chunks per resolution
+        let mut lod_histogram: std::collections::HashMap<usize, usize> =
+            std::collections::HashMap::new();
+        for key in self.loaded.keys() {
+            *lod_histogram.entry(key.chunk_resolution).or_insert(0) += 1;
+        }
+        let mut lod_entries: Vec<(usize, usize)> = lod_histogram.into_iter().collect();
+        lod_entries.sort_by_key(|(res, _)| *res);
+        for (res, count) in lod_entries {
+            stats.set(&format!("lod_chunks_{res}"), &(count as i64).to_variant());
+        }
         stats
     }
 }

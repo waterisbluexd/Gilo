@@ -20,6 +20,7 @@ pub struct RequiredKeyParams {
     pub settings_signature: u64,
     pub terrain_min_height_bits: u32,
     pub terrain_max_height_bits: u32,
+    pub lod_resolution: usize,
 }
 
 /// Lightweight key describing the factors that determine the required chunk set.
@@ -38,6 +39,7 @@ pub struct RequiredKey {
     pub settings_signature: u64,
     pub terrain_min_height_bits: u32,
     pub terrain_max_height_bits: u32,
+    pub lod_resolution: usize,
 }
 
 impl RequiredKey {
@@ -56,6 +58,7 @@ impl RequiredKey {
             settings_signature: params.settings_signature,
             terrain_min_height_bits: params.terrain_min_height_bits,
             terrain_max_height_bits: params.terrain_max_height_bits,
+            lod_resolution: params.lod_resolution,
         }
     }
 
@@ -71,6 +74,7 @@ impl RequiredKey {
         max_radius: i32,
         revision: u64,
         settings_signature: u64,
+        lod_resolution: usize,
     ) -> Self {
         let bounds = chunk_ranges(
             camera,
@@ -89,12 +93,17 @@ impl RequiredKey {
             settings_signature,
             terrain_min_height_bits: terrain_min_height.to_bits(),
             terrain_max_height_bits: terrain_max_height.to_bits(),
+            lod_resolution,
         })
     }
 }
 
 impl GiloChunkManager {
-    pub(super) fn required_chunks(&self, camera: &Gd<Camera3D>) -> HashSet<ChunkKey> {
+    pub(super) fn required_chunks(
+        &self,
+        camera: &Gd<Camera3D>,
+        lod_resolution: usize,
+    ) -> HashSet<ChunkKey> {
         let chunk_size = self.active_chunk_config.size as f32;
         let margin = self.view_margin_chunks.clamp(0, 8) as i32;
         let max_radius = self.max_stream_radius_chunks.clamp(1, 64) as i32;
@@ -107,17 +116,22 @@ impl GiloChunkManager {
             max_radius,
             self.generation_revision,
             self.settings_signature,
+            lod_resolution,
         );
         let mut required = HashSet::new();
         for z in key.min_z..=key.max_z {
             for x in key.min_x..=key.max_x {
-                required.insert(self.key(x, z));
+                required.insert(self.key(x, z, lod_resolution));
             }
         }
         required
     }
 
-    pub(super) fn visible_chunks(&self, camera: &Gd<Camera3D>) -> Vec<ChunkKey> {
+    pub(super) fn visible_chunks(
+        &self,
+        camera: &Gd<Camera3D>,
+        lod_resolution: usize,
+    ) -> Vec<ChunkKey> {
         let chunk_size = self.active_chunk_config.size as f32;
         let max_radius = self.max_stream_radius_chunks.clamp(1, 64) as i32;
         let (min_x, max_x, min_z, max_z) = chunk_ranges(
@@ -131,7 +145,7 @@ impl GiloChunkManager {
         let mut visible = Vec::new();
         for z in min_z..=max_z {
             for x in min_x..=max_x {
-                let key = self.key(x, z);
+                let key = self.key(x, z, lod_resolution);
                 if self.required.iter().any(|k| *k == key) {
                     visible.push(key);
                 }
@@ -176,6 +190,11 @@ impl GiloChunkManager {
 
     pub(super) fn find_obsolete(&self) -> Vec<ChunkKey> {
         let required_bounds = self.required_bounds();
+        let required_coords: std::collections::HashSet<(i32, i32)> = self
+            .required
+            .iter()
+            .map(|k| (k.coord.x, k.coord.z))
+            .collect();
         self.loaded
             .keys()
             .filter(|key| {
@@ -188,10 +207,11 @@ impl GiloChunkManager {
                     });
                 let configuration_mismatch = key.seed != self.active_seed
                     || key.settings != self.settings_signature
-                    || key.chunk_size_bits != self.active_chunk_config.size.to_bits()
-                    || key.chunk_resolution != self.active_chunk_config.resolution;
-                !self.required.iter().any(|k| *k == **key)
-                    && (configuration_mismatch || outside_retention)
+                    || key.chunk_size_bits != self.active_chunk_config.size.to_bits();
+                // Resolution differences are OK if coord is still required;
+                // attach_mesh will replace the older mesh at the same coord.
+                let coord_not_required = !required_coords.contains(&(key.coord.x, key.coord.z));
+                !coord_not_required && (configuration_mismatch || outside_retention)
             })
             .copied()
             .collect()
