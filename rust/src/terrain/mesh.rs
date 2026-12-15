@@ -125,40 +125,40 @@ pub fn build_mesh_data(data: &TerrainData, skirt_depth: f32) -> MeshData {
             uv2.push(uv2[idx]);
         }
 
-        // Top edge quads (outward -Z): a -> b_skirt -> a_skirt, a -> b -> b_skirt
+        // Top edge quads (outward -Z): a -> a_skirt -> b_skirt, a -> b_skirt -> b
         for col in 0..resolution {
             let a = col as i32;
             let b = a + 1;
             let a_skirt = skirt_start + col as i32;
             let b_skirt = a_skirt + 1;
-            indices.extend_from_slice(&[a, b_skirt, a_skirt, a, b, b_skirt]);
+            indices.extend_from_slice(&[a, a_skirt, b_skirt, a, b_skirt, b]);
         }
 
-        // Bottom edge quads (outward +Z): a -> a_skirt -> b_skirt, a -> b_skirt -> b
+        // Bottom edge quads (outward +Z): a -> b_skirt -> a_skirt, a -> b -> b_skirt
         for col in 0..resolution {
             let a = (resolution * side + col) as i32;
             let b = a + 1;
             let a_skirt = bottom_skirt_start + col as i32;
             let b_skirt = a_skirt + 1;
-            indices.extend_from_slice(&[a, a_skirt, b_skirt, a, b_skirt, b]);
+            indices.extend_from_slice(&[a, b_skirt, a_skirt, a, b, b_skirt]);
         }
 
-        // Left edge quads (outward -X): a -> a_skirt -> b_skirt, a -> b_skirt -> b
+        // Left edge quads (outward -X): a -> b_skirt -> a_skirt, a -> b -> b_skirt
         for row in 0..resolution {
             let a = (row * side) as i32;
             let b = ((row + 1) * side) as i32;
             let a_skirt = left_skirt_start + row as i32;
             let b_skirt = a_skirt + 1;
-            indices.extend_from_slice(&[a, a_skirt, b_skirt, a, b_skirt, b]);
+            indices.extend_from_slice(&[a, b_skirt, a_skirt, a, b, b_skirt]);
         }
 
-        // Right edge quads (outward +X): a -> b_skirt -> a_skirt, a -> b -> b_skirt
+        // Right edge quads (outward +X): a -> b_skirt -> a_skirt, a -> b_skirt -> b
         for row in 0..resolution {
             let a = (row * side + resolution) as i32;
             let b = ((row + 1) * side + resolution) as i32;
             let a_skirt = right_skirt_start + row as i32;
             let b_skirt = a_skirt + 1;
-            indices.extend_from_slice(&[a, b_skirt, a_skirt, a, b, b_skirt]);
+            indices.extend_from_slice(&[a, b_skirt, a_skirt, a, b_skirt, b]);
         }
     }
 
@@ -368,7 +368,7 @@ mod tests {
 
         let skirt_start = side * side;
 
-        // Helper to compute triangle normal
+        // Helper to compute triangle right-hand cross normal
         let tri_normal = |v0: &[f32; 3], v1: &[f32; 3], v2: &[f32; 3]| -> [f32; 3] {
             let e1 = [v1[0] - v0[0], v1[1] - v0[1], v1[2] - v0[2]];
             let e2 = [v2[0] - v0[0], v2[1] - v0[1], v2[2] - v0[2]];
@@ -378,43 +378,27 @@ mod tests {
                 e1[0] * e2[1] - e1[1] * e2[0],
             ]
         };
-        let _dot = |a: &[f32; 3], b: &[f32; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+        // Derive convention from the grid: the first main-grid triangle's right-hand
+        // cross normal should point -Y (visible side = -cross = +Y, facing upward).
+        let a = mesh.vertices[0];
+        let b = mesh.vertices[1];
+        let d = mesh.vertices[side];
+        let n_grid = tri_normal(&a, &b, &d);
+        assert!(
+            n_grid[1] < 0.0,
+            "grid triangle normal Y should be negative (visible side = -cross), got {}",
+            n_grid[1]
+        );
 
-        // Top edge: outward -Z, normal should have negative Z
+        // For skirt triangles, the right-hand cross normal must point INWARD
+        // (opposite of the outward direction), so that the visible side faces outward.
+        // dot(-cross, outward) > 0  <=>  dot(cross, outward) < 0
+
+        // Top edge: outward = -Z, so cross normal Z should be > 0 (pointing +Z = inward)
         for col in 0..resolution {
             let a = col as usize;
             let b = a + 1;
             let a_skirt = skirt_start + col;
-            let b_skirt = a_skirt + 1;
-            // Triangle 1: a -> b_skirt -> a_skirt
-            let n1 = tri_normal(
-                &mesh.vertices[a],
-                &mesh.vertices[b_skirt],
-                &mesh.vertices[a_skirt],
-            );
-            assert!(
-                n1[2] < 0.0,
-                "top edge tri1 normal Z should be negative, got {}",
-                n1[2]
-            );
-            // Triangle 2: a -> b -> b_skirt
-            let n2 = tri_normal(
-                &mesh.vertices[a],
-                &mesh.vertices[b],
-                &mesh.vertices[b_skirt],
-            );
-            assert!(
-                n2[2] < 0.0,
-                "top edge tri2 normal Z should be negative, got {}",
-                n2[2]
-            );
-        }
-
-        // Bottom edge: outward +Z, normal should have positive Z
-        for col in 0..resolution {
-            let a = (resolution * side + col) as usize;
-            let b = a + 1;
-            let a_skirt = skirt_start + side + col;
             let b_skirt = a_skirt + 1;
             // Triangle 1: a -> a_skirt -> b_skirt
             let n1 = tri_normal(
@@ -424,7 +408,7 @@ mod tests {
             );
             assert!(
                 n1[2] > 0.0,
-                "bottom edge tri1 normal Z should be positive, got {}",
+                "top edge tri1 normal Z should be positive (inward), got {}",
                 n1[2]
             );
             // Triangle 2: a -> b_skirt -> b
@@ -435,46 +419,46 @@ mod tests {
             );
             assert!(
                 n2[2] > 0.0,
-                "bottom edge tri2 normal Z should be positive, got {}",
+                "top edge tri2 normal Z should be positive (inward), got {}",
                 n2[2]
             );
         }
 
-        // Left edge: outward -X, normal should have negative X
+        // Bottom edge: outward = +Z, so cross normal Z should be < 0 (pointing -Z = inward)
+        for col in 0..resolution {
+            let a = (resolution * side + col) as usize;
+            let b = a + 1;
+            let a_skirt = skirt_start + side + col;
+            let b_skirt = a_skirt + 1;
+            // Triangle 1: a -> b_skirt -> a_skirt
+            let n1 = tri_normal(
+                &mesh.vertices[a],
+                &mesh.vertices[b_skirt],
+                &mesh.vertices[a_skirt],
+            );
+            assert!(
+                n1[2] < 0.0,
+                "bottom edge tri1 normal Z should be negative (inward), got {}",
+                n1[2]
+            );
+            // Triangle 2: a -> b -> b_skirt
+            let n2 = tri_normal(
+                &mesh.vertices[a],
+                &mesh.vertices[b],
+                &mesh.vertices[b_skirt],
+            );
+            assert!(
+                n2[2] < 0.0,
+                "bottom edge tri2 normal Z should be negative (inward), got {}",
+                n2[2]
+            );
+        }
+
+        // Left edge: outward = -X, so cross normal X should be > 0 (pointing +X = inward)
         for row in 0..resolution {
             let a = (row * side) as usize;
             let b = ((row + 1) * side) as usize;
             let a_skirt = skirt_start + 2 * side + row;
-            let b_skirt = a_skirt + 1;
-            // Triangle 1: a -> a_skirt -> b_skirt
-            let n1 = tri_normal(
-                &mesh.vertices[a],
-                &mesh.vertices[a_skirt],
-                &mesh.vertices[b_skirt],
-            );
-            assert!(
-                n1[0] < 0.0,
-                "left edge tri1 normal X should be negative, got {}",
-                n1[0]
-            );
-            // Triangle 2: a -> b_skirt -> b
-            let n2 = tri_normal(
-                &mesh.vertices[a],
-                &mesh.vertices[b_skirt],
-                &mesh.vertices[b],
-            );
-            assert!(
-                n2[0] < 0.0,
-                "left edge tri2 normal X should be negative, got {}",
-                n2[0]
-            );
-        }
-
-        // Right edge: outward +X, normal should have positive X
-        for row in 0..resolution {
-            let a = (row * side + resolution) as usize;
-            let b = ((row + 1) * side + resolution) as usize;
-            let a_skirt = skirt_start + 3 * side + row;
             let b_skirt = a_skirt + 1;
             // Triangle 1: a -> b_skirt -> a_skirt
             let n1 = tri_normal(
@@ -484,7 +468,7 @@ mod tests {
             );
             assert!(
                 n1[0] > 0.0,
-                "right edge tri1 normal X should be positive, got {}",
+                "left edge tri1 normal X should be positive (inward), got {}",
                 n1[0]
             );
             // Triangle 2: a -> b -> b_skirt
@@ -495,9 +479,89 @@ mod tests {
             );
             assert!(
                 n2[0] > 0.0,
-                "right edge tri2 normal X should be positive, got {}",
-                n2[2]
+                "left edge tri2 normal X should be positive (inward), got {}",
+                n2[0]
             );
+        }
+
+        // Right edge: outward = +X, so cross normal X should be < 0 (pointing -X = inward)
+        for row in 0..resolution {
+            let a = (row * side + resolution) as usize;
+            let b = ((row + 1) * side + resolution) as usize;
+            let a_skirt = skirt_start + 3 * side + row;
+            let b_skirt = a_skirt + 1;
+            // Triangle 1: a -> a_skirt -> b_skirt
+            let n1 = tri_normal(
+                &mesh.vertices[a],
+                &mesh.vertices[a_skirt],
+                &mesh.vertices[b_skirt],
+            );
+            assert!(
+                n1[0] < 0.0,
+                "right edge tri1 normal X should be negative (inward), got {}",
+                n1[0]
+            );
+            // Triangle 2: a -> b_skirt -> b
+            let n2 = tri_normal(
+                &mesh.vertices[a],
+                &mesh.vertices[b_skirt],
+                &mesh.vertices[b],
+            );
+            assert!(
+                n2[0] < 0.0,
+                "right edge tri2 normal X should be negative (inward), got {}",
+                n2[0]
+            );
+        }
+    }
+
+    #[test]
+    fn skirt_triangles_non_degenerate() {
+        let resolution = 8;
+        let side = resolution + 1;
+        let config = ChunkConfig {
+            size: 32.0,
+            resolution,
+            skirt_depth: 2.0,
+        };
+        let terrain = generate_with_config(9, 0, 0, &TerrainSettings::default(), config);
+        let mesh = build_mesh_data(&terrain, config.skirt_depth);
+
+        let skirt_start = side * side;
+
+        // Verify every skirt triangle has non-zero area
+        for edge in 0..4usize {
+            for i in 0..resolution {
+                let tri = match edge {
+                    0 => [skirt_start + i, skirt_start + i + 1, i],
+                    1 => [
+                        resolution * side + i,
+                        skirt_start + side + i,
+                        skirt_start + side + i + 1,
+                    ],
+                    2 => [i * side, skirt_start + 2 * side + i, skirt_start + 2 * side + i + 1],
+                    _ => [
+                        i * side + resolution,
+                        skirt_start + 3 * side + i,
+                        skirt_start + 3 * side + i + 1,
+                    ],
+                };
+                let v0 = mesh.vertices[tri[0]];
+                let v1 = mesh.vertices[tri[1]];
+                let v2 = mesh.vertices[tri[2]];
+                let e1 = [v1[0] - v0[0], v1[1] - v0[1], v1[2] - v0[2]];
+                let e2 = [v2[0] - v0[0], v2[1] - v0[1], v2[2] - v0[2]];
+                let cross_x = e1[1] * e2[2] - e1[2] * e2[1];
+                let cross_y = e1[2] * e2[0] - e1[0] * e2[2];
+                let cross_z = e1[0] * e2[1] - e1[1] * e2[0];
+                let area_sq = cross_x * cross_x + cross_y * cross_y + cross_z * cross_z;
+                assert!(
+                    area_sq > f32::EPSILON * f32::EPSILON,
+                    "skirt triangle at edge {} i {} is degenerate",
+                    edge,
+                    i
+                );
+            }
         }
     }
 
