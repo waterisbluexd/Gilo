@@ -73,6 +73,13 @@ func _update_stats() -> void:
 		], col_value,
 		"Loaded", "%d" % int(terrain_stats.get("loaded_chunks", 0)), col_value
 	)
+	main += _pair_row(
+		"Camera zoom", "%.1f units" % float(terrain_stats.get("camera_zoom", 0.0)), col_value,
+		"Current LOD", "Level %d (%d)" % [
+			int(terrain_stats.get("lod_level", 0)),
+			int(terrain_stats.get("lod_resolution", 0))
+		], col_value,
+	)
 
 	var queued := int(terrain_stats.get("queued_jobs", 0))
 	var generating := int(terrain_stats.get("generating_chunks", 0))

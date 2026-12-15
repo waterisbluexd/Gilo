@@ -410,6 +410,20 @@ impl GiloChunkManager {
         for (res, count) in lod_entries {
             stats.set(&format!("lod_chunks_{res}"), &(count as i64).to_variant());
         }
+
+        // Camera zoom (orthographic size in world units).
+        let camera_zoom = self.camera().map(|c| c.get_size()).unwrap_or(0.0);
+        stats.set("camera_zoom", &(camera_zoom as f64).to_variant());
+
+        // Current LOD level: 1 = high (128), 2 = medium (64), 3 = far (32).
+        let lod_level = match self.lod_resolution {
+            128 => 1,
+            64 => 2,
+            32 => 3,
+            _ => 0,
+        };
+        stats.set("lod_level", &(lod_level as i64).to_variant());
+
         stats
     }
 }
