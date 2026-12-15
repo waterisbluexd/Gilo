@@ -42,7 +42,8 @@ impl GiloChunkManager {
         let revision = self.generation_revision;
         let chunk_size = self.active_chunk_config.size as f32;
 
-        // Compute LOD resolution from camera zoom.
+        // Compute LOD resolution from camera zoom. Exactly three tiers:
+        // base_res, base_res/2, base_res/4.
         let lod_resolution = if self.lod_enabled {
             // Horizontal pixels per world unit: viewport width px / visible width units.
             let viewport = camera.get_viewport();
@@ -67,18 +68,13 @@ impl GiloChunkManager {
             crate::terrain::streaming::lod::lod_resolution(
                 px_per_unit,
                 chunk_size,
-                self.active_chunk_config
-                    .resolution
-                    .max(self.lod_min_resolution as usize),
-                self.lod_min_resolution as usize,
+                self.active_chunk_config.resolution,
                 self.lod_target_spacing_px as f32,
                 self.lod_hysteresis as f32,
                 Some(self.lod_resolution),
             )
         } else {
-            self.active_chunk_config
-                .resolution
-                .max(self.lod_min_resolution as usize)
+            self.active_chunk_config.resolution
         };
         self.lod_resolution = lod_resolution;
 

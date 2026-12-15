@@ -14,7 +14,7 @@ pub use config::{
 use std::time::Instant;
 
 use height::sample_height_grid;
-use normals::normal_and_curvature;
+use normals::edge_curvature_from_grid;
 use sampler::WorldSampler;
 use shadows::{build_shadow_grid, sample_shadow_grid};
 
@@ -73,8 +73,24 @@ pub fn generate_with_config(
             let world_x = origin_x + column as f64 * spacing;
             let index = (row + 2) * padded_side + column + 2;
             let height = padded_heights[index];
-            let (normal, edge_curvature) =
-                normal_and_curvature(&padded_heights, padded_side, index, spacing);
+
+            // Compute smooth normal from the continuous height function using the
+            // sampler. Finite differences on the coarse height grid produce faceted
+            // normals at low LOD; sampling the analytic height function gives smooth
+            // normals at any resolution.
+            let epsilon = spacing * 0.25;
+            let h_dx = (sampler.height(world_x + epsilon, world_z, &settings)
+                - sampler.height(world_x - epsilon, world_z, &settings))
+                / (2.0 * epsilon);
+            let h_dz = (sampler.height(world_x, world_z + epsilon, &settings)
+                - sampler.height(world_x, world_z - epsilon, &settings))
+                / (2.0 * epsilon);
+            let inverse_length = (h_dx * h_dx + 1.0 + h_dz * h_dz).sqrt().recip();
+            let normal = [
+                (-h_dx as f32) * (inverse_length as f32),
+                inverse_length as f32,
+                (-h_dz as f32) * (inverse_length as f32),
+            ];
 
             min_height = min_height.min(height);
             max_height = max_height.max(height);
@@ -90,7 +106,7 @@ pub fn generate_with_config(
             let weight_start = (row * side + column) * biome_count;
             let weights = &vertex_weights[weight_start..weight_start + biome_count];
             let mut material = sampler.surface_data(world_x, world_z, &settings, weights);
-            material[3] = edge_curvature;
+            material[3] = edge_curvature_from_grid(&padded_heights, padded_side, index, spacing);
             appearance.push(sampler.appearance(
                 &settings,
                 weights,
@@ -98,10 +114,13 @@ pub fn generate_with_config(
                 normal,
                 shadow,
                 height,
-                edge_curvature,
+                edge_curvature_from_grid(&padded_heights, padded_side, index, spacing),
             ));
             surface_data.push(material);
-            surface_aux.push([shadow, edge_curvature]);
+            surface_aux.push([
+                shadow,
+                edge_curvature_from_grid(&padded_heights, padded_side, index, spacing),
+            ]);
         }
     }
 

@@ -142,8 +142,10 @@ impl INode3D for GiloChunkManager {
             lod_enabled: true,
             // Target pixel spacing between adjacent vertices (lower = higher res).
             lod_target_spacing_px: 16.0,
-            // Minimum LOD resolution (power of two).
-            lod_min_resolution: 4,
+            // Minimum LOD resolution (power of two). Not directly used by
+            // lod_resolution (which derives base_res/4 from base_res), kept
+            // for API compatibility.
+            lod_min_resolution: 32,
             // Hysteresis band to prevent flapping around LOD thresholds.
             lod_hysteresis: 0.12,
             // Vertical skirt depth added to chunk edges to hide LOD seams.

@@ -4,15 +4,15 @@ render_mode unshaded, cull_back;
 
 uniform vec3 light_dir = vec3(-0.45, 0.62, -0.55);
 uniform float edge_light : hint_range(0.0, 1.0, 0.01) = 0.70;
-uniform float grass_broad_scale : hint_range(0.01, 1.0, 0.01) = 0.14;
-uniform float grass_broad_strength : hint_range(0.0, 0.4, 0.01) = 0.18;
-uniform float grass_medium_scale : hint_range(0.05, 3.0, 0.05) = 0.65;
-uniform float grass_medium_strength : hint_range(0.0, 0.25, 0.005) = 0.07;
-uniform float grass_fine_scale : hint_range(0.1, 8.0, 0.1) = 2.4;
-uniform float grass_fine_strength : hint_range(0.0, 0.1, 0.005) = 0.025;
-uniform float grass_domain_warp : hint_range(0.0, 2.0, 0.05) = 0.35;
-uniform float grass_contrast : hint_range(0.0, 2.0, 0.05) = 1.0;
-uniform float dither_influence : hint_range(0.0, 0.5, 0.01) = 0.22;
+uniform float grass_broad_scale : hint_range(0.01, 1.0, 0.01) = 0.10;
+uniform float grass_broad_strength : hint_range(0.0, 0.4, 0.01) = 0.25;
+uniform float grass_medium_scale : hint_range(0.05, 3.0, 0.05) = 0.55;
+uniform float grass_medium_strength : hint_range(0.0, 0.25, 0.005) = 0.05;
+uniform float grass_fine_scale : hint_range(0.1, 8.0, 0.1) = 3.0;
+uniform float grass_fine_strength : hint_range(0.0, 0.1, 0.005) = 0.01;
+uniform float grass_domain_warp : hint_range(0.0, 2.0, 0.05) = 0.55;
+uniform float grass_contrast : hint_range(0.0, 2.0, 0.05) = 1.25;
+uniform float dither_influence : hint_range(0.0, 0.5, 0.01) = 0.18;
 
 varying vec3 world_position;
 varying vec3 world_normal;
@@ -47,9 +47,9 @@ void fragment() {
 	vec2 grass_position = world_position.xz;
 	float warp = vn(vec3(grass_position * grass_broad_scale * 0.45, seed_off.y + 31.7));
 	grass_position += vec2(warp - 0.5, 0.5 - warp) * grass_domain_warp;
-	float broad_grass = grass_patch(vn(vec3(grass_position * grass_broad_scale, seed_off.x + 11.3)), 0.39, 0.68);
-	float medium_grass = grass_patch(vn(vec3(grass_position * grass_medium_scale, seed_off.y + 23.9)), 0.46, 0.75);
-	float fine_grass = grass_patch(vn(vec3(grass_position * grass_fine_scale, seed_off.z + 47.1)), 0.43, 0.76);
+	float broad_grass = grass_patch(vn(vec3(grass_position * grass_broad_scale, seed_off.x + 11.3)), 0.35, 0.70);
+	float medium_grass = grass_patch(vn(vec3(grass_position * grass_medium_scale, seed_off.y + 23.9)), 0.40, 0.70);
+	float fine_grass = grass_patch(vn(vec3(grass_position * grass_fine_scale, seed_off.z + 47.1)), 0.35, 0.72);
 	float grass_variation = broad_grass * grass_broad_strength;
 	grass_variation += medium_grass * grass_medium_strength;
 	grass_variation += fine_grass * grass_fine_strength;
