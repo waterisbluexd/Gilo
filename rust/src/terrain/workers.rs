@@ -272,6 +272,7 @@ fn worker_loop(queue: Arc<SharedQueue>, results: mpsc::Sender<GenerationResult>)
                     4.0,
                     &noise,
                     &job.settings.water,
+                    &|_, _| job.settings.water.water_level as f32,
                 );
                 (0, 0, None, Some(pond_data))
             } else {
@@ -296,6 +297,15 @@ fn worker_loop(queue: Arc<SharedQueue>, results: mpsc::Sender<GenerationResult>)
                     4.0,
                     &noise,
                     &job.settings.water,
+                    &|world_x, world_z| {
+                        let half = data.size as f64 * 0.5;
+                        let spacing = data.size as f64 / data.resolution as f64;
+                        let col = ((world_x + half) / spacing).round() as i64;
+                        let row = ((world_z + half) / spacing).round() as i64;
+                        let col = col.clamp(0, data.resolution as i64 - 1);
+                        let row = row.clamp(0, data.resolution as i64 - 1);
+                        data.heights[(row as usize) * data.resolution + (col as usize)]
+                    },
                 );
                 (
                     data.generation_micros,

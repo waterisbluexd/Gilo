@@ -153,7 +153,9 @@ pub fn pond_with_vertices() -> PondMeshData {
         vertices: vec![[0.0; 3], [1.0; 3], [2.0; 3]],
         colors: vec![[0.0; 4], [0.0; 4], [0.0; 4]],
         indices: vec![0, 1, 2],
+        uvs: vec![[0.0, 1.0], [1.0, 1.0], [0.5, 1.0]],
         water_level: 0.0,
+        far_pond: false,
     }
 }
 
@@ -163,6 +165,8 @@ pub fn pond_empty() -> PondMeshData {
         vertices: Vec::new(),
         colors: Vec::new(),
         indices: Vec::new(),
+        uvs: Vec::new(),
         water_level: 0.0,
+        far_pond: false,
     }
 }
