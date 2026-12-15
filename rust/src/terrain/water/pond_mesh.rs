@@ -106,13 +106,13 @@ pub fn build_pond_mesh_data(
 
             let center_index = vertices.len() as i32;
 
-                let y = if is_far_pond {
-                    let ground_h = height_sampler(center_world_x, center_world_z);
-                    let lift = 0.05 + 0.1 * spacing;
-                    ground_h + lift
-                } else {
-                    water_level
-                };
+            let y = if is_far_pond {
+                let ground_h = height_sampler(center_world_x, center_world_z);
+                let lift = 0.05 + 0.1 * spacing;
+                ground_h + lift
+            } else {
+                water_level
+            };
 
             vertices.push([
                 center_world_x as f32 - origin_x,
@@ -216,10 +216,7 @@ pub fn pack_pond_mesh_arrays(data: &PondMeshData) -> Array<Variant> {
         &packed_vertices.to_variant(),
     );
     arrays.set(ArrayType::COLOR.ord() as usize, &packed_colors.to_variant());
-    arrays.set(
-        ArrayType::TEX_UV.ord() as usize,
-        &packed_uvs.to_variant(),
-    );
+    arrays.set(ArrayType::TEX_UV.ord() as usize, &packed_uvs.to_variant());
     arrays.set(
         ArrayType::INDEX.ord() as usize,
         &packed_indices.to_variant(),
@@ -604,7 +601,10 @@ mod tests {
         // Even coarser: spacing = 32.0 / 4 = 8.0 > 4.0
         let mesh = build_pond_mesh_data(0, 0, 32.0, 4, 4.0, &noise, &settings, &|_, _| 0.0);
         assert_eq!(mesh.far_pond, true);
-        assert!(!mesh.vertices.is_empty(), "far pond should still generate geometry");
+        assert!(
+            !mesh.vertices.is_empty(),
+            "far pond should still generate geometry"
+        );
     }
 
     #[test]

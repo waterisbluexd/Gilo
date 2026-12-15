@@ -539,7 +539,11 @@ mod tests {
                         skirt_start + side + i,
                         skirt_start + side + i + 1,
                     ],
-                    2 => [i * side, skirt_start + 2 * side + i, skirt_start + 2 * side + i + 1],
+                    2 => [
+                        i * side,
+                        skirt_start + 2 * side + i,
+                        skirt_start + 2 * side + i + 1,
+                    ],
                     _ => [
                         i * side + resolution,
                         skirt_start + 3 * side + i,

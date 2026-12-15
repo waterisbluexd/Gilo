@@ -206,7 +206,6 @@ surface_material_override/0 = SubResource("StandardMaterial3D_jhqji")
 
 [node name="GiloChunkManager" type="GiloChunkManager" parent="Meshes" unique_id=453746174]
 chunk_size = 64.0
-chunk_resolution = 32
 camera_path = NodePath("../../Render/SubViewportContainer/SubViewport/Camera_Pivot/Camera3D")
 terrain_material = SubResource("ShaderMaterial_o6xl0")
 worker_count = 8
@@ -221,8 +220,6 @@ profiling_enabled = true
 [node name="WindMill" parent="House_example" unique_id=187423877 instance=ExtResource("13_trceg")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 6.4377894, 0)
 spin_axis = Vector3(-0.689, 0.049, -1.145)
-step_deg = null
-steps_per_second = null
 
 [node name="WindMill2" parent="House_example" unique_id=1135138344 instance=ExtResource("13_trceg")]
 transform = Transform3D(0.25881907, 0, 0.9659258, 0, 1, 0, -0.9659258, 0, 0.25881907, 0, 4.783108, 9.5)
