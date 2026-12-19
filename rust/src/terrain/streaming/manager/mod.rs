@@ -241,6 +241,16 @@ impl INode3D for GiloChunkManager {
 #[godot_api]
 impl GiloChunkManager {
     #[func]
+    pub fn get_terrain_min_height(&self) -> f32 {
+        self.terrain_min_height
+    }
+
+    #[func]
+    pub fn get_terrain_max_height(&self) -> f32 {
+        self.terrain_max_height
+    }
+
+    #[func]
     pub fn get_streaming_stats(&self) -> Dictionary<StringName, Variant> {
         let mut stats = Dictionary::new();
         if !self.profiling_enabled {

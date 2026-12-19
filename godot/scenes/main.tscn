@@ -10,6 +10,7 @@
 [ext_resource type="FontFile" uid="uid://ca73ga6cp1bue" path="res://resources/fonts/Monocraft-ttf/weights/Monocraft-Bold-Italic.ttf" id="6_ya4ey"]
 [ext_resource type="FontFile" uid="uid://dmqyhe57sjmg4" path="res://resources/fonts/Monocraft-ttf/weights/Monocraft-Italic.ttf" id="7_eb6dy"]
 [ext_resource type="FontFile" uid="uid://dmdmw07pccfpk" path="res://resources/fonts/Monocraft-ttf/Monocraft.ttf" id="8_trceg"]
+[ext_resource type="Script" uid="uid://pjelo7ct1iwh" path="res://scripts/camera_pivot.gd" id="9_tefeu"]
 [ext_resource type="GiloFlatMeadowBiome" uid="uid://bdto71atm1an5" path="res://resources/preset/terrain/gilo_flat_meadow_biome.tres" id="11_ya4ey"]
 [ext_resource type="GiloWaterSettings" uid="uid://d14whrfoif6oy" path="res://resources/preset/terrain/gilo_water_settings.tres" id="12_eb6dy"]
 [ext_resource type="PackedScene" uid="uid://y4dr6565u6lg" path="res://scenes/models_scenes/farn/wind_mill.tscn" id="13_trceg"]
@@ -188,6 +189,7 @@ size_2d_override_stretch = true
 render_target_update_mode = 4
 
 [node name="Camera_Pivot" type="Node3D" parent="Render/SubViewportContainer/SubViewport" unique_id=1257546539]
+script = ExtResource("9_tefeu")
 
 [node name="Camera3D" type="Camera3D" parent="Render/SubViewportContainer/SubViewport/Camera_Pivot" unique_id=2023160224]
 transform = Transform3D(1, 0, 0, 0, 0.90630776, 0.42261827, 0, -0.42261827, 0.90630776, 0, 604.805, 1297.419)
