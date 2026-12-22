@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://c5sb5atrgalgw"
-path="res://.godot/imported/WindMill.glb-1160a4c7f908f9dce36d49277f047857.scn"
+uid="uid://bpt7joh2bqtes"
+path="res://.godot/imported/Hovel_1.gltf-49688a8b12f45e8a5d67bf9a3c0273d3.scn"
 
 [deps]
 
-source_file="res://resources/models/WindMill.glb"
-dest_files=["res://.godot/imported/WindMill.glb-1160a4c7f908f9dce36d49277f047857.scn"]
+source_file="res://resources/models/Houses/Hovel_1.gltf"
+dest_files=["res://.godot/imported/Hovel_1.gltf-49688a8b12f45e8a5d67bf9a3c0273d3.scn"]
 
 [params]
 

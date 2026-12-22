@@ -2,20 +2,20 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://6tovoqvkcqs4"
-path.s3tc="res://.godot/imported/WindMill_endesga-32-8x.png-71aa7ea7dc5472e74806894efc59ea0c.s3tc.ctex"
+uid="uid://d28e5lv0anq27"
+path.s3tc="res://.godot/imported/Hovel_1_0.png-53e3c0ff9b7896a6e2f244baa239a57a.s3tc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
 }
 generator_parameters={
-"md5": "22378424eba48bd6e7462721143f6ece"
+"md5": "36e568f5d8bf6804665bdb0faaa877a6"
 }
 
 [deps]
 
-source_file="res://resources/models/WindMill_endesga-32-8x.png"
-dest_files=["res://.godot/imported/WindMill_endesga-32-8x.png-71aa7ea7dc5472e74806894efc59ea0c.s3tc.ctex"]
+source_file="res://resources/models/Houses/Hovel_1_0.png"
+dest_files=["res://.godot/imported/Hovel_1_0.png-53e3c0ff9b7896a6e2f244baa239a57a.s3tc.ctex"]
 
 [params]
 

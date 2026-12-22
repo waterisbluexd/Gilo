@@ -1,0 +1,59 @@
+[gd_scene format=4 uid="uid://53svdtvgpso5"]
+
+[ext_resource type="Texture2D" uid="uid://d28e5lv0anq27" path="res://resources/models/Houses/Hovel_1_0.png" id="1_rfdos"]
+[ext_resource type="Shader" uid="uid://dck324gb6ix8m" path="res://shaders/pixel_outline.gdshader" id="1_sh4g2"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_jcjwp"]
+render_priority = 0
+shader = ExtResource("1_sh4g2")
+shader_parameter/outline_width = 6.20000009238744
+shader_parameter/base_color = Color(0, 0, 0, 1)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_3u1ha"]
+resource_name = "material_0"
+shading_mode = 0
+diffuse_mode = 3
+specular_mode = 1
+albedo_texture = ExtResource("1_rfdos")
+refraction_scale = -1.0
+texture_filter = 0
+metadata/_gltf_primary_texture_coord = 0
+
+[sub_resource type="ArrayMesh" id="ArrayMesh_xiflr"]
+_surfaces = [{
+"aabb": AABB(-8, 0, -5, 16, 8, 10),
+"format": 34896613377,
+"index_count": 111,
+"index_data": PackedByteArray("AAABAAIAAQADAAIAAQAEAAMABQAEAAEAAAAFAAEABQAGAAQABAAGAAcABwAGAAUABAAHAAMABwAFAAAACAACAAMABwAIAAMACAAJAAIACQAAAAIAAAAKAAcABwAKAAgAAAAKAAoACQALAAAACgAAAAsACAAJAAwADAAJAAgACgAIAA0ADAAIAA0ACAAMAA0ADQAIAAoADgAJAAwADgAMAA0ACQAOAAwACQALAA4ADgALAAkACgANAA8ADgANAA8ADQAKAA8ADwALAA4ACwAPAA4ADwAKAAsACwAKAA8A"),
+"name": "material_0",
+"primitive": 3,
+"uv_scale": Vector4(0, 0, 0, 0),
+"vertex_count": 16,
+"vertex_data": PackedByteArray("/////wAAAAD//wAA//8AAP///////wAAAAD/////AAAAAAAA//8AAP//AAAAAAAAAAAAAAAAAAAAAP//AAAAAP8X//+Y2QAA/+f//5jZAAByGP///SQAAP/n//85JgAA/+f/z5jZAAD/F//PmNkAAP/n/885JgAAchj/z/0kAAA=")
+}]
+blend_shape_mode = 0
+
+[sub_resource type="ArrayMesh" id="ArrayMesh_8yh7e"]
+resource_name = "blockbench_export_mesh"
+_surfaces = [{
+"aabb": AABB(-8, 0, -5, 16, 8, 10),
+"attribute_data": PackedByteArray("/yf/TwAA/28AAP9P/yf/b/+D/1//W/8//4P/P/9b/1//P/8nAAAAAP8/AAAAAP8n/3//H/8/AAD/fwAA/z//H/9//x//P/8//z//H/9//z//Bf9J/z//TwAA/0//Of9J/zn/Sf8//yf/P/9P/zn4Lf8//yccBsctAAD/JwAA/yf/Bf9JAAD/TxwGxy3/W+Rz/z//P/9bAUAxQP9zHAbHLf8//yf/OfgtAAD/d/8z/2//M/93AAD/b/8H/0f/I/8//yP/R/8H/z//W/9n/4//X/+P/2f/W/9f/wf/N/8j/y//I/83/wf/L/8z/3P/T/97/zP/e/9P/3P/W/9n/4//b/9b/2//j/9n/wf/N/8j/z//B/8//yP/N/9b/2//j/93/1v/d/+P/28="),
+"format": 34896613399,
+"index_count": 111,
+"index_data": PackedByteArray("AAABAAIAAAADAAEABAAFAAYABAAHAAUACAAJAAoACAALAAkADAANAA4ADAAPAA0AEAARABIAEAATABEAFAAVABYAFAAXABUAGAAZABoAGAAbABkAHAAdAB4AHAAdAB0AHwAgACEAHwAiACAAIwAkACUAIwAmACQAJwAoACkAKgArACwAKgAtACsALgAvADAALgAxAC8AMgAzADQAMgA1ADMANgA3ADgANgA5ADcAOgA7ADwAOgA9ADsAPgA/AEAAPgBBAD8AQgBDAEQAQgBFAEMARgBHAEgARgBJAEcA"),
+"material": SubResource("StandardMaterial3D_3u1ha"),
+"name": "material_0",
+"primitive": 3,
+"uv_scale": Vector4(0, 0, 0, 0),
+"vertex_count": 74,
+"vertex_data": PackedByteArray("/////wAA/7///wAA////v/////////+///8AAAAA/78AAAAA////vwAA//8AAP+/AAD//////78AAAAAAAD/v///AAAAAP+/AAAAAP///7///wAA////vwAAAAAAAP+///8AAP//AIAAAP////8AgP///////wCAAAAAAP//AIAAAP//AAD/////AAAAAP///////wAA//8AAAAAAAD///8X//+Y2f+//////////78AAP//////v//n//+Y2f+//+f//5jZ/7//////AAD/v/////////+//+f//zkm/7//////AAD/v3IY///9JP+/AAD//wAA/78AAP//AAD/v/8X//+Y2f+/AAD//////79yGP///ST/v//n/885Jj7V/xf/z5jZPtVyGP/P/SQ+1f/n/8+Y2T7Vchj///0k/7//////AAD/v//n//85Jv+/chj/z/0kJoD/5///OSYmgP/n/885JiaAchj///0kJoD/F//PmNnVv3IY///9JNW/chj/z/0k1b//F///mNnVv//n/8+Y2f///xf//5jZ////F//PmNn////n//+Y2f///+f/zzkm/7//5///mNn/v//n/8+Y2f+//+f//zkm/79yGP///SQowP8X/8+Y2SjAchj/z/0kKMD/F///mNkowP8X//+Y2QCA/+f/z5jZAID/F//PmNkAgP/n//+Y2QCA/+f//5jZ/7//5//POSb/v//n/8+Y2f+//+f//zkm/7//5///OSbY/3IY/8/9JNj//+f/zzkm2P9yGP///STY//9/AAD/fwAA/38AAP9/AAD/f////3////9/////f///AAD/fwAA/38AAP9/AAD/f/9/////f////3////9/////f////3////9/////f////v//f////3////9//v//f/7//3/+//9/////f/7//3/+//9//v//f/7//3/+//9//v//f////3/+//9/YtXFKmLVxSpi1cUqYtXFKv7//3/+//9//v//f/9/////f////3////9/////fwAA/38AAP9/AAD/fwAA/3////9/////f////3////9/////f////3////9/////f////3////9/////f////3////9/////f////3////9/AAD/fwAA/38AAP9/AAD/fwAA/38AAP9/AAD/fwAA")
+}]
+blend_shape_mode = 0
+shadow_mesh = SubResource("ArrayMesh_xiflr")
+
+[node name="hovel_1" type="Node3D" unique_id=1552348147]
+
+[node name="mesh" type="MeshInstance3D" parent="." unique_id=384062659]
+layers = 3
+material_overlay = SubResource("ShaderMaterial_jcjwp")
+mesh = SubResource("ArrayMesh_8yh7e")

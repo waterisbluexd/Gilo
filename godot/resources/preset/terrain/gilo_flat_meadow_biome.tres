@@ -2,7 +2,7 @@
 
 [sub_resource type="GiloBiomeSettings" id="GiloBiomeSettings_tefeu"]
 threshold_max = 0.5
-blend_width = 0.2
+blend_width = 0.28
 surface_variation_influence = 0.0
 base_color = Color(0.6117647, 0.6666667, 0.03137255, 1)
 secondary_color = Color(0.53333336, 0.58431375, 0.02745098, 1)

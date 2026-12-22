@@ -3,17 +3,18 @@
 [ext_resource type="Script" uid="uid://dfpec7ysrd46u" path="res://shaders/pixel_setup.gd" id="1_tefeu"]
 [ext_resource type="Shader" uid="uid://qt5o0pk4pw58" path="res://shaders/pixel_terrain.gdshader" id="2_o6xl0"]
 [ext_resource type="Script" uid="uid://c6icr6bfoh6h4" path="res://scripts/UI/Debugger/debug_output_panel.gd" id="3_tipki"]
-[ext_resource type="Script" uid="uid://biq73jgafexx8" path="res://scripts/camera_controller.gd" id="4_85g3d"]
+[ext_resource type="Script" uid="uid://biq73jgafexx8" path="res://scripts/Camera_controller/camera_controller.gd" id="4_85g3d"]
 [ext_resource type="FontFile" uid="uid://c05qvvi3tfqgl" path="res://resources/fonts/Monocraft-ttf/weights/Monocraft-Light.ttf" id="4_tefeu"]
 [ext_resource type="FontFile" uid="uid://dxvs3otd2opo4" path="res://resources/fonts/Monocraft-ttf/weights/Monocraft-Bold.ttf" id="5_choun"]
 [ext_resource type="Shader" uid="uid://bbb6i4mwroxop" path="res://shaders/tilt_shift.gdshader" id="5_tefeu"]
 [ext_resource type="FontFile" uid="uid://ca73ga6cp1bue" path="res://resources/fonts/Monocraft-ttf/weights/Monocraft-Bold-Italic.ttf" id="6_ya4ey"]
 [ext_resource type="FontFile" uid="uid://dmqyhe57sjmg4" path="res://resources/fonts/Monocraft-ttf/weights/Monocraft-Italic.ttf" id="7_eb6dy"]
 [ext_resource type="FontFile" uid="uid://dmdmw07pccfpk" path="res://resources/fonts/Monocraft-ttf/Monocraft.ttf" id="8_trceg"]
-[ext_resource type="Script" uid="uid://pjelo7ct1iwh" path="res://scripts/camera_pivot.gd" id="9_tefeu"]
+[ext_resource type="Script" uid="uid://pjelo7ct1iwh" path="res://scripts/Camera_controller/camera_pivot.gd" id="9_tefeu"]
 [ext_resource type="GiloFlatMeadowBiome" uid="uid://bdto71atm1an5" path="res://resources/preset/terrain/gilo_flat_meadow_biome.tres" id="11_ya4ey"]
 [ext_resource type="GiloWaterSettings" uid="uid://d14whrfoif6oy" path="res://resources/preset/terrain/gilo_water_settings.tres" id="12_eb6dy"]
 [ext_resource type="PackedScene" uid="uid://y4dr6565u6lg" path="res://scenes/models_scenes/farn/wind_mill.tscn" id="13_trceg"]
+[ext_resource type="PackedScene" uid="uid://53svdtvgpso5" path="res://scenes/models_scenes/houses/hovel_1.tscn" id="15_jkv2x"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_terrain"]
 render_priority = 0
@@ -226,3 +227,6 @@ spin_axis = Vector3(-0.689, 0.049, -1.145)
 [node name="WindMill2" parent="House_example" unique_id=1135138344 instance=ExtResource("13_trceg")]
 transform = Transform3D(0.25881907, 0, 0.9659258, 0, 1, 0, -0.9659258, 0, 0.25881907, 0, 4.783108, 9.5)
 spin_axis = Vector3(-0.689, 0.049, -1.145)
+
+[node name="hovel_1" parent="House_example" unique_id=1552348147 instance=ExtResource("15_jkv2x")]
+transform = Transform3D(0.3, 0, 0, 0, 0.3, 0, 0, 0, 0.3, 51.040775, 4.8602285, 0)

@@ -1,10 +1,19 @@
 [gd_scene format=4 uid="uid://y4dr6565u6lg"]
 
-[ext_resource type="Texture2D" uid="uid://6tovoqvkcqs4" path="res://resources/models/WindMill_endesga-32-8x.png" id="1_w874c"]
+[ext_resource type="Texture2D" uid="uid://6tovoqvkcqs4" path="res://resources/models/farm/WindMill_endesga-32-8x.png" id="1_w874c"]
 [ext_resource type="Script" uid="uid://7fcubskyvt4l" path="res://scripts/animation/wind_mill_blades.gd" id="2_5hftd"]
+[ext_resource type="Shader" uid="uid://dck324gb6ix8m" path="res://shaders/pixel_outline.gdshader" id="3_to7jk"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_sh4g2"]
+render_priority = 0
+shader = ExtResource("3_to7jk")
+shader_parameter/outline_color = Color(0, 0, 0, 1)
+shader_parameter/outline_width = 1.0
+shader_parameter/alpha_threshold = 0.5
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_tp2w8"]
 resource_name = "Material.001"
+next_pass = SubResource("ShaderMaterial_sh4g2")
 cull_mode = 2
 shading_mode = 0
 diffuse_mode = 3
@@ -124,5 +133,5 @@ transform = Transform3D(1.0392303, 0, -0.59999996, 0, 1, 0, 0.59999996, 0, 1.039
 mesh = SubResource("ArrayMesh_k8w0b")
 
 [node name="WindMill_Blades" type="MeshInstance3D" parent="." unique_id=2065566644]
-transform = Transform3D(1.3378484, 0, -0.9135438, 0, 1.35, 0, 0.9135438, 0, 1.3378484, 0, 4.6252604, 0.36708304)
+transform = Transform3D(1.2873018, 0.3642697, -0.9135438, -0.36757842, 1.2989943, 0, 0.87902826, 0.24873999, 1.3378484, 0, 4.6252604, 0.36708304)
 mesh = SubResource("ArrayMesh_2l1ie")
