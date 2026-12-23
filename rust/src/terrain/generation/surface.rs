@@ -59,6 +59,7 @@ impl WorldSampler {
                 + edge_curvature.clamp(-0.2, 0.2);
             let golden_coverage = match &biome.profile {
                 BiomeProfile::FlatMeadow(profile) => profile.golden_coverage as f32,
+                BiomeProfile::RollingHills(_) => 0.0,
             };
             let gold_threshold = 0.35 - golden_coverage * 0.7;
             let gold_weight =
@@ -76,6 +77,9 @@ impl WorldSampler {
             let (rock_base, rock_secondary) = match &biome.profile {
                 BiomeProfile::FlatMeadow(profile) => {
                     (profile.rock_base_color, profile.rock_secondary_color)
+                }
+                BiomeProfile::RollingHills(_) => {
+                    ([0.5843, 0.5725, 0.5686, 1.0], [0.6196, 0.5569, 0.4824, 1.0])
                 }
             };
             let rock_color = mix_color(

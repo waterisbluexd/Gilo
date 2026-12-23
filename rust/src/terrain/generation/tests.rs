@@ -178,7 +178,9 @@ fn meadow_height_samples_for_water_level() {
     settings.biomes[0].threshold_max = 0.5;
     settings.biomes[0].blend_width = 0.2;
     settings.biomes[0].surface_variation_influence = 0.0;
-    let BiomeProfile::FlatMeadow(meadow) = &mut settings.biomes[0].profile;
+    let BiomeProfile::FlatMeadow(meadow) = &mut settings.biomes[0].profile else {
+        panic!("expected FlatMeadow profile")
+    };
     meadow.base_height = 6.0;
     meadow.medium_variation_strength = 0.0;
     meadow.fine_variation_strength = 0.0;
@@ -331,7 +333,9 @@ fn steep_surfaces_use_the_biome_owned_rock_palette() {
         0.0,
     );
 
-    let BiomeProfile::FlatMeadow(profile) = &settings.biomes[0].profile;
+    let BiomeProfile::FlatMeadow(profile) = &settings.biomes[0].profile else {
+        panic!("expected FlatMeadow profile")
+    };
     assert!(color[3] > 0.99);
     assert!((color[0] - profile.rock_base_color[0]).abs() < 1e-6);
     assert!((color[1] - profile.rock_base_color[1]).abs() < 1e-6);

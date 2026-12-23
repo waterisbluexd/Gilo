@@ -3,6 +3,7 @@ use godot::{classes::Resource, prelude::*};
 use super::{
     biome_settings::{BiomeAppearance, BiomeProfile, BiomeSettings, WaterSettings},
     flat_meadow::settings::GiloFlatMeadowSettings,
+    rolling_hills::settings::GiloRollingHillSettings,
 };
 
 #[derive(GodotClass)]
@@ -96,6 +97,46 @@ impl GiloFlatMeadowBiome {
     pub fn snapshot(&self) -> BiomeSettings {
         let profile = BiomeProfile::FlatMeadow(
             self.flat_meadow_settings
+                .as_ref()
+                .map(|settings| settings.bind().snapshot())
+                .unwrap_or_default(),
+        );
+        self.biome_settings
+            .as_ref()
+            .map(|settings| settings.bind().snapshot(profile.clone()))
+            .unwrap_or(BiomeSettings {
+                profile,
+                ..BiomeSettings::default()
+            })
+            .sanitized()
+    }
+}
+
+#[derive(GodotClass)]
+#[class(tool, base = Resource)]
+pub struct GiloRollingHillBiome {
+    base: Base<Resource>,
+    #[export]
+    pub biome_settings: Option<Gd<GiloBiomeSettings>>,
+    #[export]
+    pub rolling_hill_settings: Option<Gd<GiloRollingHillSettings>>,
+}
+
+#[godot_api]
+impl IResource for GiloRollingHillBiome {
+    fn init(base: Base<Resource>) -> Self {
+        Self {
+            base,
+            biome_settings: None,
+            rolling_hill_settings: None,
+        }
+    }
+}
+
+impl GiloRollingHillBiome {
+    pub fn snapshot(&self) -> BiomeSettings {
+        let profile = BiomeProfile::RollingHills(
+            self.rolling_hill_settings
                 .as_ref()
                 .map(|settings| settings.bind().snapshot())
                 .unwrap_or_default(),
@@ -229,10 +270,13 @@ pub fn snapshot_biomes(biomes: &Array<Gd<Resource>>) -> Vec<BiomeSettings> {
     let snapshots: Vec<_> = biomes
         .iter_shared()
         .filter_map(|resource| {
-            resource
-                .try_cast::<GiloFlatMeadowBiome>()
-                .ok()
-                .map(|biome| biome.bind().snapshot())
+            if let Ok(biome) = resource.clone().try_cast::<GiloFlatMeadowBiome>() {
+                Some(biome.bind().snapshot())
+            } else if let Ok(biome) = resource.try_cast::<GiloRollingHillBiome>() {
+                Some(biome.bind().snapshot())
+            } else {
+                None
+            }
         })
         .collect();
     if snapshots.is_empty() && biomes.is_empty() {

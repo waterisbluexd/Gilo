@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://bpt7joh2bqtes"
-path="res://.godot/imported/Hovel_1.gltf-49688a8b12f45e8a5d67bf9a3c0273d3.scn"
+uid="uid://csguxvjp5rpl4"
+path="res://.godot/imported/Hovels.gltf-55150475e338ef19fb25bb37b3657d0a.scn"
 
 [deps]
 
-source_file="res://resources/models/Houses/Hovel_1.gltf"
-dest_files=["res://.godot/imported/Hovel_1.gltf-49688a8b12f45e8a5d67bf9a3c0273d3.scn"]
+source_file="res://resources/models/Houses/Hovels.gltf"
+dest_files=["res://.godot/imported/Hovels.gltf-55150475e338ef19fb25bb37b3657d0a.scn"]
 
 [params]
 

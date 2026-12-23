@@ -1,6 +1,8 @@
 use std::hash::{Hash, Hasher};
 
-use super::flat_meadow::settings::FlatMeadowSettings;
+use super::{
+    flat_meadow::settings::FlatMeadowSettings, rolling_hills::settings::RollingHillSettings,
+};
 
 #[derive(Clone, Copy, Debug)]
 pub struct BiomeAppearance {
@@ -166,6 +168,7 @@ impl WaterSettings {
 #[derive(Clone, Debug)]
 pub enum BiomeProfile {
     FlatMeadow(FlatMeadowSettings),
+    RollingHills(RollingHillSettings),
 }
 
 #[derive(Clone, Debug)]
@@ -204,6 +207,9 @@ impl BiomeSettings {
         self.surface_variation_influence = self.surface_variation_influence.clamp(0.0, 4.0);
         self.profile = match self.profile {
             BiomeProfile::FlatMeadow(settings) => BiomeProfile::FlatMeadow(settings.sanitized()),
+            BiomeProfile::RollingHills(settings) => {
+                BiomeProfile::RollingHills(settings.sanitized())
+            }
         };
         self
     }
@@ -223,6 +229,10 @@ impl BiomeSettings {
         match self.profile {
             BiomeProfile::FlatMeadow(settings) => {
                 0_u8.hash(state);
+                settings.hash(state);
+            }
+            BiomeProfile::RollingHills(settings) => {
+                1_u8.hash(state);
                 settings.hash(state);
             }
         }
