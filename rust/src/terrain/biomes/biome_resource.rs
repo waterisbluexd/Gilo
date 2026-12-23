@@ -291,11 +291,29 @@ fn color_array(color: Color) -> [f32; 4] {
 }
 
 pub fn default_biomes() -> Array<Gd<Resource>> {
-    let mut biome = GiloFlatMeadowBiome::new_gd();
-    biome.bind_mut().biome_settings = Some(GiloBiomeSettings::new_gd());
-    biome.bind_mut().flat_meadow_settings = Some(GiloFlatMeadowSettings::new_gd());
-    let biome: Gd<Resource> = biome.upcast();
     let mut biomes = Array::new();
-    biomes.push(&biome);
+
+    let mut meadow_settings = GiloBiomeSettings::new_gd();
+    meadow_settings.bind_mut().threshold_min = 0.0;
+    meadow_settings.bind_mut().threshold_max = 0.5;
+    meadow_settings.bind_mut().blend_width = 0.15;
+
+    let mut meadow = GiloFlatMeadowBiome::new_gd();
+    meadow.bind_mut().biome_settings = Some(meadow_settings);
+    meadow.bind_mut().flat_meadow_settings = Some(GiloFlatMeadowSettings::new_gd());
+    let meadow: Gd<Resource> = meadow.upcast();
+    biomes.push(&meadow);
+
+    let mut hills_settings = GiloBiomeSettings::new_gd();
+    hills_settings.bind_mut().threshold_min = 0.45;
+    hills_settings.bind_mut().threshold_max = 1.0;
+    hills_settings.bind_mut().blend_width = 0.15;
+
+    let mut hills = GiloRollingHillBiome::new_gd();
+    hills.bind_mut().biome_settings = Some(hills_settings);
+    hills.bind_mut().rolling_hill_settings = Some(GiloRollingHillSettings::new_gd());
+    let hills: Gd<Resource> = hills.upcast();
+    biomes.push(&hills);
+
     biomes
 }

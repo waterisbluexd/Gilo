@@ -24,15 +24,19 @@ impl RollingHillsGenerator {
         let x = world_x * WORLD_SCALE;
         let z = world_z * WORLD_SCALE;
 
+        // Horizontal hill size: larger base_width stretches the noise, making
+        // hills wider and gentler.
+        let effective_frequency = settings.hill_frequency / settings.base_width;
+
         // Broad, smooth rolling hills from low-frequency FBM noise.
         // The smoothness parameter interpolates between raw fbm and a
         // more heavily filtered (softer) version of itself.
         let broad = self
             .noise
-            .fbm(x * settings.hill_frequency, z * settings.hill_frequency);
+            .fbm(x * effective_frequency, z * effective_frequency);
         let broad_smooth = self.noise.fbm(
-            x * settings.hill_frequency * 0.5,
-            z * settings.hill_frequency * 0.5,
+            x * effective_frequency * 0.5,
+            z * effective_frequency * 0.5,
         );
         let blended_broad = lerp(broad, broad_smooth, settings.smoothness);
 

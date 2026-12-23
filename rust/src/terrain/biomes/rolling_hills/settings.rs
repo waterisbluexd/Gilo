@@ -6,6 +6,8 @@ use godot::{classes::Resource, prelude::*};
 pub struct RollingHillSettings {
     /// Base elevation offset applied before hill variation.
     pub base_height: f64,
+    /// Horizontal size of the hills (larger = wider, gentler hills).
+    pub base_width: f64,
     /// Amplitude of the broad hill undulations (hills rise/fall by this amount).
     pub hill_height: f64,
     /// Frequency of the broad hills (lower = wider, gentler hills).
@@ -24,6 +26,7 @@ impl Default for RollingHillSettings {
     fn default() -> Self {
         Self {
             base_height: 5.0,
+            base_width: 1.0,
             hill_height: 4.0,
             hill_frequency: 0.005,
             smoothness: 0.8,
@@ -38,6 +41,7 @@ impl RollingHillSettings {
     pub fn sanitized(self) -> Self {
         Self {
             base_height: self.base_height.clamp(-20.0, 40.0),
+            base_width: self.base_width.clamp(0.1, 10.0),
             hill_height: self.hill_height.clamp(0.0, 15.0),
             hill_frequency: self.hill_frequency.clamp(0.0001, 0.05),
             smoothness: self.smoothness.clamp(0.0, 1.0),
@@ -50,6 +54,7 @@ impl RollingHillSettings {
     pub fn hash<H: Hasher>(self, state: &mut H) {
         let value = self.sanitized();
         value.base_height.to_bits().hash(state);
+        value.base_width.to_bits().hash(state);
         value.hill_height.to_bits().hash(state);
         value.hill_frequency.to_bits().hash(state);
         value.smoothness.to_bits().hash(state);
@@ -65,6 +70,8 @@ pub struct GiloRollingHillSettings {
     base: Base<Resource>,
     #[export(range = (-20.0, 40.0, 0.1))]
     pub base_height: f64,
+    #[export(range = (0.1, 10.0, 0.1))]
+    pub base_width: f64,
     #[export(range = (0.0, 15.0, 0.1))]
     pub hill_height: f64,
     #[export(range = (0.0001, 0.05, 0.0001))]
@@ -86,6 +93,7 @@ impl IResource for GiloRollingHillSettings {
         Self {
             base,
             base_height: defaults.base_height,
+            base_width: defaults.base_width,
             hill_height: defaults.hill_height,
             hill_frequency: defaults.hill_frequency,
             smoothness: defaults.smoothness,
@@ -100,6 +108,7 @@ impl GiloRollingHillSettings {
     pub fn snapshot(&self) -> RollingHillSettings {
         RollingHillSettings {
             base_height: self.base_height,
+            base_width: self.base_width,
             hill_height: self.hill_height,
             hill_frequency: self.hill_frequency,
             smoothness: self.smoothness,

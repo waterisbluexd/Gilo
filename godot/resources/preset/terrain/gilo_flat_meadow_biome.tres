@@ -2,11 +2,12 @@
 
 [sub_resource type="GiloBiomeSettings" id="GiloBiomeSettings_tefeu"]
 threshold_max = 0.5
-blend_width = 0.28
+blend_width = 0.5
 surface_variation_influence = 0.0
 base_color = Color(0.6117647, 0.6666667, 0.03137255, 1)
 secondary_color = Color(0.53333336, 0.58431375, 0.02745098, 1)
-highlight_color = Color(0.6102935, 0.66798496, 0.03249211, 1)
+highlight_color = Color(0.6117647, 0.6666667, 0.03137255, 1)
+shadow_color = Color(0.09411765, 0.23921569, 0.10980392, 1)
 
 [sub_resource type="GiloFlatMeadowSettings" id="GiloFlatMeadowSettings_o6xl0"]
 base_height = 6.5

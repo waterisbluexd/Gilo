@@ -14,6 +14,7 @@
 [ext_resource type="GiloFlatMeadowBiome" uid="uid://bdto71atm1an5" path="res://resources/preset/terrain/gilo_flat_meadow_biome.tres" id="11_ya4ey"]
 [ext_resource type="GiloWaterSettings" uid="uid://d14whrfoif6oy" path="res://resources/preset/terrain/gilo_water_settings.tres" id="12_eb6dy"]
 [ext_resource type="PackedScene" uid="uid://y4dr6565u6lg" path="res://scenes/models_scenes/farn/wind_mill.tscn" id="13_trceg"]
+[ext_resource type="GiloRollingHillBiome" uid="uid://d2ucoq2gphuh8" path="res://resources/preset/terrain/gilo_rolling_hills_biome.tres" id="14_tefeu"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_terrain"]
 render_priority = 0
@@ -77,7 +78,7 @@ shader_parameter/grass_contrast = 1.0
 shader_parameter/dither_influence = 0.22
 
 [sub_resource type="GiloTerrainConfig" id="GiloTerrainConfig_tefeu"]
-biomes = Array[Resource]([ExtResource("11_ya4ey")])
+biomes = Array[Resource]([ExtResource("11_ya4ey"), ExtResource("14_tefeu")])
 water_settings = ExtResource("12_eb6dy")
 
 [node name="Main" type="Node3D" unique_id=1680021949 node_paths=PackedStringArray("target_viewport")]
@@ -214,6 +215,7 @@ worker_count = 8
 max_uploads_per_frame = 8
 view_margin_chunks = 2
 max_stream_radius_chunks = 96
+lod_enabled = false
 config = SubResource("GiloTerrainConfig_tefeu")
 profiling_enabled = true
 
