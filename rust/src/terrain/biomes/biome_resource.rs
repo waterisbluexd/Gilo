@@ -305,6 +305,8 @@ pub fn default_biomes() -> Array<Gd<Resource>> {
     meadow_settings.bind_mut().threshold_min = 0.0;
     meadow_settings.bind_mut().threshold_max = 0.5;
     meadow_settings.bind_mut().blend_width = 0.15;
+    meadow_settings.bind_mut().tree_density = 0.5;
+    meadow_settings.bind_mut().tree_oak_ratio = 0.6;
 
     let mut meadow = GiloFlatMeadowBiome::new_gd();
     meadow.bind_mut().biome_settings = Some(meadow_settings);
@@ -316,6 +318,8 @@ pub fn default_biomes() -> Array<Gd<Resource>> {
     hills_settings.bind_mut().threshold_min = 0.45;
     hills_settings.bind_mut().threshold_max = 1.0;
     hills_settings.bind_mut().blend_width = 0.15;
+    hills_settings.bind_mut().tree_density = 0.25;
+    hills_settings.bind_mut().tree_oak_ratio = 0.5;
 
     let mut hills = GiloRollingHillBiome::new_gd();
     hills.bind_mut().biome_settings = Some(hills_settings);

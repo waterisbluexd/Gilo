@@ -22,7 +22,8 @@ pub(super) fn generate_trees(
     settings: &TerrainSettings,
     heights: &[f32],
     normals: &[[f32; 3]],
-    surface_data: &[[f32; 4]],
+    biome_weights: &[f64],
+    biome_count: usize,
     size: f32,
     resolution: usize,
 ) -> Vec<TreeInstance> {
@@ -40,7 +41,8 @@ pub(super) fn generate_trees(
             let index = row * side + column;
             let height = heights[index];
             let normal = normals[index];
-            let weights = surface_data[index];
+            let weight_start = index * biome_count;
+            let weights = &biome_weights[weight_start..weight_start + biome_count];
 
             // Avoid water.
             if height < water_level {
@@ -55,16 +57,17 @@ pub(super) fn generate_trees(
             let mut placement_chance = 0.0_f64;
             let mut oak_weight = 0.0_f64;
             let mut pine_weight = 0.0_f64;
+            let mut third_weight = 0.0_f64;
             for (biome, &weight) in settings.biomes.iter().zip(weights.iter()) {
                 if weight <= 0.0 {
                     continue;
                 }
-                let w = weight as f64;
-                placement_chance += w * biome.tree_density;
-                let oak_portion = w * biome.tree_density * biome.tree_oak_ratio;
-                let pine_portion = w * biome.tree_density * (1.0 - biome.tree_oak_ratio);
-                oak_weight += oak_portion;
-                pine_weight += pine_portion;
+                let w = weight as f64 * biome.tree_density;
+                placement_chance += w;
+                let rest = 1.0 - biome.tree_oak_ratio;
+                oak_weight += w * biome.tree_oak_ratio;
+                pine_weight += w * rest * 0.6;
+                third_weight += w * rest * 0.4;
             }
             if placement_chance <= 0.0 {
                 continue;
@@ -82,16 +85,25 @@ pub(super) fn generate_trees(
                 continue;
             }
 
-            // Tree type: oak vs pine weighted by biome contributions.
+            // Tree type: weighted choice among oak (0), pine (1) and third (2).
             let type_roll = hash_f64(
                 seed,
                 chunk_x * 1000 + column as i32 + 1,
                 chunk_z * 1000 + row as i32 + 1,
             );
-            let is_oak = if oak_weight + pine_weight > 0.0 {
-                (type_roll as f32) < oak_weight as f32 / (oak_weight + pine_weight) as f32
+            let type_total = oak_weight + pine_weight + third_weight;
+            let tree_type = if type_total > 0.0 {
+                let cumulative = oak_weight;
+                let r = type_roll as f64 * type_total;
+                if r < cumulative {
+                    0
+                } else if r < cumulative + pine_weight {
+                    1
+                } else {
+                    2
+                }
             } else {
-                true
+                0
             };
 
             // Scale variation.
@@ -104,7 +116,7 @@ pub(super) fn generate_trees(
 
             trees.push(TreeInstance {
                 position: [world_x, height, world_z],
-                is_oak,
+                tree_type,
                 scale,
             });
         }

@@ -80,23 +80,16 @@ shader_parameter/grass_domain_warp = 0.35
 shader_parameter/grass_contrast = 1.0
 shader_parameter/dither_influence = 0.22
 
-[sub_resource type="GiloTerrainConfig" id="GiloTerrainConfig_tefeu"]
-biomes = Array[Resource]([ExtResource("11_ya4ey"), ExtResource("14_tefeu")])
-water_settings = ExtResource("12_eb6dy")
-
-[sub_resource type="QuadMesh" id="QuadMesh_ffe5y"]
-
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_muem4"]
 transparency = 1
 shading_mode = 0
 diffuse_mode = 3
 specular_mode = 1
+albedo_color = Color(0.82556015, 0.84339505, 0.25533533, 1)
 albedo_texture = ExtResource("16_jbj1t")
 texture_filter = 0
 billboard_mode = 2
 billboard_keep_scale = true
-
-[sub_resource type="QuadMesh" id="QuadMesh_jbj1t"]
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_006t5"]
 transparency = 1
@@ -113,10 +106,19 @@ transparency = 1
 shading_mode = 0
 diffuse_mode = 3
 specular_mode = 1
+albedo_color = Color(0.67253035, 0.72798866, 0.20820227, 1)
 albedo_texture = ExtResource("17_muem4")
 texture_filter = 0
 billboard_mode = 2
 billboard_keep_scale = true
+
+[sub_resource type="GiloTerrainConfig" id="GiloTerrainConfig_tefeu"]
+biomes = Array[Resource]([ExtResource("11_ya4ey"), ExtResource("14_tefeu")])
+water_settings = ExtResource("12_eb6dy")
+
+[sub_resource type="QuadMesh" id="QuadMesh_ffe5y"]
+
+[sub_resource type="QuadMesh" id="QuadMesh_jbj1t"]
 
 [node name="Main" type="Node3D" unique_id=1680021949 node_paths=PackedStringArray("target_viewport")]
 script = ExtResource("1_tefeu")
@@ -249,6 +251,9 @@ surface_material_override/0 = SubResource("StandardMaterial3D_jhqji")
 chunk_size = 64.0
 camera_path = NodePath("../../Render/SubViewportContainer/SubViewport/Camera_Pivot/Camera3D")
 terrain_material = SubResource("ShaderMaterial_o6xl0")
+oak_tree_material = SubResource("StandardMaterial3D_muem4")
+pine_tree_material = SubResource("StandardMaterial3D_006t5")
+third_tree_material = SubResource("StandardMaterial3D_jbj1t")
 worker_count = 8
 max_uploads_per_frame = 8
 view_margin_chunks = 2

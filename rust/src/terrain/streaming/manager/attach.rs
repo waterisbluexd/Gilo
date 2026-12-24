@@ -1,7 +1,8 @@
 use std::time::Instant;
 
+use godot::classes::multi_mesh::TransformFormat;
 use godot::classes::{
-    Material, Mesh, MultiMesh, MultiMeshInstance3D, PlaneMesh, StandardMaterial3D,
+    Material, Mesh, MultiMesh, MultiMeshInstance3D, QuadMesh, StandardMaterial3D,
     base_material_3d::{BillboardMode, Transparency},
 };
 use godot::prelude::*;
@@ -62,8 +63,8 @@ impl GiloChunkManager {
     }
 
     /// Attach billboarded tree instances for a chunk as MultiMeshInstance3D
-    /// nodes. One node per tree type (oak / pine) so each can use its own
-    /// material and texture region.
+    /// nodes. One node per tree type (oak / pine / third) so each can use its
+    /// own material and texture.
     pub(super) fn attach_trees(
         &mut self,
         key: ChunkKey,
@@ -77,21 +78,15 @@ impl GiloChunkManager {
             }
         }
 
-        let mut oak: Vec<&TreeInstance> = Vec::new();
-        let mut pine: Vec<&TreeInstance> = Vec::new();
+        let mut by_type: [Vec<&TreeInstance>; 3] = [Vec::new(), Vec::new(), Vec::new()];
         for tree in trees {
-            if tree.is_oak {
-                oak.push(tree);
-            } else {
-                pine.push(tree);
-            }
+            by_type[tree.tree_type as usize].push(tree);
         }
 
-        if !oak.is_empty() {
-            self.attach_tree_type(key, &oak, true, settings);
-        }
-        if !pine.is_empty() {
-            self.attach_tree_type(key, &pine, false, settings);
+        for (tree_type, group) in by_type.iter().enumerate() {
+            if !group.is_empty() {
+                self.attach_tree_type(key, group, tree_type as u8, settings);
+            }
         }
     }
 
@@ -99,35 +94,33 @@ impl GiloChunkManager {
         &mut self,
         key: ChunkKey,
         trees: &[&TreeInstance],
-        is_oak: bool,
+        tree_type: u8,
         _settings: &TerrainSettings,
     ) {
-        let material: Gd<Material> = if is_oak {
-            self.oak_tree_material
+        let material: Gd<Material> = match tree_type {
+            0 => self
+                .oak_tree_material
                 .clone()
-                .unwrap_or_else(|| create_default_tree_material(true).upcast())
-        } else {
-            self.pine_tree_material
+                .unwrap_or_else(|| create_default_tree_material(0).upcast()),
+            1 => self
+                .pine_tree_material
                 .clone()
-                .unwrap_or_else(|| create_default_tree_material(false).upcast())
+                .unwrap_or_else(|| create_default_tree_material(1).upcast()),
+            _ => self
+                .third_tree_material
+                .clone()
+                .unwrap_or_else(|| create_default_tree_material(2).upcast()),
         };
 
-        // Match Sprite3D texture region: region_rect = (18, 7, 19, 42) on a
-        // 160x160 texture. UV range: u in [0.1125, 0.23125], v in [0.04375, 0.30625].
-        // The material's uv1_scale/uv1_offset are already set in the scene file
-        // for both oak and pine, matching the Sprite3D trees. No override needed.
-
-        // PlaneMesh is horizontal by default; rotate 90° around X so the quad
-        // stands vertical and FIXED_Y billboard (set on the material) rotates
-        // around Y to face the camera while staying upright, matching Sprite3D.
-        let rotate_x =
-            Basis::from_axis_angle(Vector3::new(1.0, 0.0, 0.0), -std::f32::consts::FRAC_PI_2);
-
-        let mut quad = PlaneMesh::new_gd();
-        // Match Sprite3D pixel_size = 0.351211.
-        quad.set_size(Vector2::new(0.351211, 0.351211));
+        // QuadMesh is vertical (in the XY plane) by default; FIXED_Y billboard
+        // on the material keeps it upright while facing the camera. The
+        // per-instance basis scales it, and the origin is raised so the quad's
+        // bottom sits on the terrain surface.
+        let mut quad = QuadMesh::new_gd();
+        quad.set_size(Vector2::new(1.0, 1.0));
 
         let mut multimesh = MultiMesh::new_gd();
+        multimesh.set_transform_format(TransformFormat::TRANSFORM_3D);
         multimesh.set_mesh(&quad);
         multimesh.set_instance_count(trees.len() as i32);
 
@@ -135,13 +128,10 @@ impl GiloChunkManager {
         let chunk_origin = Vector3::new(key.coord.x as f32 * size, 0.0, key.coord.z as f32 * size);
         for (i, tree) in trees.iter().enumerate() {
             let scale = tree.scale;
-            let basis = rotate_x * Basis::from_scale(Vector3::ONE * scale);
-            // Tree positions are world-space (from generate_trees). Convert to
-            // chunk-local so the MultiMeshInstance3D (positioned at chunk
-            // origin) does not double-offset them.
+            let basis = Basis::from_scale(Vector3::ONE * (8.0 * scale));
             let origin = Vector3::new(
                 tree.position[0] - chunk_origin.x,
-                tree.position[1] - chunk_origin.y,
+                tree.position[1] - chunk_origin.y + 4.0 * scale,
                 tree.position[2] - chunk_origin.z,
             );
             let transform = Transform3D { basis, origin };
@@ -152,7 +142,11 @@ impl GiloChunkManager {
         instance.set_name(
             format!(
                 "Trees_{}_{}_{}",
-                if is_oak { "Oak" } else { "Pine" },
+                match tree_type {
+                    0 => "Oak",
+                    1 => "Pine",
+                    _ => "Type2",
+                },
                 key.coord.x,
                 key.coord.z
             )
@@ -176,7 +170,11 @@ impl GiloChunkManager {
             godot_print!(
                 "GiloChunkManager: attached {} {} tree(s) for chunk ({}, {})",
                 trees.len(),
-                if is_oak { "oak" } else { "pine" },
+                match tree_type {
+                    0 => "oak",
+                    1 => "pine",
+                    _ => "type2",
+                },
                 key.coord.x,
                 key.coord.z
             );
@@ -311,12 +309,12 @@ impl GiloChunkManager {
     }
 }
 
-fn create_default_tree_material(is_oak: bool) -> Gd<StandardMaterial3D> {
+fn create_default_tree_material(tree_type: u8) -> Gd<StandardMaterial3D> {
     let mut material = StandardMaterial3D::new_gd();
-    material.set_albedo(if is_oak {
-        Color::from_rgba(0.5, 0.75, 0.35, 1.0)
-    } else {
-        Color::from_rgba(0.25, 0.45, 0.25, 1.0)
+    material.set_albedo(match tree_type {
+        0 => Color::from_rgba(0.5, 0.75, 0.35, 1.0),
+        1 => Color::from_rgba(0.25, 0.45, 0.25, 1.0),
+        _ => Color::from_rgba(0.45, 0.4, 0.6, 1.0),
     });
     material.set_transparency(Transparency::ALPHA);
     material.set_billboard_mode(BillboardMode::FIXED_Y);

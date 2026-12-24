@@ -66,8 +66,8 @@ pub struct TerrainData {
 pub struct TreeInstance {
     /// World position (x, y, z).
     pub position: [f32; 3],
-    /// True for oak, false for pine.
-    pub is_oak: bool,
+    /// Tree type: 0 = oak, 1 = pine, 2 = third type.
+    pub tree_type: u8,
     /// Uniform scale multiplier.
     pub scale: f32,
 }

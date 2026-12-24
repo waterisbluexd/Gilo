@@ -45,6 +45,8 @@ pub struct GiloChunkManager {
     oak_tree_material: Option<Gd<Material>>,
     #[export]
     pine_tree_material: Option<Gd<Material>>,
+    #[export]
+    third_tree_material: Option<Gd<Material>>,
     default_pond_material: Option<Gd<Material>>,
     fallback_material: Option<Gd<Material>>,
     #[export]
@@ -92,7 +94,7 @@ pub struct GiloChunkManager {
     state: StreamState,
     loaded: HashMap<ChunkKey, Gd<MeshInstance3D>>,
     loaded_ponds: HashMap<ChunkKey, Gd<MeshInstance3D>>,
-    /// One entry per tree type (oak / pine) per chunk.
+    /// One entry per tree type (oak / pine / third) per chunk.
     loaded_trees: HashMap<ChunkKey, Vec<Gd<MultiMeshInstance3D>>>,
     loaded_triangle_counts: HashMap<ChunkKey, usize>,
     total_loaded_triangles: usize,
@@ -140,6 +142,7 @@ impl INode3D for GiloChunkManager {
             pond_water_material: None,
             oak_tree_material: None,
             pine_tree_material: None,
+            third_tree_material: None,
             default_pond_material: None,
             fallback_material: None,
             bootstrap_mesh: None,

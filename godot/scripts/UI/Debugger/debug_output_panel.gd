@@ -74,6 +74,14 @@ func _update_stats() -> void:
 		"Loaded", "%d" % int(terrain_stats.get("loaded_chunks", 0)), col_value
 	)
 	main += _pair_row(
+		"Trees (generated / attached)",
+		"%d / %d" % [
+			int(terrain_stats.get("trees_generated", 0)),
+			int(terrain_stats.get("trees_attached", 0))
+		], col_value,
+		"Loaded triangles", "%.0f" % float(terrain_stats.get("loaded_triangles", 0.0)), col_value
+	)
+	main += _pair_row(
 		"Camera zoom", "%.1f units" % float(terrain_stats.get("camera_zoom", 0.0)), col_value,
 		"Current LOD", "Level %d (%d)" % [
 			int(terrain_stats.get("lod_level", 0)),
@@ -130,8 +138,12 @@ func _advanced_text(stats: Dictionary) -> String:
 		col_value
 	)
 	text += _pair_row(
-		"Pending uploads", _count(float(stats.get("pending_uploads", 0))), col_value,
-		"", "", col_value
+		"Trees (generated / attached)",
+		"%d / %d" % [
+			int(stats.get("trees_generated", 0)),
+			int(stats.get("trees_attached", 0))
+		], col_value,
+		"Pending uploads", _count(float(stats.get("pending_uploads", 0))), col_value
 	)
 	text += "\n[color=#%s][b]Mesh build (avg / max)[/b][/color]\n" % col_header.to_html(false)
 	text += _timing_row(stats, "Mesh data", "mesh_data")

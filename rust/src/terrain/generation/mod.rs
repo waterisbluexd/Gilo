@@ -134,7 +134,8 @@ pub fn generate_with_config(
         &settings,
         &heights,
         &normals,
-        &surface_data,
+        &vertex_weights,
+        biome_count,
         config.size as f32,
         resolution,
     );

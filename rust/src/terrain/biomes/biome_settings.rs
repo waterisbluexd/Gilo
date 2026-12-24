@@ -181,7 +181,8 @@ pub struct BiomeSettings {
     pub surface_variation_influence: f64,
     /// Trees per candidate placement (0.0 = none, 1.0 = dense).
     pub tree_density: f64,
-    /// Fraction of placed trees that are oak (the rest are pine).
+    /// Fraction of placed trees that are oak; the remainder is split between
+    /// pine and the third tree type.
     pub tree_oak_ratio: f64,
     pub appearance: BiomeAppearance,
     pub profile: BiomeProfile,

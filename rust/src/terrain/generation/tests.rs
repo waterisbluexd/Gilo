@@ -2,7 +2,9 @@ use super::{
     ChunkConfig, DEFAULT_CHUNK_RESOLUTION, DEFAULT_CHUNK_SIZE, TerrainSettings, WorldSampler,
     generate, generate_with_config,
 };
-use crate::terrain::biomes::biome_settings::{BiomeAppearance, BiomeFields, BiomeProfile};
+use crate::terrain::biomes::biome_settings::{
+    BiomeAppearance, BiomeFields, BiomeProfile, BiomeSettings,
+};
 use crate::terrain::biomes::flat_meadow::settings::FlatMeadowSettings;
 
 #[test]
@@ -340,4 +342,38 @@ fn steep_surfaces_use_the_biome_owned_rock_palette() {
     assert!((color[0] - profile.rock_base_color[0]).abs() < 1e-6);
     assert!((color[1] - profile.rock_base_color[1]).abs() < 1e-6);
     assert!((color[2] - profile.rock_base_color[2]).abs() < 1e-6);
+}
+
+#[test]
+fn generates_trees_with_valid_types() {
+    let mut settings = TerrainSettings::default();
+    settings.biomes = vec![
+        BiomeSettings {
+            tree_density: 0.5,
+            tree_oak_ratio: 0.6,
+            ..Default::default()
+        },
+        BiomeSettings {
+            tree_density: 0.25,
+            tree_oak_ratio: 0.5,
+            ..Default::default()
+        },
+    ];
+    let terrain = generate(11, 0, 0, &settings);
+    assert!(
+        !terrain.trees.is_empty(),
+        "expected trees in a meadow chunk"
+    );
+    assert!(
+        terrain.trees.iter().all(|t| (0..3).contains(&t.tree_type)),
+        "tree type out of range"
+    );
+    assert!(
+        terrain
+            .trees
+            .iter()
+            .all(|t| t.position[1] >= terrain.min_height - 1.0),
+        "tree below terrain bounds"
+    );
+    assert!(terrain.trees.iter().all(|t| t.scale > 0.0));
 }

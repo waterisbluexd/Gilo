@@ -4,6 +4,8 @@
 threshold_max = 0.5
 blend_width = 0.5
 surface_variation_influence = 0.0
+tree_density = 1.0
+tree_oak_ratio = 0.51
 base_color = Color(0.6117647, 0.6666667, 0.03137255, 1)
 secondary_color = Color(0.53333336, 0.58431375, 0.02745098, 1)
 highlight_color = Color(0.6117647, 0.6666667, 0.03137255, 1)
