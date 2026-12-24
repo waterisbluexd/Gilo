@@ -15,7 +15,9 @@
 [ext_resource type="GiloWaterSettings" uid="uid://d14whrfoif6oy" path="res://resources/preset/terrain/gilo_water_settings.tres" id="12_eb6dy"]
 [ext_resource type="PackedScene" uid="uid://y4dr6565u6lg" path="res://scenes/models_scenes/farn/wind_mill.tscn" id="13_trceg"]
 [ext_resource type="GiloRollingHillBiome" uid="uid://d2ucoq2gphuh8" path="res://resources/preset/terrain/gilo_rolling_hills_biome.tres" id="14_tefeu"]
-[ext_resource type="Texture2D" uid="uid://sgqc4magxnr0" path="res://resources/textures/Plants_trees/trees.png" id="16_jbj1t"]
+[ext_resource type="Texture2D" uid="uid://cy0p6cdcaynle" path="res://resources/textures/Plants_trees/Tree_type_1.png" id="16_jbj1t"]
+[ext_resource type="Texture2D" uid="uid://dxawlo7lgc14w" path="res://resources/textures/Plants_trees/Tree_type_2.png" id="17_muem4"]
+[ext_resource type="Texture2D" uid="uid://i461n1ba7l6w" path="res://resources/textures/Plants_trees/Tree_type_3.png" id="18_dp3eg"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_terrain"]
 render_priority = 0
@@ -82,27 +84,37 @@ shader_parameter/dither_influence = 0.22
 biomes = Array[Resource]([ExtResource("11_ya4ey"), ExtResource("14_tefeu")])
 water_settings = ExtResource("12_eb6dy")
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_6s4c4"]
-transparency = 1
-shading_mode = 0
-diffuse_mode = 3
-specular_mode = 1
-albedo_texture = ExtResource("16_jbj1t")
-uv1_scale = Vector3(1.327, 1.327, 1.327)
-uv1_offset = Vector3(-0.403, 0.568, 0)
-texture_filter = 0
-billboard_mode = 2
+[sub_resource type="QuadMesh" id="QuadMesh_ffe5y"]
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_jbj1t"]
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_006t5"]
 transparency = 1
 shading_mode = 0
 diffuse_mode = 3
 specular_mode = 1
 albedo_texture = ExtResource("16_jbj1t")
-uv1_scale = Vector3(1.526, 1.526, 1.526)
-uv1_offset = Vector3(-1.095, 0.24, 0)
 texture_filter = 0
 billboard_mode = 2
+billboard_keep_scale = true
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_dp3eg"]
+transparency = 1
+shading_mode = 0
+diffuse_mode = 3
+specular_mode = 1
+albedo_texture = ExtResource("17_muem4")
+texture_filter = 0
+billboard_mode = 2
+billboard_keep_scale = true
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_muem4"]
+transparency = 1
+shading_mode = 0
+diffuse_mode = 3
+specular_mode = 1
+albedo_texture = ExtResource("18_dp3eg")
+texture_filter = 0
+billboard_mode = 2
+billboard_keep_scale = true
 
 [node name="Main" type="Node3D" unique_id=1680021949 node_paths=PackedStringArray("target_viewport")]
 script = ExtResource("1_tefeu")
@@ -251,18 +263,19 @@ spin_axis = Vector3(-0.689, 0.049, -1.145)
 transform = Transform3D(0.25881907, 0, 0.9659258, 0, 1, 0, -0.9659258, 0, 0.25881907, 0, 4.783108, 9.5)
 spin_axis = Vector3(-0.689, 0.049, -1.145)
 
-[node name="PineConeTree" type="Sprite3D" parent="House_example" unique_id=243144595]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -14.753155, 7.5623264, 10.404661)
-material_override = SubResource("StandardMaterial3D_6s4c4")
-pixel_size = 0.351211
-texture = ExtResource("16_jbj1t")
-region_enabled = true
-region_rect = Rect2(18, 7, 19, 42)
+[node name="Tree_types_example" type="Node" parent="." unique_id=1478257859]
 
-[node name="OakTree" type="Sprite3D" parent="House_example" unique_id=1219577478]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -9.325405, 7.5623264, 10.404661)
-material_override = SubResource("StandardMaterial3D_jbj1t")
-pixel_size = 0.351211
-texture = ExtResource("16_jbj1t")
-region_enabled = true
-region_rect = Rect2(18, 7, 19, 42)
+[node name="Tree_1" type="MeshInstance3D" parent="Tree_types_example" unique_id=2118124225]
+transform = Transform3D(8, 0, 0, 0, 8, 0, 0, 0, 8, 0, 16.350128, 0)
+mesh = SubResource("QuadMesh_ffe5y")
+surface_material_override/0 = SubResource("StandardMaterial3D_006t5")
+
+[node name="Tree_2" type="MeshInstance3D" parent="Tree_types_example" unique_id=1491665830]
+transform = Transform3D(8, 0, 0, 0, 8, 0, 0, 0, 8, -3.8218079, 16.350128, 0)
+mesh = SubResource("QuadMesh_ffe5y")
+surface_material_override/0 = SubResource("StandardMaterial3D_dp3eg")
+
+[node name="Tree_3" type="MeshInstance3D" parent="Tree_types_example" unique_id=2092197442]
+transform = Transform3D(8, 0, 0, 0, 8, 0, 0, 0, 8, 4.3826904, 16.350128, 0)
+mesh = SubResource("QuadMesh_ffe5y")
+surface_material_override/0 = SubResource("StandardMaterial3D_muem4")
