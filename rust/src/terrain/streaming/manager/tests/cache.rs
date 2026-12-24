@@ -43,6 +43,7 @@ fn completed_mesh_is_cached_even_when_no_longer_required() {
         indices: Vec::new(),
         min_height: 0.0,
         max_height: 0.0,
+        trees: Vec::new(),
     });
     let mut cache = MeshCache::default();
 
@@ -88,6 +89,7 @@ fn cache_eviction_removes_oldest() {
         indices: Vec::new(),
         min_height: 0.0,
         max_height: 0.0,
+        trees: Vec::new(),
     });
 
     let (_, _) = cache_completed_mesh(&mut cache, k1, Arc::clone(&mesh), true, 2);

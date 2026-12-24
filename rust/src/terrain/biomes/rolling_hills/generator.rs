@@ -34,10 +34,9 @@ impl RollingHillsGenerator {
         let broad = self
             .noise
             .fbm(x * effective_frequency, z * effective_frequency);
-        let broad_smooth = self.noise.fbm(
-            x * effective_frequency * 0.5,
-            z * effective_frequency * 0.5,
-        );
+        let broad_smooth = self
+            .noise
+            .fbm(x * effective_frequency * 0.5, z * effective_frequency * 0.5);
         let blended_broad = lerp(broad, broad_smooth, settings.smoothness);
 
         // Subtle fine undulation for hillside texture without sharp peaks.

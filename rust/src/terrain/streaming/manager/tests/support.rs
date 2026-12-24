@@ -132,6 +132,7 @@ fn test_mesh() -> crate::terrain::mesh::MeshData {
         indices: Vec::new(),
         min_height: 0.0,
         max_height: 0.0,
+        trees: Vec::new(),
     }
 }
 

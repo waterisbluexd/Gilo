@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
 use std::time::Instant;
 
-use godot::classes::{Engine, Material, Mesh, MeshInstance3D, Node3D};
+use godot::classes::{Engine, Material, Mesh, MeshInstance3D, MultiMeshInstance3D, Node3D};
 use godot::prelude::*;
 
 use crate::terrain::biomes::biome_resource::GiloTerrainConfig;
@@ -41,6 +41,10 @@ pub struct GiloChunkManager {
     terrain_material: Option<Gd<Material>>,
     #[export]
     pond_water_material: Option<Gd<Material>>,
+    #[export]
+    oak_tree_material: Option<Gd<Material>>,
+    #[export]
+    pine_tree_material: Option<Gd<Material>>,
     default_pond_material: Option<Gd<Material>>,
     fallback_material: Option<Gd<Material>>,
     #[export]
@@ -88,8 +92,12 @@ pub struct GiloChunkManager {
     state: StreamState,
     loaded: HashMap<ChunkKey, Gd<MeshInstance3D>>,
     loaded_ponds: HashMap<ChunkKey, Gd<MeshInstance3D>>,
+    /// One entry per tree type (oak / pine) per chunk.
+    loaded_trees: HashMap<ChunkKey, Vec<Gd<MultiMeshInstance3D>>>,
     loaded_triangle_counts: HashMap<ChunkKey, usize>,
     total_loaded_triangles: usize,
+    trees_generated: u64,
+    trees_attached: u64,
     bootstrap_key: Option<ChunkKey>,
     cache: MeshCache,
     terrain_min_height: f32,
@@ -130,6 +138,8 @@ impl INode3D for GiloChunkManager {
             camera_path: NodePath::default(),
             terrain_material: None,
             pond_water_material: None,
+            oak_tree_material: None,
+            pine_tree_material: None,
             default_pond_material: None,
             fallback_material: None,
             bootstrap_mesh: None,
@@ -163,8 +173,11 @@ impl INode3D for GiloChunkManager {
             state: StreamState::new(),
             loaded: HashMap::new(),
             loaded_ponds: HashMap::new(),
+            loaded_trees: HashMap::new(),
             loaded_triangle_counts: HashMap::new(),
             total_loaded_triangles: 0,
+            trees_generated: 0,
+            trees_attached: 0,
             bootstrap_key: None,
             cache: MeshCache::default(),
             terrain_min_height: 0.06,
@@ -281,6 +294,11 @@ impl GiloChunkManager {
             "loaded_triangles",
             &(self.total_loaded_triangles as i64).to_variant(),
         );
+        stats.set(
+            "trees_generated",
+            &(self.trees_generated as i64).to_variant(),
+        );
+        stats.set("trees_attached", &(self.trees_attached as i64).to_variant());
         stats.set(
             "pending_uploads",
             &(self.state.pending_uploads.len() as i64).to_variant(),

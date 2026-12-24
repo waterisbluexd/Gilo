@@ -80,12 +80,6 @@ shader_parameter/grass_domain_warp = 0.35
 shader_parameter/grass_contrast = 1.0
 shader_parameter/dither_influence = 0.22
 
-[sub_resource type="GiloTerrainConfig" id="GiloTerrainConfig_tefeu"]
-biomes = Array[Resource]([ExtResource("11_ya4ey"), ExtResource("14_tefeu")])
-water_settings = ExtResource("12_eb6dy")
-
-[sub_resource type="QuadMesh" id="QuadMesh_ffe5y"]
-
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_muem4"]
 transparency = 1
 shading_mode = 0
@@ -95,6 +89,12 @@ albedo_texture = ExtResource("16_jbj1t")
 texture_filter = 0
 billboard_mode = 2
 billboard_keep_scale = true
+
+[sub_resource type="GiloTerrainConfig" id="GiloTerrainConfig_tefeu"]
+biomes = Array[Resource]([ExtResource("11_ya4ey"), ExtResource("14_tefeu")])
+water_settings = ExtResource("12_eb6dy")
+
+[sub_resource type="QuadMesh" id="QuadMesh_ffe5y"]
 
 [sub_resource type="QuadMesh" id="QuadMesh_jbj1t"]
 
@@ -249,6 +249,8 @@ surface_material_override/0 = SubResource("StandardMaterial3D_jhqji")
 chunk_size = 64.0
 camera_path = NodePath("../../Render/SubViewportContainer/SubViewport/Camera_Pivot/Camera3D")
 terrain_material = SubResource("ShaderMaterial_o6xl0")
+oak_tree_material = SubResource("StandardMaterial3D_muem4")
+pine_tree_material = SubResource("StandardMaterial3D_muem4")
 worker_count = 8
 max_uploads_per_frame = 8
 view_margin_chunks = 2
@@ -260,10 +262,12 @@ profiling_enabled = true
 
 [node name="WindMill" parent="House_example" unique_id=187423877 instance=ExtResource("13_trceg")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 6.4377894, 0)
+visible = false
 spin_axis = Vector3(-0.689, 0.049, -1.145)
 
 [node name="WindMill2" parent="House_example" unique_id=1135138344 instance=ExtResource("13_trceg")]
 transform = Transform3D(0.25881907, 0, 0.9659258, 0, 1, 0, -0.9659258, 0, 0.25881907, 0, 4.783108, 9.5)
+visible = false
 spin_axis = Vector3(-0.689, 0.049, -1.145)
 
 [node name="Tree_types_example" type="Node" parent="." unique_id=1478257859]

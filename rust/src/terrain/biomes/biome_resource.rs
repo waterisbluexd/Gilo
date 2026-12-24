@@ -22,6 +22,10 @@ pub struct GiloBiomeSettings {
     pub height_influence: f64,
     #[export(range = (0.0, 4.0, 0.01))]
     pub surface_variation_influence: f64,
+    #[export(range = (0.0, 1.0, 0.01))]
+    pub tree_density: f64,
+    #[export(range = (0.0, 1.0, 0.01))]
+    pub tree_oak_ratio: f64,
     #[export]
     pub base_color: Color,
     #[export]
@@ -43,6 +47,8 @@ impl IResource for GiloBiomeSettings {
             blend_width: 0.1,
             height_influence: 1.0,
             surface_variation_influence: 1.0,
+            tree_density: 0.0,
+            tree_oak_ratio: 0.6,
             base_color: Color::from_rgba(0.3451, 0.6314, 0.1804, 1.0),
             secondary_color: Color::from_rgba(0.8314, 0.7216, 0.2431, 1.0),
             highlight_color: Color::from_rgba(0.9412, 0.8627, 0.4471, 1.0),
@@ -60,6 +66,8 @@ impl GiloBiomeSettings {
             blend_width: self.blend_width,
             height_influence: self.height_influence,
             surface_variation_influence: self.surface_variation_influence,
+            tree_density: self.tree_density,
+            tree_oak_ratio: self.tree_oak_ratio,
             appearance: BiomeAppearance {
                 base: color_array(self.base_color),
                 secondary: color_array(self.secondary_color),

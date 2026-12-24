@@ -179,6 +179,10 @@ pub struct BiomeSettings {
     pub blend_width: f64,
     pub height_influence: f64,
     pub surface_variation_influence: f64,
+    /// Trees per candidate placement (0.0 = none, 1.0 = dense).
+    pub tree_density: f64,
+    /// Fraction of placed trees that are oak (the rest are pine).
+    pub tree_oak_ratio: f64,
     pub appearance: BiomeAppearance,
     pub profile: BiomeProfile,
 }
@@ -192,6 +196,8 @@ impl Default for BiomeSettings {
             blend_width: 0.1,
             height_influence: 1.0,
             surface_variation_influence: 1.0,
+            tree_density: 0.0,
+            tree_oak_ratio: 0.6,
             appearance: BiomeAppearance::default(),
             profile: BiomeProfile::FlatMeadow(FlatMeadowSettings::default()),
         }
@@ -205,6 +211,8 @@ impl BiomeSettings {
         self.blend_width = self.blend_width.clamp(0.0, 0.5);
         self.height_influence = self.height_influence.clamp(0.0, 4.0);
         self.surface_variation_influence = self.surface_variation_influence.clamp(0.0, 4.0);
+        self.tree_density = self.tree_density.clamp(0.0, 1.0);
+        self.tree_oak_ratio = self.tree_oak_ratio.clamp(0.0, 1.0);
         self.profile = match self.profile {
             BiomeProfile::FlatMeadow(settings) => BiomeProfile::FlatMeadow(settings.sanitized()),
             BiomeProfile::RollingHills(settings) => {
@@ -222,6 +230,8 @@ impl BiomeSettings {
             self.blend_width,
             self.height_influence,
             self.surface_variation_influence,
+            self.tree_density,
+            self.tree_oak_ratio,
         ] {
             value.to_bits().hash(state);
         }

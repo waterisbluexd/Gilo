@@ -4,11 +4,13 @@ mod normals;
 mod sampler;
 mod shadows;
 mod surface;
+mod trees;
 
 #[allow(unused_imports)]
 pub use config::{
     ChunkConfig, DEFAULT_CHUNK_RESOLUTION, DEFAULT_CHUNK_SIZE, MAX_CHUNK_RESOLUTION,
     MAX_CHUNK_SIZE, MIN_CHUNK_RESOLUTION, MIN_CHUNK_SIZE, TerrainData, TerrainSettings,
+    TreeInstance,
 };
 
 use std::time::Instant;
@@ -17,6 +19,7 @@ use height::sample_height_grid;
 use normals::edge_curvature_from_grid;
 use sampler::WorldSampler;
 use shadows::{build_shadow_grid, sample_shadow_grid};
+use trees::generate_trees;
 
 pub fn generate(seed: u32, chunk_x: i32, chunk_z: i32, settings: &TerrainSettings) -> TerrainData {
     generate_with_config(seed, chunk_x, chunk_z, settings, ChunkConfig::default())
@@ -124,6 +127,18 @@ pub fn generate_with_config(
         }
     }
 
+    let trees = generate_trees(
+        seed,
+        chunk_x,
+        chunk_z,
+        &settings,
+        &heights,
+        &normals,
+        &surface_data,
+        config.size as f32,
+        resolution,
+    );
+
     TerrainData {
         resolution,
         size: config.size as f32,
@@ -138,6 +153,7 @@ pub fn generate_with_config(
         max_height,
         triangle_count: resolution * resolution * 2,
         generation_micros: started.elapsed().as_micros(),
+        trees,
     }
 }
 

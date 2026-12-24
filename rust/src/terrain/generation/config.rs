@@ -57,4 +57,17 @@ pub struct TerrainData {
     pub max_height: f32,
     pub triangle_count: usize,
     pub generation_micros: u128,
+    /// Deterministic tree instances for this chunk.
+    pub trees: Vec<TreeInstance>,
+}
+
+/// A single tree instance placed on the terrain.
+#[derive(Clone, Copy, Debug)]
+pub struct TreeInstance {
+    /// World position (x, y, z).
+    pub position: [f32; 3],
+    /// True for oak, false for pine.
+    pub is_oak: bool,
+    /// Uniform scale multiplier.
+    pub scale: f32,
 }

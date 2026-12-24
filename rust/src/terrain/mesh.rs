@@ -6,7 +6,7 @@ use godot::classes::{
 use godot::obj::{EngineBitfield, EngineEnum};
 use godot::prelude::*;
 
-use super::generator::TerrainData;
+use super::generator::{TerrainData, TreeInstance};
 
 #[derive(Clone, Debug)]
 pub struct MeshData {
@@ -18,6 +18,7 @@ pub struct MeshData {
     pub indices: Vec<i32>,
     pub min_height: f32,
     pub max_height: f32,
+    pub trees: Vec<TreeInstance>,
 }
 
 pub fn build_mesh_data(data: &TerrainData, skirt_depth: f32) -> MeshData {
@@ -171,6 +172,7 @@ pub fn build_mesh_data(data: &TerrainData, skirt_depth: f32) -> MeshData {
         indices,
         min_height: data.min_height,
         max_height: data.max_height,
+        trees: data.trees.clone(),
     }
 }
 
