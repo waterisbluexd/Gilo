@@ -86,7 +86,7 @@ water_settings = ExtResource("12_eb6dy")
 
 [sub_resource type="QuadMesh" id="QuadMesh_ffe5y"]
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_006t5"]
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_muem4"]
 transparency = 1
 shading_mode = 0
 diffuse_mode = 3
@@ -96,22 +96,24 @@ texture_filter = 0
 billboard_mode = 2
 billboard_keep_scale = true
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_dp3eg"]
-transparency = 1
-shading_mode = 0
-diffuse_mode = 3
-specular_mode = 1
-albedo_texture = ExtResource("17_muem4")
-texture_filter = 0
-billboard_mode = 2
-billboard_keep_scale = true
+[sub_resource type="QuadMesh" id="QuadMesh_jbj1t"]
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_muem4"]
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_006t5"]
 transparency = 1
 shading_mode = 0
 diffuse_mode = 3
 specular_mode = 1
 albedo_texture = ExtResource("18_dp3eg")
+texture_filter = 0
+billboard_mode = 2
+billboard_keep_scale = true
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_jbj1t"]
+transparency = 1
+shading_mode = 0
+diffuse_mode = 3
+specular_mode = 1
+albedo_texture = ExtResource("17_muem4")
 texture_filter = 0
 billboard_mode = 2
 billboard_keep_scale = true
@@ -237,6 +239,7 @@ smoothing = 10.25
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="Render/SubViewportContainer/SubViewport/Camera_Pivot" unique_id=986466411]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -1.527875, 0)
+visible = false
 mesh = SubResource("CapsuleMesh_ffe5y")
 surface_material_override/0 = SubResource("StandardMaterial3D_jhqji")
 
@@ -265,17 +268,25 @@ spin_axis = Vector3(-0.689, 0.049, -1.145)
 
 [node name="Tree_types_example" type="Node" parent="." unique_id=1478257859]
 
-[node name="Tree_1" type="MeshInstance3D" parent="Tree_types_example" unique_id=2118124225]
-transform = Transform3D(8, 0, 0, 0, 8, 0, 0, 0, 8, 0, 16.350128, 0)
-mesh = SubResource("QuadMesh_ffe5y")
-surface_material_override/0 = SubResource("StandardMaterial3D_006t5")
+[node name="Tree_1" type="Node3D" parent="Tree_types_example" unique_id=1567558063]
 
-[node name="Tree_2" type="MeshInstance3D" parent="Tree_types_example" unique_id=1491665830]
-transform = Transform3D(8, 0, 0, 0, 8, 0, 0, 0, 8, -3.8218079, 16.350128, 0)
-mesh = SubResource("QuadMesh_ffe5y")
-surface_material_override/0 = SubResource("StandardMaterial3D_dp3eg")
-
-[node name="Tree_3" type="MeshInstance3D" parent="Tree_types_example" unique_id=2092197442]
-transform = Transform3D(8, 0, 0, 0, 8, 0, 0, 0, 8, 4.3826904, 16.350128, 0)
+[node name="Tree" type="MeshInstance3D" parent="Tree_types_example/Tree_1" unique_id=2118124225]
+transform = Transform3D(8, 0, 0, 0, 8, 0, 0, 0, 8, 0, 4, 0)
 mesh = SubResource("QuadMesh_ffe5y")
 surface_material_override/0 = SubResource("StandardMaterial3D_muem4")
+
+[node name="Tree_2" type="Node3D" parent="Tree_types_example" unique_id=760352059]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5, 0, 0)
+
+[node name="Tree" type="MeshInstance3D" parent="Tree_types_example/Tree_2" unique_id=905825829]
+transform = Transform3D(8, 0, 0, 0, 8, 0, 0, 0, 8, 0, 4, 0)
+mesh = SubResource("QuadMesh_jbj1t")
+surface_material_override/0 = SubResource("StandardMaterial3D_006t5")
+
+[node name="Tree_3" type="Node3D" parent="Tree_types_example" unique_id=654633725]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6, 0, 0)
+
+[node name="Tree" type="MeshInstance3D" parent="Tree_types_example/Tree_3" unique_id=912591766]
+transform = Transform3D(8, 0, 0, 0, 8, 0, 0, 0, 8, 0, 4, 0)
+mesh = SubResource("QuadMesh_ffe5y")
+surface_material_override/0 = SubResource("StandardMaterial3D_jbj1t")
