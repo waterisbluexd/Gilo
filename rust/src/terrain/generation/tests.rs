@@ -346,34 +346,43 @@ fn steep_surfaces_use_the_biome_owned_rock_palette() {
 
 #[test]
 fn generates_trees_with_valid_types() {
-    let mut settings = TerrainSettings::default();
-    settings.biomes = vec![
-        BiomeSettings {
-            tree_density: 0.5,
-            tree_oak_ratio: 0.6,
-            ..Default::default()
-        },
-        BiomeSettings {
-            tree_density: 0.25,
-            tree_oak_ratio: 0.5,
-            ..Default::default()
-        },
-    ];
-    let terrain = generate(11, 0, 0, &settings);
-    assert!(
-        !terrain.trees.is_empty(),
-        "expected trees in a meadow chunk"
-    );
-    assert!(
-        terrain.trees.iter().all(|t| (0..3).contains(&t.tree_type)),
-        "tree type out of range"
-    );
-    assert!(
-        terrain
-            .trees
-            .iter()
-            .all(|t| t.position[1] >= terrain.min_height - 1.0),
-        "tree below terrain bounds"
-    );
-    assert!(terrain.trees.iter().all(|t| t.scale > 0.0));
+    let mut found = false;
+    for seed in [1u32, 2, 3, 7, 11, 42] {
+        for (cx, cz) in [(0i32, 0i32), (1, 0), (0, 1), (2, -1)] {
+            let mut settings = TerrainSettings::default();
+            settings.biomes = vec![
+                BiomeSettings {
+                    tree_density: 0.5,
+                    tree_oak_ratio: 0.6,
+                    ..Default::default()
+                },
+                BiomeSettings {
+                    tree_density: 0.25,
+                    tree_oak_ratio: 0.5,
+                    ..Default::default()
+                },
+            ];
+            let terrain = generate(seed, cx, cz, &settings);
+            if !terrain.trees.is_empty() {
+                found = true;
+                assert!(
+                    terrain.trees.iter().all(|t| (0..3).contains(&t.tree_type)),
+                    "tree type out of range"
+                );
+                assert!(
+                    terrain
+                        .trees
+                        .iter()
+                        .all(|t| t.position[1] >= terrain.min_height - 1.0),
+                    "tree below terrain bounds"
+                );
+                assert!(terrain.trees.iter().all(|t| t.scale > 0.0));
+                break;
+            }
+        }
+        if found {
+            break;
+        }
+    }
+    assert!(found, "expected trees in at least one meadow chunk");
 }

@@ -132,12 +132,8 @@ pub fn generate_with_config(
         chunk_x,
         chunk_z,
         &settings,
-        &heights,
-        &normals,
-        &vertex_weights,
-        biome_count,
+        &mut sampler,
         config.size as f32,
-        resolution,
     );
 
     TerrainData {

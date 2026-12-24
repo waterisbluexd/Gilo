@@ -74,10 +74,12 @@ func _update_stats() -> void:
 		"Loaded", "%d" % int(terrain_stats.get("loaded_chunks", 0)), col_value
 	)
 	main += _pair_row(
-		"Trees (generated / attached)",
-		"%d / %d" % [
+		"Trees (gen / attached / visible / rendered)",
+		"%d / %d / %d / %d" % [
 			int(terrain_stats.get("trees_generated", 0)),
-			int(terrain_stats.get("trees_attached", 0))
+			int(terrain_stats.get("trees_attached", 0)),
+			int(terrain_stats.get("trees_visible", 0)),
+			int(terrain_stats.get("trees_rendered", 0))
 		], col_value,
 		"Loaded triangles", "%.0f" % float(terrain_stats.get("loaded_triangles", 0.0)), col_value
 	)

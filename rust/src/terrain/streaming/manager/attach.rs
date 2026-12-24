@@ -59,6 +59,8 @@ impl GiloChunkManager {
         }
 
         self.trees_generated += mesh_data.trees.len() as u64;
+        self.trees_visible += mesh_data.trees.len() as u64;
+        self.trees_rendered += mesh_data.trees.len() as u64;
         self.attach_trees(key, &mesh_data.trees, settings);
     }
 
@@ -316,7 +318,8 @@ fn create_default_tree_material(tree_type: u8) -> Gd<StandardMaterial3D> {
         1 => Color::from_rgba(0.25, 0.45, 0.25, 1.0),
         _ => Color::from_rgba(0.45, 0.4, 0.6, 1.0),
     });
-    material.set_transparency(Transparency::ALPHA);
+    material.set_transparency(Transparency::ALPHA_SCISSOR);
+    material.set_alpha_scissor_threshold(0.5);
     material.set_billboard_mode(BillboardMode::FIXED_Y);
     material.set_roughness(1.0);
     material

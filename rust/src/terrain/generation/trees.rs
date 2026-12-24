@@ -1,5 +1,7 @@
-use crate::terrain::biomes::biome_settings::TerrainSettings;
+use crate::terrain::biomes::biome_settings::{ForestSettings, TerrainSettings};
+use crate::terrain::generation::sampler::WorldSampler;
 use crate::terrain::generator::TreeInstance;
+use crate::terrain::noise::ValueNoise2;
 
 fn hash_f64(seed: u32, a: i32, b: i32) -> f64 {
     let mut value = (seed as i32)
@@ -10,94 +12,158 @@ fn hash_f64(seed: u32, a: i32, b: i32) -> f64 {
     ((value ^ (value >> 16)) as f64) / 4_294_967_296.0
 }
 
+fn smoothstep(edge0: f64, edge1: f64, x: f64) -> f64 {
+    if edge1 <= edge0 {
+        return if x < edge0 { 0.0 } else { 1.0 };
+    }
+    let t = ((x - edge0) / (edge1 - edge0)).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+/// Forest density at a world position. Returns 0.0 for empty meadow,
+/// higher values for denser forest. Deterministic from forest settings.
+fn forest_density(x: f64, z: f64, fs: &ForestSettings) -> f64 {
+    let patch_size = fs.patch_size.max(1.0);
+    let seed = if fs.forest_seed == 0 {
+        1
+    } else {
+        fs.forest_seed
+    };
+    let patch_noise = ValueNoise2::new(seed).fbm(x / patch_size, z / patch_size);
+    // patch_noise in [0,1]; coverage controls threshold.
+    let threshold = 1.0 - fs.coverage.clamp(0.0, 1.0);
+    let edge = fs.edge_softness.clamp(0.001, 1.0);
+    let mut d = smoothstep(threshold - edge, threshold + edge, patch_noise);
+    // Clearings: second noise removes chunks inside forests.
+    let clearing_noise = ValueNoise2::new(seed.wrapping_add(97))
+        .fbm(x / (patch_size * 0.35), z / (patch_size * 0.35));
+    let clearing = smoothstep(1.0 - fs.clearing_frequency, 1.0, clearing_noise);
+    d *= 1.0 - clearing * fs.clearing_frequency.clamp(0.0, 1.0);
+    // Apply overall forest density multiplier.
+    (d * fs.density.clamp(0.0, 1.0)).clamp(0.0, 1.0)
+}
+
 /// Deterministic tree placement for a terrain chunk.
 ///
-/// Candidates are sampled on a subsampled vertex grid. Placement probability
-/// is driven by each biome's weight at that point multiplied by its
-/// `tree_density`. Trees are kept off water and off steep slopes.
+/// Placement is driven by a separate world-space grid (decoupled from terrain
+/// LOD/resolution) plus a forest density noise map. Tree positions, sizes and
+/// variants are identical across all terrain LOD levels.
 pub(super) fn generate_trees(
     seed: u32,
     chunk_x: i32,
     chunk_z: i32,
     settings: &TerrainSettings,
-    heights: &[f32],
-    normals: &[[f32; 3]],
-    biome_weights: &[f64],
-    biome_count: usize,
+    sampler: &mut WorldSampler,
     size: f32,
-    resolution: usize,
 ) -> Vec<TreeInstance> {
     let mut trees = Vec::new();
-    let side = resolution + 1;
-    let spacing = size / resolution as f32;
-    let half_size = size * 0.5;
-    let water_level = settings.water.water_level as f32;
+    let fs = &settings.forest;
+    let spacing = fs.min_spacing.clamp(1.0, 64.0) as f64;
+    let half_size = size as f64 * 0.5;
+    let origin_x = chunk_x as f64 * size as f64;
+    let origin_z = chunk_z as f64 * size as f64;
+    let min_x = origin_x - half_size;
+    let max_x = origin_x + half_size;
+    let min_z = origin_z - half_size;
+    let max_z = origin_z + half_size;
+    let water_level = settings.water.water_level;
 
-    // Subsample the vertex grid so we don't place a candidate at every vertex.
-    let stride: usize = 4;
+    // World-space grid cells overlapping this chunk.
+    let start_ix = (min_x / spacing).floor() as i64;
+    let end_ix = (max_x / spacing).ceil() as i64;
+    let start_iz = (min_z / spacing).floor() as i64;
+    let end_iz = (max_z / spacing).ceil() as i64;
 
-    for row in (0..side).step_by(stride) {
-        for column in (0..side).step_by(stride) {
-            let index = row * side + column;
-            let height = heights[index];
-            let normal = normals[index];
-            let weight_start = index * biome_count;
-            let weights = &biome_weights[weight_start..weight_start + biome_count];
+    for ix in start_ix..=end_ix {
+        for iz in start_iz..=end_iz {
+            // Deterministic random offset within the cell.
+            let cell_seed = seed
+                .wrapping_mul(374_761_393)
+                .wrapping_add(ix as u32)
+                .wrapping_mul(668_265_263)
+                .wrapping_add(iz as u32);
+            let ox = (hash_f64(cell_seed, ix as i32, iz as i32) - 0.5) * spacing * 0.8;
+            let oz =
+                (hash_f64(cell_seed.wrapping_add(1), ix as i32, iz as i32) - 0.5) * spacing * 0.8;
+            let world_x = ix as f64 * spacing + spacing * 0.5 + ox;
+            let world_z = iz as f64 * spacing + spacing * 0.5 + oz;
 
-            // Avoid water.
-            if height < water_level {
+            // Keep within chunk bounds (small margin).
+            if world_x < min_x || world_x > max_x || world_z < min_z || world_z > max_z {
                 continue;
             }
-            // Avoid steep slopes (normal[1] is the up component).
-            if normal[1] < 0.7 {
+
+            // Forest density at this point.
+            let fd = forest_density(world_x, world_z, fs);
+            if fd <= 0.0 {
                 continue;
             }
 
-            // Placement chance from biome weights × tree_density.
+            // Biome weights at this point.
+            let fields = sampler.fields(world_x, world_z, settings);
+            sampler.prepare_weights(settings, fields);
+            let weights = sampler.weights.clone();
+
+            // Placement chance from biome weights x tree_density x forest density.
             let mut placement_chance = 0.0_f64;
             let mut oak_weight = 0.0_f64;
             let mut pine_weight = 0.0_f64;
             let mut third_weight = 0.0_f64;
-            for (biome, &weight) in settings.biomes.iter().zip(weights.iter()) {
-                if weight <= 0.0 {
+            for (biome, &w) in settings.biomes.iter().zip(weights.iter()) {
+                if w <= 0.0 || !biome.enabled {
                     continue;
                 }
-                let w = weight as f64 * biome.tree_density;
-                placement_chance += w;
+                let bw = w * biome.tree_density * fd;
+                placement_chance += bw;
                 let rest = 1.0 - biome.tree_oak_ratio;
-                oak_weight += w * biome.tree_oak_ratio;
-                pine_weight += w * rest * 0.6;
-                third_weight += w * rest * 0.4;
+                oak_weight += bw * biome.tree_oak_ratio;
+                pine_weight += bw * rest * 0.6;
+                third_weight += bw * rest * 0.4;
             }
             if placement_chance <= 0.0 {
                 continue;
             }
 
             // Deterministic placement decision.
-            let world_x = chunk_x as f32 * size + column as f32 * spacing - half_size;
-            let world_z = chunk_z as f32 * size + row as f32 * spacing - half_size;
             let roll = hash_f64(
                 seed,
-                chunk_x * 1000 + column as i32,
-                chunk_z * 1000 + row as i32,
+                (world_x as i32).wrapping_mul(1000),
+                (world_z as i32).wrapping_mul(1000),
             );
-            if roll as f32 > placement_chance as f32 {
+            if roll > placement_chance {
                 continue;
             }
 
-            // Tree type: weighted choice among oak (0), pine (1) and third (2).
+            // Terrain height + slope.
+            let height = sampler.height(world_x, world_z, settings) as f32;
+            if height < water_level as f32 {
+                continue;
+            }
+            // Slope check via finite differences.
+            let eps = 1.0_f64;
+            let h_px = sampler.height(world_x + eps, world_z, settings);
+            let h_mx = sampler.height(world_x - eps, world_z, settings);
+            let h_pz = sampler.height(world_x, world_z + eps, settings);
+            let h_mz = sampler.height(world_x, world_z - eps, settings);
+            let dx = (h_px - h_mx) / (2.0 * eps);
+            let dz = (h_pz - h_mz) / (2.0 * eps);
+            let slope_up = 1.0 / (1.0 + dx * dx + dz * dz).sqrt();
+            if slope_up < 0.7 {
+                continue;
+            }
+
+            // Type selection.
             let type_roll = hash_f64(
-                seed,
-                chunk_x * 1000 + column as i32 + 1,
-                chunk_z * 1000 + row as i32 + 1,
+                seed.wrapping_add(1),
+                (world_x as i32).wrapping_mul(1000),
+                (world_z as i32).wrapping_mul(1000),
             );
             let type_total = oak_weight + pine_weight + third_weight;
             let tree_type = if type_total > 0.0 {
-                let cumulative = oak_weight;
-                let r = type_roll as f64 * type_total;
-                if r < cumulative {
+                let r = type_roll * type_total;
+                if r < oak_weight {
                     0
-                } else if r < cumulative + pine_weight {
+                } else if r < oak_weight + pine_weight {
                     1
                 } else {
                     2
@@ -108,14 +174,16 @@ pub(super) fn generate_trees(
 
             // Scale variation.
             let scale_roll = hash_f64(
-                seed,
-                chunk_x * 1000 + column as i32 + 2,
-                chunk_z * 1000 + row as i32 + 2,
+                seed.wrapping_add(2),
+                (world_x as i32).wrapping_mul(1000),
+                (world_z as i32).wrapping_mul(1000),
             );
-            let scale = 0.8 + scale_roll as f32 * 0.4;
+            let base_scale = 0.8_f32;
+            let variation = fs.size_variation.clamp(0.0, 1.0) as f32;
+            let scale = base_scale + scale_roll as f32 * (0.4 * (1.0 + variation));
 
             trees.push(TreeInstance {
-                position: [world_x, height, world_z],
+                position: [world_x as f32, height, world_z as f32],
                 tree_type,
                 scale,
             });

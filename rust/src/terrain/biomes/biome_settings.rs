@@ -250,11 +250,28 @@ impl BiomeSettings {
     }
 }
 
+impl std::hash::Hash for ForestSettings {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.coverage.to_bits().hash(state);
+        self.patch_size.to_bits().hash(state);
+        self.density.to_bits().hash(state);
+        self.edge_softness.to_bits().hash(state);
+        self.clearing_frequency.to_bits().hash(state);
+        self.min_spacing.to_bits().hash(state);
+        self.size_variation.to_bits().hash(state);
+        self.forest_seed.hash(state);
+        self.near_render_distance.to_bits().hash(state);
+        self.medium_render_distance.to_bits().hash(state);
+        self.max_render_distance.to_bits().hash(state);
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct TerrainSettings {
     pub base: BaseTerrainSettings,
     pub biomes: Vec<BiomeSettings>,
     pub water: WaterSettings,
+    pub forest: ForestSettings,
 }
 
 impl Default for TerrainSettings {
@@ -263,6 +280,7 @@ impl Default for TerrainSettings {
             base: BaseTerrainSettings::default(),
             biomes: vec![BiomeSettings::default()],
             water: WaterSettings::default(),
+            forest: ForestSettings::default(),
         }
     }
 }
@@ -276,6 +294,7 @@ impl TerrainSettings {
             .into_iter()
             .map(BiomeSettings::sanitized)
             .collect();
+        self.forest = self.forest.sanitized();
         self
     }
 
@@ -284,10 +303,57 @@ impl TerrainSettings {
         let settings = self.clone().sanitized();
         settings.base.hash(&mut hasher);
         settings.water.hash(&mut hasher);
+        settings.forest.hash(&mut hasher);
         settings.biomes.len().hash(&mut hasher);
         for biome in &settings.biomes {
             biome.hash(&mut hasher);
         }
         hasher.finish()
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct ForestSettings {
+    pub coverage: f64,
+    pub patch_size: f64,
+    pub density: f64,
+    pub edge_softness: f64,
+    pub clearing_frequency: f64,
+    pub min_spacing: f64,
+    pub size_variation: f64,
+    pub forest_seed: u32,
+    pub near_render_distance: f64,
+    pub medium_render_distance: f64,
+    pub max_render_distance: f64,
+}
+
+impl Default for ForestSettings {
+    fn default() -> Self {
+        Self {
+            coverage: 0.35,
+            patch_size: 120.0,
+            density: 0.6,
+            edge_softness: 0.25,
+            clearing_frequency: 0.15,
+            min_spacing: 4.0,
+            size_variation: 0.3,
+            forest_seed: 42,
+            near_render_distance: 200.0,
+            medium_render_distance: 400.0,
+            max_render_distance: 800.0,
+        }
+    }
+}
+
+impl ForestSettings {
+    pub fn sanitized(mut self) -> Self {
+        self.coverage = self.coverage.clamp(0.0, 1.0);
+        self.patch_size = self.patch_size.clamp(10.0, 1000.0);
+        self.density = self.density.clamp(0.0, 1.0);
+        self.edge_softness = self.edge_softness.clamp(0.0, 1.0);
+        self.clearing_frequency = self.clearing_frequency.clamp(0.0, 1.0);
+        self.min_spacing = self.min_spacing.clamp(1.0, 64.0);
+        self.size_variation = self.size_variation.clamp(0.0, 1.0);
+        self
     }
 }

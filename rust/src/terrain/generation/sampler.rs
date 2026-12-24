@@ -8,7 +8,7 @@ use crate::terrain::{
 pub(super) struct WorldSampler {
     noise: ValueNoise2,
     pub(super) biome_generators: Vec<Box<dyn biomes::BiomeGenerator>>,
-    pub(super) weights: Vec<f64>,
+    pub(crate) weights: Vec<f64>,
     last_weight_fields: Option<BiomeFields>,
 }
 
@@ -26,14 +26,14 @@ impl WorldSampler {
         }
     }
 
-    pub(super) fn prepare_weights(&mut self, settings: &TerrainSettings, fields: BiomeFields) {
+    pub(crate) fn prepare_weights(&mut self, settings: &TerrainSettings, fields: BiomeFields) {
         if self.last_weight_fields != Some(fields) {
             normalized_weights_into(&settings.biomes, fields, &mut self.weights);
             self.last_weight_fields = Some(fields);
         }
     }
 
-    fn fields(&self, x: f64, z: f64, settings: &TerrainSettings) -> BiomeFields {
+    pub(crate) fn fields(&self, x: f64, z: f64, settings: &TerrainSettings) -> BiomeFields {
         let base = settings.base;
         let elevation = self.noise.fbm(x * base.noise_scale, z * base.noise_scale);
         BiomeFields {
@@ -44,12 +44,12 @@ impl WorldSampler {
         }
     }
 
-    pub(super) fn height(&mut self, x: f64, z: f64, settings: &TerrainSettings) -> f64 {
+    pub(crate) fn height(&mut self, x: f64, z: f64, settings: &TerrainSettings) -> f64 {
         let terrain_height = self.height_without_water(x, z, settings);
         apply_water_height(terrain_height, x, z, &self.noise, &settings.water)
     }
 
-    pub(super) fn height_without_water(
+    pub(crate) fn height_without_water(
         &mut self,
         x: f64,
         z: f64,

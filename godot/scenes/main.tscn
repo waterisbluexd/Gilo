@@ -81,7 +81,8 @@ shader_parameter/grass_contrast = 1.0
 shader_parameter/dither_influence = 0.22
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_muem4"]
-transparency = 1
+transparency = 2
+alpha_scissor_threshold = 0.5
 shading_mode = 0
 diffuse_mode = 3
 specular_mode = 1
@@ -92,7 +93,8 @@ billboard_mode = 2
 billboard_keep_scale = true
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_006t5"]
-transparency = 1
+transparency = 2
+alpha_scissor_threshold = 0.5
 shading_mode = 0
 diffuse_mode = 3
 specular_mode = 1
@@ -102,7 +104,8 @@ billboard_mode = 2
 billboard_keep_scale = true
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_jbj1t"]
-transparency = 1
+transparency = 2
+alpha_scissor_threshold = 0.5
 shading_mode = 0
 diffuse_mode = 3
 specular_mode = 1

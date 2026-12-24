@@ -100,6 +100,8 @@ pub struct GiloChunkManager {
     total_loaded_triangles: usize,
     trees_generated: u64,
     trees_attached: u64,
+    trees_visible: u64,
+    trees_rendered: u64,
     bootstrap_key: Option<ChunkKey>,
     cache: MeshCache,
     terrain_min_height: f32,
@@ -181,6 +183,8 @@ impl INode3D for GiloChunkManager {
             total_loaded_triangles: 0,
             trees_generated: 0,
             trees_attached: 0,
+            trees_visible: 0,
+            trees_rendered: 0,
             bootstrap_key: None,
             cache: MeshCache::default(),
             terrain_min_height: 0.06,
@@ -302,6 +306,8 @@ impl GiloChunkManager {
             &(self.trees_generated as i64).to_variant(),
         );
         stats.set("trees_attached", &(self.trees_attached as i64).to_variant());
+        stats.set("trees_visible", &(self.trees_visible as i64).to_variant());
+        stats.set("trees_rendered", &(self.trees_rendered as i64).to_variant());
         stats.set(
             "pending_uploads",
             &(self.state.pending_uploads.len() as i64).to_variant(),
