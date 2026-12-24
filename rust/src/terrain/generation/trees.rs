@@ -106,19 +106,17 @@ pub(super) fn generate_trees(
 
             // Placement chance from biome weights x tree_density x forest density.
             let mut placement_chance = 0.0_f64;
-            let mut oak_weight = 0.0_f64;
-            let mut pine_weight = 0.0_f64;
-            let mut third_weight = 0.0_f64;
+            let num_variants = fs.variants.len().max(1);
+            let mut variant_weights = vec![0.0_f64; num_variants];
             for (biome, &w) in settings.biomes.iter().zip(weights.iter()) {
                 if w <= 0.0 || !biome.enabled {
                     continue;
                 }
                 let bw = w * biome.tree_density * fd;
                 placement_chance += bw;
-                let rest = 1.0 - biome.tree_oak_ratio;
-                oak_weight += bw * biome.tree_oak_ratio;
-                pine_weight += bw * rest * 0.6;
-                third_weight += bw * rest * 0.4;
+                for (i, v) in fs.variants.iter().enumerate() {
+                    variant_weights[i] += bw * v.spawn_weight.max(0.0);
+                }
             }
             if placement_chance <= 0.0 {
                 continue;
@@ -152,35 +150,37 @@ pub(super) fn generate_trees(
                 continue;
             }
 
-            // Type selection.
+            // Type selection among variants by spawn weight.
             let type_roll = hash_f64(
                 seed.wrapping_add(1),
                 (world_x as i32).wrapping_mul(1000),
                 (world_z as i32).wrapping_mul(1000),
             );
-            let type_total = oak_weight + pine_weight + third_weight;
-            let tree_type = if type_total > 0.0 {
+            let type_total: f64 = variant_weights.iter().sum();
+            let mut tree_type: u8 = 0;
+            if type_total > 0.0 {
                 let r = type_roll * type_total;
-                if r < oak_weight {
-                    0
-                } else if r < oak_weight + pine_weight {
-                    1
-                } else {
-                    2
+                let mut acc = 0.0;
+                for (i, &w) in variant_weights.iter().enumerate() {
+                    acc += w;
+                    if r < acc {
+                        tree_type = i as u8;
+                        break;
+                    }
+                    tree_type = (num_variants - 1) as u8;
                 }
-            } else {
-                0
-            };
+            }
 
-            // Scale variation.
+            // Scale variation from chosen variant range.
             let scale_roll = hash_f64(
                 seed.wrapping_add(2),
                 (world_x as i32).wrapping_mul(1000),
                 (world_z as i32).wrapping_mul(1000),
             );
-            let base_scale = 0.8_f32;
-            let variation = fs.size_variation.clamp(0.0, 1.0) as f32;
-            let scale = base_scale + scale_roll as f32 * (0.4 * (1.0 + variation));
+            let variant = &fs.variants[tree_type as usize % num_variants];
+            let min_s = variant.min_scale as f32;
+            let max_s = variant.max_scale as f32;
+            let scale = min_s + (max_s - min_s) * scale_roll as f32;
 
             trees.push(TreeInstance {
                 position: [world_x as f32, height, world_z as f32],

@@ -1,7 +1,10 @@
-use godot::{classes::Resource, prelude::*};
+use godot::{
+    classes::{Material, Resource},
+    prelude::*,
+};
 
 use super::{
-    biome_settings::{BiomeAppearance, BiomeProfile, BiomeSettings, ForestSettings, WaterSettings},
+    biome_settings::{BiomeAppearance, BiomeProfile, BiomeSettings, WaterSettings},
     flat_meadow::settings::GiloFlatMeadowSettings,
     rolling_hills::settings::GiloRollingHillSettings,
 };
@@ -174,29 +177,8 @@ pub struct GiloTerrainConfig {
     pub biomes: Array<Gd<Resource>>,
     #[export]
     pub water_settings: Option<Gd<GiloWaterSettings>>,
-    // Forest
-    #[export(range = (0.0, 1.0, 0.01))]
-    pub forest_coverage: f64,
-    #[export(range = (10.0, 1000.0, 1.0))]
-    pub forest_patch_size: f64,
-    #[export(range = (0.0, 1.0, 0.01))]
-    pub forest_density: f64,
-    #[export(range = (0.0, 1.0, 0.01))]
-    pub forest_edge_softness: f64,
-    #[export(range = (0.0, 1.0, 0.01))]
-    pub forest_clearing_frequency: f64,
-    #[export(range = (1.0, 64.0, 0.5))]
-    pub forest_min_spacing: f64,
-    #[export(range = (0.0, 1.0, 0.01))]
-    pub forest_size_variation: f64,
-    #[export(range = (1.0, 100000.0, 1.0))]
-    pub forest_seed: i64,
-    #[export(range = (50.0, 5000.0, 10.0))]
-    pub forest_near_render_distance: f64,
-    #[export(range = (50.0, 5000.0, 10.0))]
-    pub forest_medium_render_distance: f64,
-    #[export(range = (50.0, 5000.0, 10.0))]
-    pub forest_max_render_distance: f64,
+    #[export]
+    pub tree_settings: Option<Gd<GiloTreeSettings>>,
 }
 
 #[derive(GodotClass)]
@@ -274,17 +256,7 @@ impl IResource for GiloTerrainConfig {
             base_noise_scale: 0.01,
             biomes: default_biomes(),
             water_settings: None,
-            forest_coverage: ForestSettings::default().coverage,
-            forest_patch_size: ForestSettings::default().patch_size,
-            forest_density: ForestSettings::default().density,
-            forest_edge_softness: ForestSettings::default().edge_softness,
-            forest_clearing_frequency: ForestSettings::default().clearing_frequency,
-            forest_min_spacing: ForestSettings::default().min_spacing,
-            forest_size_variation: ForestSettings::default().size_variation,
-            forest_seed: ForestSettings::default().forest_seed as i64,
-            forest_near_render_distance: ForestSettings::default().near_render_distance,
-            forest_medium_render_distance: ForestSettings::default().medium_render_distance,
-            forest_max_render_distance: ForestSettings::default().max_render_distance,
+            tree_settings: None,
         }
     }
 }
@@ -303,20 +275,135 @@ impl GiloTerrainConfig {
                 .as_ref()
                 .map(|settings| settings.bind().snapshot())
                 .unwrap_or_default(),
-            forest: ForestSettings {
-                coverage: self.forest_coverage,
-                patch_size: self.forest_patch_size,
-                density: self.forest_density,
-                edge_softness: self.forest_edge_softness,
-                clearing_frequency: self.forest_clearing_frequency,
-                min_spacing: self.forest_min_spacing,
-                size_variation: self.forest_size_variation,
-                forest_seed: self.forest_seed as u32,
-                near_render_distance: self.forest_near_render_distance,
-                medium_render_distance: self.forest_medium_render_distance,
-                max_render_distance: self.forest_max_render_distance,
-            }
-            .sanitized(),
+            forest: self
+                .tree_settings
+                .as_ref()
+                .map(|settings| settings.bind().snapshot())
+                .unwrap_or_default(),
+        }
+        .sanitized()
+    }
+}
+
+#[derive(GodotClass)]
+#[class(tool, base = Resource)]
+pub struct GiloTreeVariant {
+    base: Base<Resource>,
+    #[export]
+    pub material: Option<Gd<Material>>,
+    #[export(range = (0.0, 100.0, 0.01))]
+    pub spawn_weight: f64,
+    #[export(range = (0.1, 10.0, 0.01))]
+    pub min_scale: f64,
+    #[export(range = (0.1, 10.0, 0.01))]
+    pub max_scale: f64,
+}
+
+#[godot_api]
+impl IResource for GiloTreeVariant {
+    fn init(base: Base<Resource>) -> Self {
+        Self {
+            base,
+            material: None,
+            spawn_weight: 1.0,
+            min_scale: 0.8,
+            max_scale: 1.2,
+        }
+    }
+}
+
+impl GiloTreeVariant {
+    pub fn snapshot(&self) -> super::biome_settings::TreeVariant {
+        super::biome_settings::TreeVariant {
+            spawn_weight: self.spawn_weight,
+            min_scale: self.min_scale,
+            max_scale: self.max_scale,
+        }
+    }
+}
+
+#[derive(GodotClass)]
+#[class(tool, base = Resource)]
+pub struct GiloTreeSettings {
+    base: Base<Resource>,
+    #[export(range = (0.0, 1.0, 0.01))]
+    pub forest_coverage: f64,
+    #[export(range = (10.0, 1000.0, 1.0))]
+    pub forest_patch_size: f64,
+    #[export(range = (0.0, 1.0, 0.01))]
+    pub forest_density: f64,
+    #[export(range = (0.0, 1.0, 0.01))]
+    pub forest_edge_softness: f64,
+    #[export(range = (0.0, 1.0, 0.01))]
+    pub forest_clearing_frequency: f64,
+    #[export(range = (1.0, 64.0, 0.5))]
+    pub forest_min_spacing: f64,
+    #[export(range = (0.0, 1.0, 0.01))]
+    pub forest_size_variation: f64,
+    #[export(range = (1.0, 100000.0, 1.0))]
+    pub forest_seed: f64,
+    #[export(range = (50.0, 5000.0, 10.0))]
+    pub forest_near_render_distance: f64,
+    #[export(range = (50.0, 5000.0, 10.0))]
+    pub forest_medium_render_distance: f64,
+    #[export(range = (50.0, 5000.0, 10.0))]
+    pub forest_max_render_distance: f64,
+    #[export]
+    pub variants: Array<Gd<GiloTreeVariant>>,
+}
+
+#[godot_api]
+impl IResource for GiloTreeSettings {
+    fn init(base: Base<Resource>) -> Self {
+        let d = super::biome_settings::ForestSettings::default();
+        let mut variants = Array::new();
+        for v in &d.variants {
+            let mut gv = GiloTreeVariant::new_gd();
+            gv.bind_mut().spawn_weight = v.spawn_weight;
+            gv.bind_mut().min_scale = v.min_scale;
+            gv.bind_mut().max_scale = v.max_scale;
+            variants.push(&gv);
+        }
+        Self {
+            base,
+            forest_coverage: d.coverage,
+            forest_patch_size: d.patch_size,
+            forest_density: d.density,
+            forest_edge_softness: d.edge_softness,
+            forest_clearing_frequency: d.clearing_frequency,
+            forest_min_spacing: d.min_spacing,
+            forest_size_variation: d.size_variation,
+            forest_seed: d.forest_seed as f64,
+            forest_near_render_distance: d.near_render_distance,
+            forest_medium_render_distance: d.medium_render_distance,
+            forest_max_render_distance: d.max_render_distance,
+            variants,
+        }
+    }
+}
+
+impl GiloTreeSettings {
+    pub fn snapshot(&self) -> super::biome_settings::ForestSettings {
+        let mut variants = Vec::new();
+        for v in self.variants.iter_shared() {
+            variants.push(v.bind().snapshot());
+        }
+        if variants.is_empty() {
+            variants = super::biome_settings::ForestSettings::default().variants;
+        }
+        super::biome_settings::ForestSettings {
+            coverage: self.forest_coverage,
+            patch_size: self.forest_patch_size,
+            density: self.forest_density,
+            edge_softness: self.forest_edge_softness,
+            clearing_frequency: self.forest_clearing_frequency,
+            min_spacing: self.forest_min_spacing,
+            size_variation: self.forest_size_variation,
+            forest_seed: self.forest_seed as u32,
+            near_render_distance: self.forest_near_render_distance,
+            medium_render_distance: self.forest_medium_render_distance,
+            max_render_distance: self.forest_max_render_distance,
+            variants,
         }
         .sanitized()
     }

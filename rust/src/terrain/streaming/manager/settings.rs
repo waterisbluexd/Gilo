@@ -1,4 +1,4 @@
-use godot::classes::Camera3D;
+use godot::classes::{Camera3D, Material};
 use godot::prelude::*;
 
 use crate::terrain::biomes::biome_settings::TerrainSettings;
@@ -13,6 +13,23 @@ impl GiloChunkManager {
             .as_ref()
             .map(|config| config.bind().snapshot())
             .unwrap_or_default()
+    }
+
+    pub(super) fn sync_tree_variant_materials(&mut self) {
+        let mut mats: Vec<Option<Gd<Material>>> = Vec::new();
+        if let Some(config) = &self.config {
+            if let Some(ts) = config.bind().tree_settings.clone() {
+                for v in ts.bind().variants.iter_shared() {
+                    mats.push(v.bind().material.clone());
+                }
+            }
+        }
+        if mats.is_empty() {
+            mats.push(self.oak_tree_material.clone());
+            mats.push(self.pine_tree_material.clone());
+            mats.push(self.third_tree_material.clone());
+        }
+        self.tree_variant_materials = mats;
     }
 
     pub(super) fn chunk_config(&self) -> ChunkConfig {
@@ -67,5 +84,6 @@ impl GiloChunkManager {
                 self.remove_loaded_chunk(key);
             }
         }
+        self.sync_tree_variant_materials();
     }
 }

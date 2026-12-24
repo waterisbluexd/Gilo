@@ -18,6 +18,7 @@
 [ext_resource type="Texture2D" uid="uid://cy0p6cdcaynle" path="res://resources/textures/Plants_trees/Tree_type_1.png" id="16_jbj1t"]
 [ext_resource type="Texture2D" uid="uid://dxawlo7lgc14w" path="res://resources/textures/Plants_trees/Tree_type_2.png" id="17_muem4"]
 [ext_resource type="Texture2D" uid="uid://i461n1ba7l6w" path="res://resources/textures/Plants_trees/Tree_type_3.png" id="18_dp3eg"]
+[ext_resource type="GiloTreeSettings" uid="uid://6vr2tc6x1tsq" path="res://resources/preset/terrain/gilo_tree_settings.tres" id="19_treess"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_terrain"]
 render_priority = 0
@@ -83,6 +84,7 @@ shader_parameter/dither_influence = 0.22
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_muem4"]
 transparency = 2
 alpha_scissor_threshold = 0.5
+alpha_antialiasing_mode = 0
 shading_mode = 0
 diffuse_mode = 3
 specular_mode = 1
@@ -95,6 +97,7 @@ billboard_keep_scale = true
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_006t5"]
 transparency = 2
 alpha_scissor_threshold = 0.5
+alpha_antialiasing_mode = 0
 shading_mode = 0
 diffuse_mode = 3
 specular_mode = 1
@@ -106,6 +109,7 @@ billboard_keep_scale = true
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_jbj1t"]
 transparency = 2
 alpha_scissor_threshold = 0.5
+alpha_antialiasing_mode = 0
 shading_mode = 0
 diffuse_mode = 3
 specular_mode = 1
@@ -118,6 +122,7 @@ billboard_keep_scale = true
 [sub_resource type="GiloTerrainConfig" id="GiloTerrainConfig_tefeu"]
 biomes = Array[Resource]([ExtResource("11_ya4ey"), ExtResource("14_tefeu")])
 water_settings = ExtResource("12_eb6dy")
+tree_settings = ExtResource("19_treess")
 
 [sub_resource type="QuadMesh" id="QuadMesh_ffe5y"]
 

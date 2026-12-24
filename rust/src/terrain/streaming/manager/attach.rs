@@ -80,9 +80,11 @@ impl GiloChunkManager {
             }
         }
 
-        let mut by_type: [Vec<&TreeInstance>; 3] = [Vec::new(), Vec::new(), Vec::new()];
+        let num_variants = settings.forest.variants.len().max(1);
+        let mut by_type: Vec<Vec<&TreeInstance>> = (0..num_variants).map(|_| Vec::new()).collect();
         for tree in trees {
-            by_type[tree.tree_type as usize].push(tree);
+            let t = (tree.tree_type as usize).min(num_variants - 1);
+            by_type[t].push(tree);
         }
 
         for (tree_type, group) in by_type.iter().enumerate() {
@@ -99,20 +101,12 @@ impl GiloChunkManager {
         tree_type: u8,
         _settings: &TerrainSettings,
     ) {
-        let material: Gd<Material> = match tree_type {
-            0 => self
-                .oak_tree_material
-                .clone()
-                .unwrap_or_else(|| create_default_tree_material(0).upcast()),
-            1 => self
-                .pine_tree_material
-                .clone()
-                .unwrap_or_else(|| create_default_tree_material(1).upcast()),
-            _ => self
-                .third_tree_material
-                .clone()
-                .unwrap_or_else(|| create_default_tree_material(2).upcast()),
-        };
+        let material: Gd<Material> = self
+            .tree_variant_materials
+            .get(tree_type as usize)
+            .cloned()
+            .flatten()
+            .unwrap_or_else(|| create_default_tree_material(tree_type).upcast());
 
         // QuadMesh is vertical (in the XY plane) by default; FIXED_Y billboard
         // on the material keeps it upright while facing the camera. The
@@ -168,19 +162,6 @@ impl GiloChunkManager {
         }
         self.loaded_trees.entry(key).or_default().push(instance);
         self.trees_attached += trees.len() as u64;
-        if self.profiling_enabled {
-            godot_print!(
-                "GiloChunkManager: attached {} {} tree(s) for chunk ({}, {})",
-                trees.len(),
-                match tree_type {
-                    0 => "oak",
-                    1 => "pine",
-                    _ => "type2",
-                },
-                key.coord.x,
-                key.coord.z
-            );
-        }
     }
 
     pub(super) fn attach_pond_mesh(

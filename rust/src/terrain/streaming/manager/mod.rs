@@ -47,6 +47,7 @@ pub struct GiloChunkManager {
     pine_tree_material: Option<Gd<Material>>,
     #[export]
     third_tree_material: Option<Gd<Material>>,
+    tree_variant_materials: Vec<Option<Gd<Material>>>,
     default_pond_material: Option<Gd<Material>>,
     fallback_material: Option<Gd<Material>>,
     #[export]
@@ -145,6 +146,7 @@ impl INode3D for GiloChunkManager {
             oak_tree_material: None,
             pine_tree_material: None,
             third_tree_material: None,
+            tree_variant_materials: Vec::new(),
             default_pond_material: None,
             fallback_material: None,
             bootstrap_mesh: None,
@@ -234,6 +236,7 @@ impl INode3D for GiloChunkManager {
         )));
         self.default_pond_material =
             Some(crate::terrain::water::pond_mesh::create_water_material().upcast());
+        self.sync_tree_variant_materials();
         self.attach_bootstrap_mesh();
     }
 

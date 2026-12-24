@@ -1,0 +1,59 @@
+[gd_resource type="GiloTreeSettings" format=3 uid="uid://6vr2tc6x1tsq"]
+
+[ext_resource type="Texture2D" uid="uid://cy0p6cdcaynle" path="res://resources/textures/Plants_trees/Tree_type_1.png" id="1_t1"]
+[ext_resource type="Texture2D" uid="uid://dxawlo7lgc14w" path="res://resources/textures/Plants_trees/Tree_type_2.png" id="2_t2"]
+[ext_resource type="Texture2D" uid="uid://i461n1ba7l6w" path="res://resources/textures/Plants_trees/Tree_type_3.png" id="3_t3"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_oak"]
+transparency = 2
+alpha_scissor_threshold = 0.5
+alpha_antialiasing_mode = 0
+shading_mode = 0
+diffuse_mode = 3
+specular_mode = 1
+albedo_texture = ExtResource("1_t1")
+texture_filter = 0
+billboard_mode = 2
+billboard_keep_scale = true
+
+[sub_resource type="GiloTreeVariant" id="GiloTreeVariant_oak"]
+material = SubResource("StandardMaterial3D_oak")
+spawn_weight = 0.6
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_pine"]
+transparency = 2
+alpha_scissor_threshold = 0.5
+alpha_antialiasing_mode = 0
+shading_mode = 0
+diffuse_mode = 3
+specular_mode = 1
+albedo_texture = ExtResource("3_t3")
+texture_filter = 0
+billboard_mode = 2
+billboard_keep_scale = true
+
+[sub_resource type="GiloTreeVariant" id="GiloTreeVariant_pine"]
+material = SubResource("StandardMaterial3D_pine")
+spawn_weight = 0.24
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_third"]
+transparency = 2
+alpha_scissor_threshold = 0.5
+alpha_antialiasing_mode = 0
+shading_mode = 0
+diffuse_mode = 3
+specular_mode = 1
+albedo_texture = ExtResource("2_t2")
+texture_filter = 0
+billboard_mode = 2
+billboard_keep_scale = true
+
+[sub_resource type="GiloTreeVariant" id="GiloTreeVariant_third"]
+material = SubResource("StandardMaterial3D_third")
+spawn_weight = 0.16
+
+[resource]
+forest_density = 0.7
+forest_edge_softness = 0.17
+forest_min_spacing = 3.0
+variants = Array[GiloTreeVariant]([SubResource("GiloTreeVariant_oak"), SubResource("GiloTreeVariant_pine"), SubResource("GiloTreeVariant_third")])

@@ -313,6 +313,31 @@ impl TerrainSettings {
 }
 
 #[derive(Clone, Debug)]
+pub struct TreeVariant {
+    pub spawn_weight: f64,
+    pub min_scale: f64,
+    pub max_scale: f64,
+}
+
+impl Default for TreeVariant {
+    fn default() -> Self {
+        Self {
+            spawn_weight: 1.0,
+            min_scale: 0.8,
+            max_scale: 1.2,
+        }
+    }
+}
+
+impl std::hash::Hash for TreeVariant {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.spawn_weight.to_bits().hash(state);
+        self.min_scale.to_bits().hash(state);
+        self.max_scale.to_bits().hash(state);
+    }
+}
+
+#[derive(Clone, Debug)]
 pub struct ForestSettings {
     pub coverage: f64,
     pub patch_size: f64,
@@ -325,6 +350,7 @@ pub struct ForestSettings {
     pub near_render_distance: f64,
     pub medium_render_distance: f64,
     pub max_render_distance: f64,
+    pub variants: Vec<TreeVariant>,
 }
 
 impl Default for ForestSettings {
@@ -341,6 +367,23 @@ impl Default for ForestSettings {
             near_render_distance: 200.0,
             medium_render_distance: 400.0,
             max_render_distance: 800.0,
+            variants: vec![
+                TreeVariant {
+                    spawn_weight: 0.6,
+                    min_scale: 0.8,
+                    max_scale: 1.2,
+                },
+                TreeVariant {
+                    spawn_weight: 0.24,
+                    min_scale: 0.8,
+                    max_scale: 1.2,
+                },
+                TreeVariant {
+                    spawn_weight: 0.16,
+                    min_scale: 0.8,
+                    max_scale: 1.2,
+                },
+            ],
         }
     }
 }
