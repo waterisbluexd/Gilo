@@ -63,6 +63,10 @@ pub(super) fn generate_trees(
     let fs = &settings.forest;
     let spacing = fs.min_spacing.clamp(1.0, 64.0) as f64;
     let water_level = settings.water.water_level;
+    let num_variants = fs.variants.len().max(1);
+
+    // Reusable buffers to avoid per-candidate allocations.
+    let mut variant_weights = vec![0.0_f64; num_variants];
 
     // World-space grid cells overlapping the requested bounds.
     let start_ix = (min_x / spacing).floor() as i64;
@@ -98,13 +102,13 @@ pub(super) fn generate_trees(
             // Biome weights at this point.
             let fields = sampler.fields(world_x, world_z, settings);
             sampler.prepare_weights(settings, fields);
-            let weights = sampler.weights.clone();
 
             // Placement chance from biome weights x tree_density x forest density.
             let mut placement_chance = 0.0_f64;
-            let num_variants = fs.variants.len().max(1);
-            let mut variant_weights = vec![0.0_f64; num_variants];
-            for (biome, &w) in settings.biomes.iter().zip(weights.iter()) {
+            for w in variant_weights.iter_mut() {
+                *w = 0.0;
+            }
+            for (biome, &w) in settings.biomes.iter().zip(sampler.weights.iter()) {
                 if w <= 0.0 || !biome.enabled {
                     continue;
                 }

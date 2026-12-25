@@ -129,17 +129,27 @@ impl GiloChunkManager {
 
         let size = self.active_chunk_config.size as f32;
         let chunk_origin = Vector3::new(key.coord.x as f32 * size, 0.0, key.coord.z as f32 * size);
+
+        let mut buffer = PackedFloat32Array::new();
+        buffer.resize(trees.len() * 12);
         for (i, tree) in trees.iter().enumerate() {
             let scale = tree.scale;
-            let basis = Basis::from_scale(Vector3::ONE * (8.0 * scale));
-            let origin = Vector3::new(
-                tree.position[0] - chunk_origin.x,
-                tree.position[1] - chunk_origin.y + 4.0 * scale,
-                tree.position[2] - chunk_origin.z,
-            );
-            let transform = Transform3D { basis, origin };
-            multimesh.set_instance_transform(i as i32, transform);
+            let s = 8.0 * scale;
+            let base = i * 12;
+            buffer[base] = s;
+            buffer[base + 1] = 0.0;
+            buffer[base + 2] = 0.0;
+            buffer[base + 3] = tree.position[0] - chunk_origin.x;
+            buffer[base + 4] = 0.0;
+            buffer[base + 5] = s;
+            buffer[base + 6] = 0.0;
+            buffer[base + 7] = tree.position[1] - chunk_origin.y + 4.0 * scale;
+            buffer[base + 8] = 0.0;
+            buffer[base + 9] = 0.0;
+            buffer[base + 10] = s;
+            buffer[base + 11] = tree.position[2] - chunk_origin.z;
         }
+        multimesh.set_buffer(&buffer);
 
         let mut instance = MultiMeshInstance3D::new_alloc();
         instance.set_name(

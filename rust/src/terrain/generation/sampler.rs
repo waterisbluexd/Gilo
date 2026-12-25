@@ -10,6 +10,10 @@ pub(super) struct WorldSampler {
     pub(super) biome_generators: Vec<Box<dyn biomes::BiomeGenerator>>,
     pub(crate) weights: Vec<f64>,
     last_weight_fields: Option<BiomeFields>,
+    last_fields_x: f64,
+    last_fields_z: f64,
+    last_fields: Option<BiomeFields>,
+    has_last_fields: bool,
 }
 
 impl WorldSampler {
@@ -23,6 +27,10 @@ impl WorldSampler {
                 .collect(),
             weights: Vec::with_capacity(settings.biomes.len()),
             last_weight_fields: None,
+            last_fields_x: f64::NAN,
+            last_fields_z: f64::NAN,
+            last_fields: None,
+            has_last_fields: false,
         }
     }
 
@@ -33,15 +41,23 @@ impl WorldSampler {
         }
     }
 
-    pub(crate) fn fields(&self, x: f64, z: f64, settings: &TerrainSettings) -> BiomeFields {
+    pub(crate) fn fields(&mut self, x: f64, z: f64, settings: &TerrainSettings) -> BiomeFields {
+        if self.has_last_fields && self.last_fields_x == x && self.last_fields_z == z {
+            return self.last_fields.unwrap();
+        }
         let base = settings.base;
         let elevation = self.noise.fbm(x * base.noise_scale, z * base.noise_scale);
-        BiomeFields {
+        let fields = BiomeFields {
             elevation,
             erosion: 0.0,
             temperature: 0.0,
             humidity: 0.0,
-        }
+        };
+        self.last_fields_x = x;
+        self.last_fields_z = z;
+        self.last_fields = Some(fields);
+        self.has_last_fields = true;
+        fields
     }
 
     pub(crate) fn height(&mut self, x: f64, z: f64, settings: &TerrainSettings) -> f64 {
