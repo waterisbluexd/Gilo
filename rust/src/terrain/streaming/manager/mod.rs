@@ -1,7 +1,9 @@
 use std::collections::{HashMap, HashSet};
 use std::time::Instant;
 
-use godot::classes::{Engine, Material, Mesh, MeshInstance3D, MultiMeshInstance3D, Node3D};
+use godot::classes::{
+    ArrayMesh, Engine, Material, Mesh, MeshInstance3D, MultiMeshInstance3D, Node3D,
+};
 use godot::prelude::*;
 
 use crate::terrain::biomes::biome_resource::GiloTerrainConfig;
@@ -48,6 +50,7 @@ pub struct GiloChunkManager {
     #[export]
     third_tree_material: Option<Gd<Material>>,
     tree_variant_materials: Vec<Option<Gd<Material>>>,
+    tree_silhouette_meshes: Vec<Option<Gd<ArrayMesh>>>,
     default_pond_material: Option<Gd<Material>>,
     fallback_material: Option<Gd<Material>>,
     #[export]
@@ -147,6 +150,7 @@ impl INode3D for GiloChunkManager {
             pine_tree_material: None,
             third_tree_material: None,
             tree_variant_materials: Vec::new(),
+            tree_silhouette_meshes: Vec::new(),
             default_pond_material: None,
             fallback_material: None,
             bootstrap_mesh: None,
@@ -237,6 +241,7 @@ impl INode3D for GiloChunkManager {
         self.default_pond_material =
             Some(crate::terrain::water::pond_mesh::create_water_material().upcast());
         self.sync_tree_variant_materials();
+        self.sync_tree_silhouette_meshes();
         self.attach_bootstrap_mesh();
     }
 

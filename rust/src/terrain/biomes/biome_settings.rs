@@ -324,6 +324,7 @@ pub struct TreeVariant {
     pub spawn_weight: f64,
     pub min_scale: f64,
     pub max_scale: f64,
+    pub use_silhouette_mesh: bool,
 }
 
 impl Default for TreeVariant {
@@ -332,6 +333,7 @@ impl Default for TreeVariant {
             spawn_weight: 1.0,
             min_scale: 0.8,
             max_scale: 1.2,
+            use_silhouette_mesh: false,
         }
     }
 }
@@ -341,6 +343,7 @@ impl std::hash::Hash for TreeVariant {
         self.spawn_weight.to_bits().hash(state);
         self.min_scale.to_bits().hash(state);
         self.max_scale.to_bits().hash(state);
+        self.use_silhouette_mesh.hash(state);
     }
 }
 
@@ -393,16 +396,19 @@ impl Default for ForestSettings {
                     spawn_weight: 0.6,
                     min_scale: 0.8,
                     max_scale: 1.2,
+                    use_silhouette_mesh: true,
                 },
                 TreeVariant {
                     spawn_weight: 0.24,
                     min_scale: 0.8,
                     max_scale: 1.2,
+                    use_silhouette_mesh: false,
                 },
                 TreeVariant {
                     spawn_weight: 0.16,
                     min_scale: 0.8,
                     max_scale: 1.2,
+                    use_silhouette_mesh: false,
                 },
             ],
         }

@@ -5,7 +5,7 @@ extends Camera3D
 @export_range(0.0, 90.0) var default_pitch_deg := 30.0
 @export var min_pitch_deg := 10.0
 @export var max_pitch_deg := 81.0
-@export var min_size := 80.0
+@export var min_size := 0.0
 @export var max_size := 300.0
 @export var smoothing := 0.0
 @export var wheel_zoom_step := 1.12

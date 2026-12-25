@@ -297,6 +297,8 @@ pub struct GiloTreeVariant {
     pub min_scale: f64,
     #[export(range = (0.1, 10.0, 0.01))]
     pub max_scale: f64,
+    #[export]
+    pub use_silhouette_mesh: bool,
 }
 
 #[godot_api]
@@ -308,6 +310,7 @@ impl IResource for GiloTreeVariant {
             spawn_weight: 1.0,
             min_scale: 0.8,
             max_scale: 1.2,
+            use_silhouette_mesh: false,
         }
     }
 }
@@ -318,6 +321,7 @@ impl GiloTreeVariant {
             spawn_weight: self.spawn_weight,
             min_scale: self.min_scale,
             max_scale: self.max_scale,
+            use_silhouette_mesh: self.use_silhouette_mesh,
         }
     }
 }
@@ -376,6 +380,7 @@ impl IResource for GiloTreeSettings {
             gv.bind_mut().spawn_weight = v.spawn_weight;
             gv.bind_mut().min_scale = v.min_scale;
             gv.bind_mut().max_scale = v.max_scale;
+            gv.bind_mut().use_silhouette_mesh = v.use_silhouette_mesh;
             variants.push(&gv);
         }
         Self {

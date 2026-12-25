@@ -23,6 +23,7 @@ shader_parameter/dither_strength = 0.5
 [sub_resource type="GiloTreeVariant" id="GiloTreeVariant_oak"]
 material = SubResource("ShaderMaterial_oak")
 spawn_weight = 0.1
+use_silhouette_mesh = true
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_pine"]
 render_priority = 0

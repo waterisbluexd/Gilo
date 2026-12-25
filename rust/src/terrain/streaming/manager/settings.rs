@@ -1,4 +1,7 @@
-use godot::classes::{Camera3D, Material};
+use godot::classes::{
+    ArrayMesh, Camera3D, Material,
+    mesh::{ArrayType, PrimitiveType},
+};
 use godot::prelude::*;
 
 use crate::terrain::biomes::biome_settings::TerrainSettings;
@@ -30,6 +33,88 @@ impl GiloChunkManager {
             mats.push(self.third_tree_material.clone());
         }
         self.tree_variant_materials = mats;
+    }
+
+    pub(super) fn sync_tree_silhouette_meshes(&mut self) {
+        let mut meshes: Vec<Option<Gd<ArrayMesh>>> = Vec::new();
+        if let Some(config) = &self.config {
+            if let Some(ts) = config.bind().tree_settings.clone() {
+                for v in ts.bind().variants.iter_shared() {
+                    if v.bind().use_silhouette_mesh {
+                        meshes.push(Some(Self::create_tree_silhouette_mesh()));
+                    } else {
+                        meshes.push(None);
+                    }
+                }
+            }
+        }
+        if meshes.is_empty() {
+            meshes.push(None);
+            meshes.push(None);
+            meshes.push(None);
+        }
+        self.tree_silhouette_meshes = meshes;
+    }
+
+    pub(super) fn create_tree_silhouette_mesh() -> Gd<ArrayMesh> {
+        let vertices: Vec<[f32; 3]> = vec![
+            [-0.10, 0.00, 0.0],
+            [0.10, 0.00, 0.0],
+            [0.35, 0.20, 0.0],
+            [0.48, 0.50, 0.0],
+            [0.30, 0.80, 0.0],
+            [0.00, 1.00, 0.0],
+            [-0.30, 0.80, 0.0],
+            [-0.48, 0.50, 0.0],
+            [-0.35, 0.20, 0.0],
+        ];
+        let normals: Vec<[f32; 3]> = vec![[0.0, 0.0, 1.0]; vertices.len()];
+        let uvs: Vec<[f32; 2]> = vertices.iter().map(|v| [v[0] + 0.5, v[1]]).collect();
+        let mut indices: Vec<i32> = Vec::new();
+        for i in 1..(vertices.len() - 1) {
+            indices.push(0);
+            indices.push(i as i32);
+            indices.push((i + 1) as i32);
+        }
+        let mut arrays = Array::<Variant>::new();
+        arrays.resize(ArrayType::MAX.ord() as usize, &Variant::nil());
+        arrays.set(
+            ArrayType::VERTEX.ord() as usize,
+            &PackedVector3Array::from(
+                vertices
+                    .iter()
+                    .map(|v| Vector3::new(v[0], v[1], v[2]))
+                    .collect::<Vec<_>>(),
+            )
+            .to_variant(),
+        );
+        arrays.set(
+            ArrayType::NORMAL.ord() as usize,
+            &PackedVector3Array::from(
+                normals
+                    .iter()
+                    .map(|n| Vector3::new(n[0], n[1], n[2]))
+                    .collect::<Vec<_>>(),
+            )
+            .to_variant(),
+        );
+        arrays.set(
+            ArrayType::TEX_UV.ord() as usize,
+            &PackedVector2Array::from(
+                uvs.iter()
+                    .map(|uv| Vector2::new(uv[0], uv[1]))
+                    .collect::<Vec<_>>(),
+            )
+            .to_variant(),
+        );
+        arrays.set(
+            ArrayType::INDEX.ord() as usize,
+            &PackedInt32Array::from(indices).to_variant(),
+        );
+        let mut mesh = ArrayMesh::new_gd();
+        mesh.add_surface_from_arrays_ex(PrimitiveType::TRIANGLES, &arrays)
+            .done();
+        mesh
     }
 
     pub(super) fn chunk_config(&self) -> ChunkConfig {
@@ -85,5 +170,6 @@ impl GiloChunkManager {
             }
         }
         self.sync_tree_variant_materials();
+        self.sync_tree_silhouette_meshes();
     }
 }

@@ -108,16 +108,23 @@ impl GiloChunkManager {
             .flatten()
             .unwrap_or_else(|| create_default_tree_material(tree_type).upcast());
 
-        // QuadMesh is vertical (in the XY plane) by default; FIXED_Y billboard
-        // on the material keeps it upright while facing the camera. The
-        // per-instance basis scales it, and the origin is raised so the quad's
-        // bottom sits on the terrain surface.
-        let mut quad = QuadMesh::new_gd();
-        quad.set_size(Vector2::new(1.0, 1.0));
+        let mesh: Gd<Mesh> = match self
+            .tree_silhouette_meshes
+            .get(tree_type as usize)
+            .cloned()
+            .flatten()
+        {
+            Some(silhouette) => silhouette.upcast(),
+            None => {
+                let mut quad = QuadMesh::new_gd();
+                quad.set_size(Vector2::new(1.0, 1.0));
+                quad.upcast()
+            }
+        };
 
         let mut multimesh = MultiMesh::new_gd();
         multimesh.set_transform_format(TransformFormat::TRANSFORM_3D);
-        multimesh.set_mesh(&quad);
+        multimesh.set_mesh(&mesh);
         multimesh.set_instance_count(trees.len() as i32);
 
         let size = self.active_chunk_config.size as f32;
