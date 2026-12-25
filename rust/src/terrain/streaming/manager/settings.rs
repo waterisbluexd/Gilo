@@ -39,9 +39,11 @@ impl GiloChunkManager {
         let mut meshes: Vec<Option<Gd<ArrayMesh>>> = Vec::new();
         if let Some(config) = &self.config {
             if let Some(ts) = config.bind().tree_settings.clone() {
-                for v in ts.bind().variants.iter_shared() {
+                for (i, v) in ts.bind().variants.iter_shared().enumerate() {
                     if v.bind().use_silhouette_mesh {
-                        meshes.push(Some(Self::create_tree_silhouette_mesh()));
+                        meshes.push(Some(Self::create_tree_silhouette_mesh(
+                            v.bind().tree_type_index.max(i as u8),
+                        )));
                     } else {
                         meshes.push(None);
                     }
@@ -56,20 +58,58 @@ impl GiloChunkManager {
         self.tree_silhouette_meshes = meshes;
     }
 
-    pub(super) fn create_tree_silhouette_mesh() -> Gd<ArrayMesh> {
-        let vertices: Vec<[f32; 3]> = vec![
-            [-0.10, 0.00, 0.0],
-            [0.10, 0.00, 0.0],
-            [0.35, 0.20, 0.0],
-            [0.48, 0.50, 0.0],
-            [0.30, 0.80, 0.0],
-            [0.00, 1.00, 0.0],
-            [-0.30, 0.80, 0.0],
-            [-0.48, 0.50, 0.0],
-            [-0.35, 0.20, 0.0],
-        ];
+    pub(super) fn create_tree_silhouette_mesh(tree_type: u8) -> Gd<ArrayMesh> {
+        let (vertices, uvs): (Vec<[f32; 3]>, Vec<[f32; 2]>) = match tree_type {
+            0 => {
+                // Oak: rounded canopy silhouette
+                let verts: Vec<[f32; 3]> = vec![
+                    [-0.12, -0.50, 0.0],
+                    [0.12, -0.50, 0.0],
+                    [0.40, -0.20, 0.0],
+                    [0.48, 0.10, 0.0],
+                    [0.32, 0.45, 0.0],
+                    [0.00, 0.60, 0.0],
+                    [-0.32, 0.45, 0.0],
+                    [-0.48, 0.10, 0.0],
+                    [-0.40, -0.20, 0.0],
+                ];
+                let uvs: Vec<[f32; 2]> = verts.iter().map(|v| [v[0] + 0.5, 0.5 - v[1]]).collect();
+                (verts, uvs)
+            }
+            1 => {
+                // Pine: cone-shaped silhouette
+                let verts: Vec<[f32; 3]> = vec![
+                    [-0.20, -0.50, 0.0],
+                    [0.20, -0.50, 0.0],
+                    [0.45, -0.10, 0.0],
+                    [0.52, 0.20, 0.0],
+                    [0.30, 0.50, 0.0],
+                    [0.00, 0.70, 0.0],
+                    [-0.30, 0.50, 0.0],
+                    [-0.52, 0.20, 0.0],
+                    [-0.45, -0.10, 0.0],
+                ];
+                let uvs: Vec<[f32; 2]> = verts.iter().map(|v| [v[0] + 0.5, 0.5 - v[1]]).collect();
+                (verts, uvs)
+            }
+            _ => {
+                // Third: mixed canopy silhouette
+                let verts: Vec<[f32; 3]> = vec![
+                    [-0.10, -0.50, 0.0],
+                    [0.10, -0.50, 0.0],
+                    [0.38, -0.15, 0.0],
+                    [0.50, 0.05, 0.0],
+                    [0.28, 0.40, 0.0],
+                    [0.00, 0.55, 0.0],
+                    [-0.28, 0.40, 0.0],
+                    [-0.50, 0.05, 0.0],
+                    [-0.38, -0.15, 0.0],
+                ];
+                let uvs: Vec<[f32; 2]> = verts.iter().map(|v| [v[0] + 0.5, 0.5 - v[1]]).collect();
+                (verts, uvs)
+            }
+        };
         let normals: Vec<[f32; 3]> = vec![[0.0, 0.0, 1.0]; vertices.len()];
-        let uvs: Vec<[f32; 2]> = vertices.iter().map(|v| [v[0] + 0.5, v[1]]).collect();
         let mut indices: Vec<i32> = Vec::new();
         for i in 1..(vertices.len() - 1) {
             indices.push(0);

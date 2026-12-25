@@ -299,6 +299,8 @@ pub struct GiloTreeVariant {
     pub max_scale: f64,
     #[export]
     pub use_silhouette_mesh: bool,
+    #[export]
+    pub tree_type_index: u8,
 }
 
 #[godot_api]
@@ -311,6 +313,7 @@ impl IResource for GiloTreeVariant {
             min_scale: 0.8,
             max_scale: 1.2,
             use_silhouette_mesh: false,
+            tree_type_index: 0,
         }
     }
 }
@@ -322,6 +325,7 @@ impl GiloTreeVariant {
             min_scale: self.min_scale,
             max_scale: self.max_scale,
             use_silhouette_mesh: self.use_silhouette_mesh,
+            tree_type_index: self.tree_type_index,
         }
     }
 }
