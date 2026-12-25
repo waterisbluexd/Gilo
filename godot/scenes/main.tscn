@@ -36,6 +36,7 @@ shader_parameter/grass_fine_strength = 0.025
 shader_parameter/grass_domain_warp = 0.35
 shader_parameter/grass_contrast = 1.0
 shader_parameter/dither_influence = 0.22
+shader_parameter/convert_srgb_to_linear = false
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_1bvp3"]
 content_margin_left = 0.0
@@ -80,6 +81,7 @@ shader_parameter/grass_fine_strength = 0.025
 shader_parameter/grass_domain_warp = 0.35
 shader_parameter/grass_contrast = 1.0
 shader_parameter/dither_influence = 0.22
+shader_parameter/convert_srgb_to_linear = false
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_muem4"]
 transparency = 2

@@ -263,6 +263,11 @@ impl std::hash::Hash for ForestSettings {
         self.near_render_distance.to_bits().hash(state);
         self.medium_render_distance.to_bits().hash(state);
         self.max_render_distance.to_bits().hash(state);
+        self.wind_enabled.hash(state);
+        self.wind_strength.to_bits().hash(state);
+        self.wind_speed.to_bits().hash(state);
+        self.wind_direction_x.to_bits().hash(state);
+        self.wind_direction_z.to_bits().hash(state);
     }
 }
 
@@ -350,6 +355,11 @@ pub struct ForestSettings {
     pub near_render_distance: f64,
     pub medium_render_distance: f64,
     pub max_render_distance: f64,
+    pub wind_enabled: bool,
+    pub wind_strength: f64,
+    pub wind_speed: f64,
+    pub wind_direction_x: f64,
+    pub wind_direction_z: f64,
     pub variants: Vec<TreeVariant>,
 }
 
@@ -367,6 +377,11 @@ impl Default for ForestSettings {
             near_render_distance: 200.0,
             medium_render_distance: 400.0,
             max_render_distance: 800.0,
+            wind_enabled: true,
+            wind_strength: 0.3,
+            wind_speed: 2.0,
+            wind_direction_x: 1.0,
+            wind_direction_z: 0.0,
             variants: vec![
                 TreeVariant {
                     spawn_weight: 0.6,
@@ -397,6 +412,10 @@ impl ForestSettings {
         self.clearing_frequency = self.clearing_frequency.clamp(0.0, 1.0);
         self.min_spacing = self.min_spacing.clamp(1.0, 64.0);
         self.size_variation = self.size_variation.clamp(0.0, 1.0);
+        self.wind_strength = self.wind_strength.clamp(0.0, 5.0);
+        self.wind_speed = self.wind_speed.clamp(0.0, 20.0);
+        self.wind_direction_x = self.wind_direction_x.clamp(-1.0, 1.0);
+        self.wind_direction_z = self.wind_direction_z.clamp(-1.0, 1.0);
         self
     }
 }

@@ -349,6 +349,16 @@ pub struct GiloTreeSettings {
     #[export(range = (50.0, 5000.0, 10.0))]
     pub forest_max_render_distance: f64,
     #[export]
+    pub tree_wind_enabled: bool,
+    #[export(range = (0.0, 5.0, 0.01))]
+    pub tree_wind_strength: f64,
+    #[export(range = (0.0, 20.0, 0.01))]
+    pub tree_wind_speed: f64,
+    #[export(range = (-1.0, 1.0, 0.01))]
+    pub tree_wind_direction_x: f64,
+    #[export(range = (-1.0, 1.0, 0.01))]
+    pub tree_wind_direction_z: f64,
+    #[export]
     pub variants: Array<Gd<GiloTreeVariant>>,
 }
 
@@ -377,6 +387,11 @@ impl IResource for GiloTreeSettings {
             forest_near_render_distance: d.near_render_distance,
             forest_medium_render_distance: d.medium_render_distance,
             forest_max_render_distance: d.max_render_distance,
+            tree_wind_enabled: d.wind_enabled,
+            tree_wind_strength: d.wind_strength,
+            tree_wind_speed: d.wind_speed,
+            tree_wind_direction_x: d.wind_direction_x,
+            tree_wind_direction_z: d.wind_direction_z,
             variants,
         }
     }
@@ -403,6 +418,11 @@ impl GiloTreeSettings {
             near_render_distance: self.forest_near_render_distance,
             medium_render_distance: self.forest_medium_render_distance,
             max_render_distance: self.forest_max_render_distance,
+            wind_enabled: self.tree_wind_enabled,
+            wind_strength: self.tree_wind_strength,
+            wind_speed: self.tree_wind_speed,
+            wind_direction_x: self.tree_wind_direction_x,
+            wind_direction_z: self.tree_wind_direction_z,
             variants,
         }
         .sanitized()
