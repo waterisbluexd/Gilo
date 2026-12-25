@@ -161,10 +161,47 @@ func _advanced_text(stats: Dictionary) -> String:
 	text += _timing_row(stats, "Update stream", "update_stream")
 	text += _timing_row(stats, "Generation", "generation")
 	text += "\n[color=#%s][b]Tree stages (avg ms)[/b][/color]\n" % col_header.to_html(false)
-	text += _timing_row(stats, "Placement / forest density", "tree_placement")
-	text += _timing_row(stats, "Terrain + biome sampling", "tree_sample")
-	text += _timing_row(stats, "Tree acceptance / slope", "tree_accept")
-	text += _timing_row(stats, "Variant selection", "tree_variant")
+	text += _timing_row(stats, "Forest density noise", "tree_forest_density")
+	text += _timing_row(stats, "Biome fields + weights", "tree_biome_field")
+	text += _timing_row(stats, "Placement probability + roll", "tree_placement_prob")
+	text += _timing_row(stats, "Terrain height + slope", "tree_terrain_height")
+	text += _timing_row(stats, "Variant + scale selection", "tree_variant_scale")
+	text += _pair_row(
+		"Candidates / accepted trees",
+		"%d / %d" % [
+			int(stats.get("tree_candidates_average", 0)),
+			int(stats.get("tree_accepted_average", 0))
+		], col_value,
+		"Total trees", "%d" % int(stats.get("trees_attached", 0)), col_value
+	)
+	text += _pair_row(
+		"Jobs completed / discarded",
+		"%d / %d" % [
+			int(stats.get("generation_samples", 0)),
+			int(stats.get("discarded_jobs", 0))
+		], col_value,
+		"Queued now", "%d" % int(stats.get("queue_samples", 0)), col_value
+	)
+	text += _pair_row(
+		"Underwater rejections",
+		"%d" % int(stats.get("tree_underwater_rejected_average", 0)),
+		col_value,
+		"Height evals avoided",
+		"%d" % (int(stats.get("tree_underwater_rejected_average", 0)) * 4),
+		col_value
+	)
+	text += _pair_row(
+		"Generation max / avg",
+		"%.2f / %.2f ms" % [
+			float(stats.get("generation_maximum_ms", 0.0)),
+			float(stats.get("generation_average_ms", 0.0))
+		], col_value,
+		"Mesh upload max / avg",
+		"%.2f / %.2f ms" % [
+			float(stats.get("mesh_upload_maximum_ms", 0.0)),
+			float(stats.get("mesh_upload_average_ms", 0.0))
+		], col_value
+	)
 	return text
 
 

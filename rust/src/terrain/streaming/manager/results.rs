@@ -21,19 +21,28 @@ impl GiloChunkManager {
         let generation_micros = result.generation_micros;
         let mesh_data_micros = result.mesh_data_micros;
         let profiled = result.profiled;
-        let (tree_placement_micros, tree_sample_micros, tree_accept_micros, tree_variant_micros) =
-            result
-                .mesh
-                .as_ref()
-                .map(|m| {
-                    (
-                        m.tree_placement_micros,
-                        m.tree_sample_micros,
-                        m.tree_accept_micros,
-                        m.tree_variant_micros,
-                    )
-                })
-                .unwrap_or((0, 0, 0, 0));
+        let tree_timing = result.mesh.as_ref().map(|m| {
+            (
+                m.tree_forest_density_micros,
+                m.tree_biome_field_micros,
+                m.tree_placement_prob_micros,
+                m.tree_terrain_height_micros,
+                m.tree_variant_scale_micros,
+                m.tree_candidates,
+                m.tree_accepted,
+                m.tree_underwater_rejected,
+            )
+        });
+        let (
+            tree_forest_density_micros,
+            tree_biome_field_micros,
+            tree_placement_prob_micros,
+            tree_terrain_height_micros,
+            tree_variant_scale_micros,
+            tree_candidates,
+            tree_accepted,
+            tree_underwater_rejected,
+        ) = tree_timing.unwrap_or((0, 0, 0, 0, 0, 0, 0, 0));
 
         let coord_x = result.coord.x;
         let coord_z = result.coord.z;
@@ -55,10 +64,20 @@ impl GiloChunkManager {
             profiled,
         );
         if profiled {
-            self.tree_placement_profile.record(tree_placement_micros);
-            self.tree_sample_profile.record(tree_sample_micros);
-            self.tree_accept_profile.record(tree_accept_micros);
-            self.tree_variant_profile.record(tree_variant_micros);
+            self.tree_forest_density_profile
+                .record(tree_forest_density_micros);
+            self.tree_biome_field_profile
+                .record(tree_biome_field_micros);
+            self.tree_placement_prob_profile
+                .record(tree_placement_prob_micros);
+            self.tree_terrain_height_profile
+                .record(tree_terrain_height_micros);
+            self.tree_variant_scale_profile
+                .record(tree_variant_scale_micros);
+            self.tree_candidates_count.record(tree_candidates as u128);
+            self.tree_accepted_count.record(tree_accepted as u128);
+            self.tree_underwater_rejected_count
+                .record(tree_underwater_rejected as u128);
         }
 
         match outcome {

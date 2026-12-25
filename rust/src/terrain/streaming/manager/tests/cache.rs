@@ -44,10 +44,14 @@ fn completed_mesh_is_cached_even_when_no_longer_required() {
         min_height: 0.0,
         max_height: 0.0,
         trees: Vec::new(),
-        tree_placement_micros: 0,
-        tree_sample_micros: 0,
-        tree_accept_micros: 0,
-        tree_variant_micros: 0,
+        tree_forest_density_micros: 0,
+        tree_biome_field_micros: 0,
+        tree_placement_prob_micros: 0,
+        tree_terrain_height_micros: 0,
+        tree_variant_scale_micros: 0,
+        tree_candidates: 0,
+        tree_accepted: 0,
+        tree_underwater_rejected: 0,
     });
     let mut cache = MeshCache::default();
 
@@ -94,10 +98,14 @@ fn cache_eviction_removes_oldest() {
         min_height: 0.0,
         max_height: 0.0,
         trees: Vec::new(),
-        tree_placement_micros: 0,
-        tree_sample_micros: 0,
-        tree_accept_micros: 0,
-        tree_variant_micros: 0,
+        tree_forest_density_micros: 0,
+        tree_biome_field_micros: 0,
+        tree_placement_prob_micros: 0,
+        tree_terrain_height_micros: 0,
+        tree_variant_scale_micros: 0,
+        tree_candidates: 0,
+        tree_accepted: 0,
+        tree_underwater_rejected: 0,
     });
 
     let (_, _) = cache_completed_mesh(&mut cache, k1, Arc::clone(&mesh), true, 2);

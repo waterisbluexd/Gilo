@@ -32,6 +32,10 @@ impl ProfileCounter {
         self.samples.iter().copied().max().unwrap_or_default() as f64 / 1000.0
     }
 
+    pub(super) fn len(&self) -> usize {
+        self.samples.len()
+    }
+
     pub(super) fn average_value(&self) -> f64 {
         if self.samples.is_empty() {
             0.0

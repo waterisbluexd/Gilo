@@ -19,10 +19,14 @@ pub struct MeshData {
     pub min_height: f32,
     pub max_height: f32,
     pub trees: Vec<TreeInstance>,
-    pub tree_placement_micros: u128,
-    pub tree_sample_micros: u128,
-    pub tree_accept_micros: u128,
-    pub tree_variant_micros: u128,
+    pub tree_forest_density_micros: u128,
+    pub tree_biome_field_micros: u128,
+    pub tree_placement_prob_micros: u128,
+    pub tree_terrain_height_micros: u128,
+    pub tree_variant_scale_micros: u128,
+    pub tree_candidates: u64,
+    pub tree_accepted: u64,
+    pub tree_underwater_rejected: u64,
 }
 
 pub fn build_mesh_data(data: &TerrainData, skirt_depth: f32) -> MeshData {
@@ -177,10 +181,14 @@ pub fn build_mesh_data(data: &TerrainData, skirt_depth: f32) -> MeshData {
         min_height: data.min_height,
         max_height: data.max_height,
         trees: data.trees.clone(),
-        tree_placement_micros: data.tree_placement_micros,
-        tree_sample_micros: data.tree_sample_micros,
-        tree_accept_micros: data.tree_accept_micros,
-        tree_variant_micros: data.tree_variant_micros,
+        tree_forest_density_micros: data.tree_forest_density_micros,
+        tree_biome_field_micros: data.tree_biome_field_micros,
+        tree_placement_prob_micros: data.tree_placement_prob_micros,
+        tree_terrain_height_micros: data.tree_terrain_height_micros,
+        tree_variant_scale_micros: data.tree_variant_scale_micros,
+        tree_candidates: data.tree_candidates,
+        tree_accepted: data.tree_accepted,
+        tree_underwater_rejected: data.tree_underwater_rejected,
     }
 }
 

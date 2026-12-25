@@ -108,6 +108,7 @@ pub struct GiloChunkManager {
     total_loaded_triangles: usize,
     trees_generated: u64,
     trees_attached: u64,
+    discarded_jobs: u64,
     trees_visible: u64,
     trees_rendered: u64,
     bootstrap_key: Option<ChunkKey>,
@@ -122,10 +123,14 @@ pub struct GiloChunkManager {
     instance_profile: ProfileCounter,
     scene_tree_profile: ProfileCounter,
     update_stream_profile: ProfileCounter,
-    tree_placement_profile: ProfileCounter,
-    tree_sample_profile: ProfileCounter,
-    tree_accept_profile: ProfileCounter,
-    tree_variant_profile: ProfileCounter,
+    tree_forest_density_profile: ProfileCounter,
+    tree_biome_field_profile: ProfileCounter,
+    tree_placement_prob_profile: ProfileCounter,
+    tree_terrain_height_profile: ProfileCounter,
+    tree_variant_scale_profile: ProfileCounter,
+    tree_candidates_count: ProfileCounter,
+    tree_accepted_count: ProfileCounter,
+    tree_underwater_rejected_count: ProfileCounter,
     attached_count_profile: ProfileCounter,
     attached_chunks_this_frame: usize,
     fill_started: Option<Instant>,
@@ -199,6 +204,7 @@ impl INode3D for GiloChunkManager {
             total_loaded_triangles: 0,
             trees_generated: 0,
             trees_attached: 0,
+            discarded_jobs: 0,
             trees_visible: 0,
             trees_rendered: 0,
             bootstrap_key: None,
@@ -213,10 +219,14 @@ impl INode3D for GiloChunkManager {
             instance_profile: ProfileCounter::default(),
             scene_tree_profile: ProfileCounter::default(),
             update_stream_profile: ProfileCounter::default(),
-            tree_placement_profile: ProfileCounter::default(),
-            tree_sample_profile: ProfileCounter::default(),
-            tree_accept_profile: ProfileCounter::default(),
-            tree_variant_profile: ProfileCounter::default(),
+            tree_forest_density_profile: ProfileCounter::default(),
+            tree_biome_field_profile: ProfileCounter::default(),
+            tree_placement_prob_profile: ProfileCounter::default(),
+            tree_terrain_height_profile: ProfileCounter::default(),
+            tree_variant_scale_profile: ProfileCounter::default(),
+            tree_candidates_count: ProfileCounter::default(),
+            tree_accepted_count: ProfileCounter::default(),
+            tree_underwater_rejected_count: ProfileCounter::default(),
             attached_count_profile: ProfileCounter::default(),
             attached_chunks_this_frame: 0,
             fill_started: None,
@@ -331,21 +341,76 @@ impl GiloChunkManager {
         stats.set("trees_visible", &(self.trees_visible as i64).to_variant());
         stats.set("trees_rendered", &(self.trees_rendered as i64).to_variant());
         stats.set(
-            "tree_placement_average_ms",
-            &(self.tree_placement_profile.average_millis()).to_variant(),
+            "tree_forest_density_average_ms",
+            &(self.tree_forest_density_profile.average_millis()).to_variant(),
         );
         stats.set(
-            "tree_sample_average_ms",
-            &(self.tree_sample_profile.average_millis()).to_variant(),
+            "tree_biome_field_average_ms",
+            &(self.tree_biome_field_profile.average_millis()).to_variant(),
         );
         stats.set(
-            "tree_accept_average_ms",
-            &(self.tree_accept_profile.average_millis()).to_variant(),
+            "tree_placement_prob_average_ms",
+            &(self.tree_placement_prob_profile.average_millis()).to_variant(),
         );
         stats.set(
-            "tree_variant_average_ms",
-            &(self.tree_variant_profile.average_millis()).to_variant(),
+            "tree_terrain_height_average_ms",
+            &(self.tree_terrain_height_profile.average_millis()).to_variant(),
         );
+        stats.set(
+            "tree_variant_scale_average_ms",
+            &(self.tree_variant_scale_profile.average_millis()).to_variant(),
+        );
+        stats.set(
+            "tree_candidates_average",
+            &(self.tree_candidates_count.average_value()).to_variant(),
+        );
+        stats.set(
+            "tree_accepted_average",
+            &(self.tree_accepted_count.average_value()).to_variant(),
+        );
+        stats.set(
+            "tree_underwater_rejected_average",
+            &(self.tree_underwater_rejected_count.average_value()).to_variant(),
+        );
+        stats.set(
+            "tree_forest_density_maximum_ms",
+            &(self.tree_forest_density_profile.maximum_millis()).to_variant(),
+        );
+        stats.set(
+            "tree_biome_field_maximum_ms",
+            &(self.tree_biome_field_profile.maximum_millis()).to_variant(),
+        );
+        stats.set(
+            "tree_placement_prob_maximum_ms",
+            &(self.tree_placement_prob_profile.maximum_millis()).to_variant(),
+        );
+        stats.set(
+            "tree_terrain_height_maximum_ms",
+            &(self.tree_terrain_height_profile.maximum_millis()).to_variant(),
+        );
+        stats.set(
+            "tree_variant_scale_maximum_ms",
+            &(self.tree_variant_scale_profile.maximum_millis()).to_variant(),
+        );
+        stats.set(
+            "generation_maximum_ms",
+            &(self.generation_profile.maximum_millis()).to_variant(),
+        );
+        stats.set(
+            "mesh_upload_maximum_ms",
+            &(self.upload_profile.maximum_millis()).to_variant(),
+        );
+        stats.set("discarded_jobs", &(self.discarded_jobs as i64).to_variant());
+        stats.set(
+            "generation_samples",
+            &(self.generation_profile.len() as i64).to_variant(),
+        );
+        let queued_now = self
+            .workers
+            .as_deref()
+            .map(|w| w.queue_stats().0)
+            .unwrap_or(0) as i64;
+        stats.set("queue_samples", &queued_now.to_variant());
         stats.set(
             "pending_uploads",
             &(self.state.pending_uploads.len() as i64).to_variant(),

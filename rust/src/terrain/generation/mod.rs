@@ -83,10 +83,14 @@ pub fn generate_with_config(
         &mut tree_prof,
     );
     let tree_prof = tree_prof.unwrap_or_default();
-    let tree_placement_micros = tree_prof.placement_micros;
-    let tree_sample_micros = tree_prof.sample_micros;
-    let tree_accept_micros = tree_prof.accept_micros;
-    let tree_variant_micros = tree_prof.variant_micros;
+    let tree_forest_density_micros = tree_prof.forest_density_micros;
+    let tree_biome_field_micros = tree_prof.biome_field_micros;
+    let tree_placement_prob_micros = tree_prof.placement_prob_micros;
+    let tree_terrain_height_micros = tree_prof.terrain_height_micros;
+    let tree_variant_scale_micros = tree_prof.variant_scale_micros;
+    let tree_candidates = tree_prof.candidates;
+    let tree_accepted = tree_prof.accepted;
+    let tree_underwater_rejected = tree_prof.underwater_rejected;
     let trees: Vec<TreeInstance> = shadow_trees
         .iter()
         .copied()
@@ -220,10 +224,14 @@ pub fn generate_with_config(
         max_height,
         triangle_count: resolution * resolution * 2,
         generation_micros: started.elapsed().as_micros(),
-        tree_placement_micros,
-        tree_sample_micros,
-        tree_accept_micros,
-        tree_variant_micros,
+        tree_forest_density_micros,
+        tree_biome_field_micros,
+        tree_placement_prob_micros,
+        tree_terrain_height_micros,
+        tree_variant_scale_micros,
+        tree_candidates,
+        tree_accepted,
+        tree_underwater_rejected,
         trees,
     }
 }

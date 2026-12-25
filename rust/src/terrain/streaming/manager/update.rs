@@ -183,6 +183,7 @@ impl GiloChunkManager {
                     z: _camera_z,
                 },
             );
+            self.discarded_jobs = self.discarded_jobs.saturating_add(discarded.len() as u64);
             for job in discarded {
                 self.state.generating.remove(&self.key(
                     job.coord.x,
