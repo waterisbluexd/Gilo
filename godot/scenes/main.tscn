@@ -13,6 +13,7 @@
 [ext_resource type="Script" uid="uid://pjelo7ct1iwh" path="res://scripts/Camera_controller/camera_pivot.gd" id="9_tefeu"]
 [ext_resource type="GiloFlatMeadowBiome" uid="uid://bdto71atm1an5" path="res://resources/preset/terrain/gilo_flat_meadow_biome.tres" id="11_ya4ey"]
 [ext_resource type="GiloWaterSettings" uid="uid://d14whrfoif6oy" path="res://resources/preset/terrain/gilo_water_settings.tres" id="12_eb6dy"]
+[ext_resource type="Texture2D" uid="uid://6tovoqvkcqs4" path="res://resources/models/farm/WindMill_endesga-32-8x.png" id="12_gqmmt"]
 [ext_resource type="PackedScene" uid="uid://y4dr6565u6lg" path="res://scenes/models_scenes/farn/wind_mill.tscn" id="13_trceg"]
 [ext_resource type="GiloRollingHillBiome" uid="uid://d2ucoq2gphuh8" path="res://resources/preset/terrain/gilo_rolling_hills_biome.tres" id="14_tefeu"]
 [ext_resource type="Texture2D" uid="uid://cy0p6cdcaynle" path="res://resources/textures/Plants_trees/Tree_type_1.png" id="16_jbj1t"]
@@ -68,6 +69,7 @@ albedo_color = Color(0.8114762, 0.2916806, 0.25116506, 1)
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_o6xl0"]
 render_priority = 0
 shader = ExtResource("2_o6xl0")
+shader_parameter/palette_tex = ExtResource("12_gqmmt")
 shader_parameter/seed_off = Vector3(32.885, 44.055, 75.665)
 shader_parameter/pixel_world = 0.03
 shader_parameter/light_dir = Vector3(-0.45, 0.62, -0.55)

@@ -13,6 +13,11 @@ shader_parameter/alpha_scissor_threshold = 0.5
 shader_parameter/tree_wind_enabled = true
 shader_parameter/tree_wind_strength = 0.050000002375
 shader_parameter/tree_wind_speed = 2.0
+shader_parameter/dithering_enabled = true
+shader_parameter/color_levels = 16.0
+shader_parameter/dither_strength = 0.5
+shader_parameter/shadow_enabled = true
+shader_parameter/shadow_opacity = 0.35
 
 [sub_resource type="GiloTreeVariant" id="GiloTreeVariant_oak"]
 material = SubResource("ShaderMaterial_oak")
@@ -26,6 +31,11 @@ shader_parameter/alpha_scissor_threshold = 0.5
 shader_parameter/tree_wind_enabled = true
 shader_parameter/tree_wind_strength = 0.050000002375
 shader_parameter/tree_wind_speed = 2.0
+shader_parameter/dithering_enabled = true
+shader_parameter/color_levels = 16.0
+shader_parameter/dither_strength = 0.5
+shader_parameter/shadow_enabled = true
+shader_parameter/shadow_opacity = 0.35
 
 [sub_resource type="GiloTreeVariant" id="GiloTreeVariant_pine"]
 material = SubResource("ShaderMaterial_pine")
@@ -39,6 +49,11 @@ shader_parameter/alpha_scissor_threshold = 0.5
 shader_parameter/tree_wind_enabled = true
 shader_parameter/tree_wind_strength = 0.050000002375
 shader_parameter/tree_wind_speed = 2.0
+shader_parameter/dithering_enabled = true
+shader_parameter/color_levels = 16.0
+shader_parameter/dither_strength = 0.5
+shader_parameter/shadow_enabled = true
+shader_parameter/shadow_opacity = 0.35
 
 [sub_resource type="GiloTreeVariant" id="GiloTreeVariant_third"]
 material = SubResource("ShaderMaterial_third")
@@ -49,4 +64,5 @@ forest_density = 1.0
 forest_edge_softness = 0.1
 forest_min_spacing = 2.0
 forest_size_variation = 0.18
+tree_shadow_darkness = 1.0
 variants = Array[GiloTreeVariant]([SubResource("GiloTreeVariant_oak"), SubResource("GiloTreeVariant_pine"), SubResource("GiloTreeVariant_third")])

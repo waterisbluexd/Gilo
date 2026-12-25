@@ -358,6 +358,10 @@ pub struct GiloTreeSettings {
     pub tree_wind_direction_x: f64,
     #[export(range = (-1.0, 1.0, 0.01))]
     pub tree_wind_direction_z: f64,
+    #[export(range = (0.5, 32.0, 0.5))]
+    pub tree_shadow_radius: f64,
+    #[export(range = (0.0, 1.0, 0.01))]
+    pub tree_shadow_darkness: f64,
     #[export]
     pub variants: Array<Gd<GiloTreeVariant>>,
 }
@@ -392,6 +396,8 @@ impl IResource for GiloTreeSettings {
             tree_wind_speed: d.wind_speed,
             tree_wind_direction_x: d.wind_direction_x,
             tree_wind_direction_z: d.wind_direction_z,
+            tree_shadow_radius: d.shadow_radius,
+            tree_shadow_darkness: d.shadow_darkness,
             variants,
         }
     }
@@ -423,6 +429,8 @@ impl GiloTreeSettings {
             wind_speed: self.tree_wind_speed,
             wind_direction_x: self.tree_wind_direction_x,
             wind_direction_z: self.tree_wind_direction_z,
+            shadow_radius: self.tree_shadow_radius,
+            shadow_darkness: self.tree_shadow_darkness,
             variants,
         }
         .sanitized()

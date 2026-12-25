@@ -62,6 +62,76 @@ pub fn generate_with_config(
         resolution,
     );
 
+    // Chunk bounds (world-space) plus an expanded region used only for shadow
+    // sampling, so trees just outside this chunk still cast shadows into it
+    // and chunk boundaries do not show seams. Rendering trees are filtered
+    // back to the exact chunk bounds.
+    let min_x = origin_x;
+    let max_x = origin_x + config.size;
+    let min_z = origin_z;
+    let max_z = origin_z + config.size;
+    let radius = settings.forest.shadow_radius;
+    let shadow_trees = generate_trees(
+        seed,
+        min_x - radius,
+        max_x + radius,
+        min_z - radius,
+        max_z + radius,
+        &settings,
+        &mut sampler,
+    );
+    let trees: Vec<TreeInstance> = shadow_trees
+        .iter()
+        .copied()
+        .filter(|t| {
+            t.position[0] >= min_x as f32
+                && t.position[0] <= max_x as f32
+                && t.position[2] >= min_z as f32
+                && t.position[2] <= max_z as f32
+        })
+        .collect();
+
+    // Accumulate circular tree shadow influence per terrain vertex. For each
+    // tree we only iterate the vertex range that can be within its radius
+    // (local lookup), so cost scales with trees * vertices-in-radius, not
+    // trees * vertices. Shadows are smooth and fade to zero at the edge.
+    let mut tree_shadow = vec![0.0_f32; side * side];
+    let darkness = settings.forest.shadow_darkness as f32;
+    if radius > 0.0 && darkness > 0.0 {
+        for tree in &shadow_trees {
+            let tx = tree.position[0] as f64;
+            let tz = tree.position[2] as f64;
+            let scale = tree.scale as f64;
+            let r = radius * scale.clamp(0.5, 2.0);
+            let r2 = r * r;
+            let c0 = ((tx - r - origin_x) / spacing).floor() as isize;
+            let c1 = ((tx + r - origin_x) / spacing).ceil() as isize;
+            let r0 = ((tz - r - origin_z) / spacing).floor() as isize;
+            let r1 = ((tz + r - origin_z) / spacing).ceil() as isize;
+            let c0 = c0.clamp(0, side as isize - 1) as usize;
+            let c1 = c1.clamp(0, side as isize - 1) as usize;
+            let r0 = r0.clamp(0, side as isize - 1) as usize;
+            let r1 = r1.clamp(0, side as isize - 1) as usize;
+            for row in r0..=r1 {
+                for col in c0..=c1 {
+                    let index = row * side + col;
+                    let vx = origin_x + col as f64 * spacing;
+                    let vz = origin_z + row as f64 * spacing;
+                    let dx = vx - tx;
+                    let dz = vz - tz;
+                    let d2 = dx * dx + dz * dz;
+                    if d2 <= r2 {
+                        let d = d2.sqrt();
+                        let influence = 1.0 - d / r;
+                        let influence = (influence * influence) as f32; // smooth fade
+                        let contribution = influence * darkness * scale as f32 * 0.5;
+                        tree_shadow[index] = (tree_shadow[index] + contribution).clamp(0.0, 1.0);
+                    }
+                }
+            }
+        }
+    }
+
     let mut heights = Vec::with_capacity(side * side);
     let mut normals = Vec::with_capacity(side * side);
     let mut surface_data = Vec::with_capacity(side * side);
@@ -100,12 +170,14 @@ pub fn generate_with_config(
             heights.push(height);
             normals.push(normal);
 
-            let shadow = sample_shadow_grid(
+            let terrain_shadow = sample_shadow_grid(
                 &shadow_samples,
                 shadow_side,
                 (column as f64 + shadows::SHADOW_MARGIN as f64) / shadows::SHADOW_STRIDE as f64,
                 (row as f64 + shadows::SHADOW_MARGIN as f64) / shadows::SHADOW_STRIDE as f64,
             );
+            let vertex_index = row * side + column;
+            let shadow = (terrain_shadow + tree_shadow[vertex_index]).clamp(0.0, 1.0);
             let weight_start = (row * side + column) * biome_count;
             let weights = &vertex_weights[weight_start..weight_start + biome_count];
             let mut material = sampler.surface_data(world_x, world_z, &settings, weights);
@@ -126,15 +198,6 @@ pub fn generate_with_config(
             ]);
         }
     }
-
-    let trees = generate_trees(
-        seed,
-        chunk_x,
-        chunk_z,
-        &settings,
-        &mut sampler,
-        config.size as f32,
-    );
 
     TerrainData {
         resolution,

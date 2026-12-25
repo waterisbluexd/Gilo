@@ -268,6 +268,8 @@ impl std::hash::Hash for ForestSettings {
         self.wind_speed.to_bits().hash(state);
         self.wind_direction_x.to_bits().hash(state);
         self.wind_direction_z.to_bits().hash(state);
+        self.shadow_radius.to_bits().hash(state);
+        self.shadow_darkness.to_bits().hash(state);
     }
 }
 
@@ -360,6 +362,8 @@ pub struct ForestSettings {
     pub wind_speed: f64,
     pub wind_direction_x: f64,
     pub wind_direction_z: f64,
+    pub shadow_radius: f64,
+    pub shadow_darkness: f64,
     pub variants: Vec<TreeVariant>,
 }
 
@@ -382,6 +386,8 @@ impl Default for ForestSettings {
             wind_speed: 2.0,
             wind_direction_x: 1.0,
             wind_direction_z: 0.0,
+            shadow_radius: 3.0,
+            shadow_darkness: 0.6,
             variants: vec![
                 TreeVariant {
                     spawn_weight: 0.6,
@@ -416,6 +422,8 @@ impl ForestSettings {
         self.wind_speed = self.wind_speed.clamp(0.0, 20.0);
         self.wind_direction_x = self.wind_direction_x.clamp(-1.0, 1.0);
         self.wind_direction_z = self.wind_direction_z.clamp(-1.0, 1.0);
+        self.shadow_radius = self.shadow_radius.clamp(0.5, 32.0);
+        self.shadow_darkness = self.shadow_darkness.clamp(0.0, 1.0);
         self
     }
 }

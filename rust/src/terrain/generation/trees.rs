@@ -43,32 +43,28 @@ fn forest_density(x: f64, z: f64, fs: &ForestSettings) -> f64 {
     (d * fs.density.clamp(0.0, 1.0)).clamp(0.0, 1.0)
 }
 
-/// Deterministic tree placement for a terrain chunk.
+/// Deterministic tree placement within an explicit world-space bounding box.
 ///
-/// Placement is driven by a separate world-space grid (decoupled from terrain
-/// LOD/resolution) plus a forest density noise map. Tree positions, sizes and
-/// variants are identical across all terrain LOD levels.
+/// Tree positions, sizes and variants are derived only from the world position
+/// and seed, so calling this with overlapping/expanded bounds yields identical
+/// results for the shared region. This lets callers sample trees from a region
+/// slightly larger than a chunk (to catch shadows crossing chunk boundaries)
+/// while rendering only the trees that fall inside the chunk.
 pub(super) fn generate_trees(
     seed: u32,
-    chunk_x: i32,
-    chunk_z: i32,
+    min_x: f64,
+    max_x: f64,
+    min_z: f64,
+    max_z: f64,
     settings: &TerrainSettings,
     sampler: &mut WorldSampler,
-    size: f32,
 ) -> Vec<TreeInstance> {
     let mut trees = Vec::new();
     let fs = &settings.forest;
     let spacing = fs.min_spacing.clamp(1.0, 64.0) as f64;
-    let half_size = size as f64 * 0.5;
-    let origin_x = chunk_x as f64 * size as f64;
-    let origin_z = chunk_z as f64 * size as f64;
-    let min_x = origin_x - half_size;
-    let max_x = origin_x + half_size;
-    let min_z = origin_z - half_size;
-    let max_z = origin_z + half_size;
     let water_level = settings.water.water_level;
 
-    // World-space grid cells overlapping this chunk.
+    // World-space grid cells overlapping the requested bounds.
     let start_ix = (min_x / spacing).floor() as i64;
     let end_ix = (max_x / spacing).ceil() as i64;
     let start_iz = (min_z / spacing).floor() as i64;
