@@ -43,6 +43,7 @@ shader_parameter/dither_strength = 0.5
 [sub_resource type="GiloTreeVariant" id="GiloTreeVariant_pine"]
 material = SubResource("ShaderMaterial_pine")
 max_scale = 1.3
+use_silhouette_mesh = true
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_third"]
 render_priority = 0
@@ -68,5 +69,8 @@ forest_density = 1.0
 forest_edge_softness = 0.1
 forest_min_spacing = 1.0
 forest_size_variation = 0.18
+tree_wind_enabled = false
 tree_shadow_radius = 7.0
+vegetation_batching_enabled = false
+vegetation_lod_enabled = false
 variants = Array[GiloTreeVariant]([SubResource("GiloTreeVariant_oak"), SubResource("GiloTreeVariant_pine"), SubResource("GiloTreeVariant_third")])

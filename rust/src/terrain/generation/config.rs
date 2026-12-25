@@ -59,6 +59,12 @@ pub struct TerrainData {
     pub generation_micros: u128,
     /// Deterministic tree instances for this chunk.
     pub trees: Vec<TreeInstance>,
+    /// Per-stage tree generation timings (micros). Estimated; zero when
+    /// trees are disabled or a stage never runs.
+    pub tree_placement_micros: u128,
+    pub tree_sample_micros: u128,
+    pub tree_accept_micros: u128,
+    pub tree_variant_micros: u128,
 }
 
 /// A single tree instance placed on the terrain.

@@ -2,6 +2,7 @@ use crate::terrain::biomes::biome_settings::{ForestSettings, TerrainSettings};
 use crate::terrain::generation::sampler::WorldSampler;
 use crate::terrain::generator::TreeInstance;
 use crate::terrain::noise::ValueNoise2;
+use std::time::Instant;
 
 fn hash_f64(seed: u32, a: i32, b: i32) -> f64 {
     let mut value = (seed as i32)
@@ -10,6 +11,14 @@ fn hash_f64(seed: u32, a: i32, b: i32) -> f64 {
         .wrapping_add(b.wrapping_mul(1_000_000_003)) as u32;
     value = (value ^ (value >> 13)).wrapping_mul(1_274_126_177);
     ((value ^ (value >> 16)) as f64) / 4_294_967_296.0
+}
+
+#[derive(Default)]
+pub struct TreeTimings {
+    pub placement_micros: u128,
+    pub sample_micros: u128,
+    pub accept_micros: u128,
+    pub variant_micros: u128,
 }
 
 fn smoothstep(edge0: f64, edge1: f64, x: f64) -> f64 {
@@ -58,9 +67,13 @@ pub(super) fn generate_trees(
     max_z: f64,
     settings: &TerrainSettings,
     sampler: &mut WorldSampler,
+    prof: &mut Option<TreeTimings>,
 ) -> Vec<TreeInstance> {
     let mut trees = Vec::new();
     let fs = &settings.forest;
+    if !fs.trees_enabled {
+        return trees;
+    }
     let spacing = fs.min_spacing.clamp(1.0, 64.0) as f64;
     let water_level = settings.water.water_level;
     let num_variants = fs.variants.len().max(1);
@@ -93,6 +106,11 @@ pub(super) fn generate_trees(
                 continue;
             }
 
+            let _p0 = if prof.is_some() {
+                Some(Instant::now())
+            } else {
+                None
+            };
             // Forest density at this point.
             let fd = forest_density(world_x, world_z, fs);
             if fd <= 0.0 {
@@ -102,6 +120,9 @@ pub(super) fn generate_trees(
             // Biome weights at this point.
             let fields = sampler.fields(world_x, world_z, settings);
             sampler.prepare_weights(settings, fields);
+            if let Some(t) = prof.as_mut() {
+                t.placement_micros += _p0.map(|p| p.elapsed().as_micros()).unwrap_or(0);
+            }
 
             // Placement chance from biome weights x tree_density x forest density.
             let mut placement_chance = 0.0_f64;
@@ -132,6 +153,11 @@ pub(super) fn generate_trees(
                 continue;
             }
 
+            let _p1 = if prof.is_some() {
+                Some(Instant::now())
+            } else {
+                None
+            };
             // Terrain height + slope.
             let height = sampler.height(world_x, world_z, settings) as f32;
             if height < water_level as f32 {
@@ -146,10 +172,18 @@ pub(super) fn generate_trees(
             let dx = (h_px - h_mx) / (2.0 * eps);
             let dz = (h_pz - h_mz) / (2.0 * eps);
             let slope_up = 1.0 / (1.0 + dx * dx + dz * dz).sqrt();
+            if let Some(t) = prof.as_mut() {
+                t.sample_micros += _p1.map(|p| p.elapsed().as_micros()).unwrap_or(0);
+            }
             if slope_up < 0.7 {
                 continue;
             }
 
+            let _p2 = if prof.is_some() {
+                Some(Instant::now())
+            } else {
+                None
+            };
             // Type selection among variants by spawn weight.
             let type_roll = hash_f64(
                 seed.wrapping_add(1),
@@ -181,6 +215,10 @@ pub(super) fn generate_trees(
             let min_s = variant.min_scale as f32;
             let max_s = variant.max_scale as f32;
             let scale = min_s + (max_s - min_s) * scale_roll as f32;
+            if let Some(t) = prof.as_mut() {
+                t.accept_micros += _p2.map(|p| p.elapsed().as_micros()).unwrap_or(0);
+                t.variant_micros += Instant::now().elapsed().as_micros();
+            }
 
             trees.push(TreeInstance {
                 position: [world_x as f32, height, world_z as f32],

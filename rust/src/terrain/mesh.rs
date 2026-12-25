@@ -19,6 +19,10 @@ pub struct MeshData {
     pub min_height: f32,
     pub max_height: f32,
     pub trees: Vec<TreeInstance>,
+    pub tree_placement_micros: u128,
+    pub tree_sample_micros: u128,
+    pub tree_accept_micros: u128,
+    pub tree_variant_micros: u128,
 }
 
 pub fn build_mesh_data(data: &TerrainData, skirt_depth: f32) -> MeshData {
@@ -173,6 +177,10 @@ pub fn build_mesh_data(data: &TerrainData, skirt_depth: f32) -> MeshData {
         min_height: data.min_height,
         max_height: data.max_height,
         trees: data.trees.clone(),
+        tree_placement_micros: data.tree_placement_micros,
+        tree_sample_micros: data.tree_sample_micros,
+        tree_accept_micros: data.tree_accept_micros,
+        tree_variant_micros: data.tree_variant_micros,
     }
 }
 

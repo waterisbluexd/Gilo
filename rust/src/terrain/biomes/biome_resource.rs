@@ -334,6 +334,8 @@ impl GiloTreeVariant {
 #[class(tool, base = Resource)]
 pub struct GiloTreeSettings {
     base: Base<Resource>,
+    #[export]
+    pub trees_enabled: bool,
     #[export(range = (0.0, 1.0, 0.01))]
     pub forest_coverage: f64,
     #[export(range = (10.0, 1000.0, 1.0))]
@@ -377,6 +379,16 @@ pub struct GiloTreeSettings {
     #[export]
     pub vegetation_batching_enabled: bool,
     #[export]
+    pub vegetation_lod_enabled: bool,
+    #[export(range = (10.0, 10000.0, 10.0))]
+    pub vegetation_lod0_distance: f64,
+    #[export(range = (10.0, 10000.0, 10.0))]
+    pub vegetation_lod1_distance: f64,
+    #[export(range = (10.0, 10000.0, 10.0))]
+    pub vegetation_lod2_distance: f64,
+    #[export(range = (0.0, 10000.0, 10.0))]
+    pub vegetation_wind_max_distance: f64,
+    #[export]
     pub variants: Array<Gd<GiloTreeVariant>>,
 }
 
@@ -395,6 +407,7 @@ impl IResource for GiloTreeSettings {
         }
         Self {
             base,
+            trees_enabled: d.trees_enabled,
             forest_coverage: d.coverage,
             forest_patch_size: d.patch_size,
             forest_density: d.density,
@@ -416,6 +429,11 @@ impl IResource for GiloTreeSettings {
             tree_shadow_distance: d.shadow_distance,
             vegetation_batch_size: d.vegetation_batch_size,
             vegetation_batching_enabled: d.vegetation_batching_enabled,
+            vegetation_lod_enabled: d.vegetation_lod_enabled,
+            vegetation_lod0_distance: d.vegetation_lod0_distance,
+            vegetation_lod1_distance: d.vegetation_lod1_distance,
+            vegetation_lod2_distance: d.vegetation_lod2_distance,
+            vegetation_wind_max_distance: d.vegetation_wind_max_distance,
             variants,
         }
     }
@@ -431,6 +449,7 @@ impl GiloTreeSettings {
             variants = super::biome_settings::ForestSettings::default().variants;
         }
         super::biome_settings::ForestSettings {
+            trees_enabled: self.trees_enabled,
             coverage: self.forest_coverage,
             patch_size: self.forest_patch_size,
             density: self.forest_density,
@@ -452,6 +471,11 @@ impl GiloTreeSettings {
             shadow_distance: self.tree_shadow_distance,
             vegetation_batch_size: self.vegetation_batch_size,
             vegetation_batching_enabled: self.vegetation_batching_enabled,
+            vegetation_lod_enabled: self.vegetation_lod_enabled,
+            vegetation_lod0_distance: self.vegetation_lod0_distance,
+            vegetation_lod1_distance: self.vegetation_lod1_distance,
+            vegetation_lod2_distance: self.vegetation_lod2_distance,
+            vegetation_wind_max_distance: self.vegetation_wind_max_distance,
             variants,
         }
         .sanitized()

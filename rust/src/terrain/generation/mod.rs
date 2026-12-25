@@ -19,7 +19,7 @@ use height::sample_height_grid;
 use normals::edge_curvature_from_grid;
 use sampler::WorldSampler;
 use shadows::{build_shadow_grid, sample_shadow_grid};
-use trees::generate_trees;
+use trees::{TreeTimings, generate_trees};
 
 pub fn generate(seed: u32, chunk_x: i32, chunk_z: i32, settings: &TerrainSettings) -> TerrainData {
     generate_with_config(seed, chunk_x, chunk_z, settings, ChunkConfig::default())
@@ -71,6 +71,7 @@ pub fn generate_with_config(
     let min_z = origin_z;
     let max_z = origin_z + config.size;
     let radius = settings.forest.shadow_radius;
+    let mut tree_prof: Option<TreeTimings> = Some(TreeTimings::default());
     let shadow_trees = generate_trees(
         seed,
         min_x - radius,
@@ -79,7 +80,13 @@ pub fn generate_with_config(
         max_z + radius,
         &settings,
         &mut sampler,
+        &mut tree_prof,
     );
+    let tree_prof = tree_prof.unwrap_or_default();
+    let tree_placement_micros = tree_prof.placement_micros;
+    let tree_sample_micros = tree_prof.sample_micros;
+    let tree_accept_micros = tree_prof.accept_micros;
+    let tree_variant_micros = tree_prof.variant_micros;
     let trees: Vec<TreeInstance> = shadow_trees
         .iter()
         .copied()
@@ -213,6 +220,10 @@ pub fn generate_with_config(
         max_height,
         triangle_count: resolution * resolution * 2,
         generation_micros: started.elapsed().as_micros(),
+        tree_placement_micros,
+        tree_sample_micros,
+        tree_accept_micros,
+        tree_variant_micros,
         trees,
     }
 }

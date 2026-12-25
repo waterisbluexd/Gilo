@@ -160,6 +160,11 @@ func _advanced_text(stats: Dictionary) -> String:
 	text += _timing_row(stats, "Total attachment", "mesh_upload")
 	text += _timing_row(stats, "Update stream", "update_stream")
 	text += _timing_row(stats, "Generation", "generation")
+	text += "\n[color=#%s][b]Tree stages (avg ms)[/b][/color]\n" % col_header.to_html(false)
+	text += _timing_row(stats, "Placement / forest density", "tree_placement")
+	text += _timing_row(stats, "Terrain + biome sampling", "tree_sample")
+	text += _timing_row(stats, "Tree acceptance / slope", "tree_accept")
+	text += _timing_row(stats, "Variant selection", "tree_variant")
 	return text
 
 

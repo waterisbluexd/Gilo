@@ -21,6 +21,19 @@ impl GiloChunkManager {
         let generation_micros = result.generation_micros;
         let mesh_data_micros = result.mesh_data_micros;
         let profiled = result.profiled;
+        let (tree_placement_micros, tree_sample_micros, tree_accept_micros, tree_variant_micros) =
+            result
+                .mesh
+                .as_ref()
+                .map(|m| {
+                    (
+                        m.tree_placement_micros,
+                        m.tree_sample_micros,
+                        m.tree_accept_micros,
+                        m.tree_variant_micros,
+                    )
+                })
+                .unwrap_or((0, 0, 0, 0));
 
         let coord_x = result.coord.x;
         let coord_z = result.coord.z;
@@ -41,6 +54,12 @@ impl GiloChunkManager {
             mesh_data_micros,
             profiled,
         );
+        if profiled {
+            self.tree_placement_profile.record(tree_placement_micros);
+            self.tree_sample_profile.record(tree_sample_micros);
+            self.tree_accept_profile.record(tree_accept_micros);
+            self.tree_variant_profile.record(tree_variant_micros);
+        }
 
         match outcome {
             ApplyOutcome::Uploaded {

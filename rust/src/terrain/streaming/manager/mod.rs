@@ -57,6 +57,9 @@ pub struct GiloChunkManager {
     #[export]
     bootstrap_mesh: Option<Gd<Mesh>>,
     #[export]
+    /// Performance preset: 0=Low, 1=Medium, 2=High, 3=Custom.
+    performance_preset: i64,
+    #[export]
     /// Number of worker threads for terrain generation.
     /// 0 = auto (max(2, logical_cpus / 2)); otherwise explicit (1 to 16).
     worker_count: i64,
@@ -119,6 +122,10 @@ pub struct GiloChunkManager {
     instance_profile: ProfileCounter,
     scene_tree_profile: ProfileCounter,
     update_stream_profile: ProfileCounter,
+    tree_placement_profile: ProfileCounter,
+    tree_sample_profile: ProfileCounter,
+    tree_accept_profile: ProfileCounter,
+    tree_variant_profile: ProfileCounter,
     attached_count_profile: ProfileCounter,
     attached_chunks_this_frame: usize,
     fill_started: Option<Instant>,
@@ -156,6 +163,7 @@ impl INode3D for GiloChunkManager {
             default_pond_material: None,
             fallback_material: None,
             bootstrap_mesh: None,
+            performance_preset: 0,
             worker_count: 0,
             max_uploads_per_frame: 2,
             cache_capacity_chunks: 64,
@@ -205,6 +213,10 @@ impl INode3D for GiloChunkManager {
             instance_profile: ProfileCounter::default(),
             scene_tree_profile: ProfileCounter::default(),
             update_stream_profile: ProfileCounter::default(),
+            tree_placement_profile: ProfileCounter::default(),
+            tree_sample_profile: ProfileCounter::default(),
+            tree_accept_profile: ProfileCounter::default(),
+            tree_variant_profile: ProfileCounter::default(),
             attached_count_profile: ProfileCounter::default(),
             attached_chunks_this_frame: 0,
             fill_started: None,
@@ -318,6 +330,22 @@ impl GiloChunkManager {
         stats.set("trees_attached", &(self.trees_attached as i64).to_variant());
         stats.set("trees_visible", &(self.trees_visible as i64).to_variant());
         stats.set("trees_rendered", &(self.trees_rendered as i64).to_variant());
+        stats.set(
+            "tree_placement_average_ms",
+            &(self.tree_placement_profile.average_millis()).to_variant(),
+        );
+        stats.set(
+            "tree_sample_average_ms",
+            &(self.tree_sample_profile.average_millis()).to_variant(),
+        );
+        stats.set(
+            "tree_accept_average_ms",
+            &(self.tree_accept_profile.average_millis()).to_variant(),
+        );
+        stats.set(
+            "tree_variant_average_ms",
+            &(self.tree_variant_profile.average_millis()).to_variant(),
+        );
         stats.set(
             "pending_uploads",
             &(self.state.pending_uploads.len() as i64).to_variant(),

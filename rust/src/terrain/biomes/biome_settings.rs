@@ -252,6 +252,7 @@ impl BiomeSettings {
 
 impl std::hash::Hash for ForestSettings {
     fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.trees_enabled.hash(state);
         self.coverage.to_bits().hash(state);
         self.patch_size.to_bits().hash(state);
         self.density.to_bits().hash(state);
@@ -273,6 +274,11 @@ impl std::hash::Hash for ForestSettings {
         self.shadow_distance.to_bits().hash(state);
         self.vegetation_batch_size.to_bits().hash(state);
         self.vegetation_batching_enabled.hash(state);
+        self.vegetation_lod_enabled.hash(state);
+        self.vegetation_lod0_distance.to_bits().hash(state);
+        self.vegetation_lod1_distance.to_bits().hash(state);
+        self.vegetation_lod2_distance.to_bits().hash(state);
+        self.vegetation_wind_max_distance.to_bits().hash(state);
     }
 }
 
@@ -355,6 +361,7 @@ impl std::hash::Hash for TreeVariant {
 
 #[derive(Clone, Debug)]
 pub struct ForestSettings {
+    pub trees_enabled: bool,
     pub coverage: f64,
     pub patch_size: f64,
     pub density: f64,
@@ -376,12 +383,18 @@ pub struct ForestSettings {
     pub shadow_distance: f64,
     pub vegetation_batch_size: f64,
     pub vegetation_batching_enabled: bool,
+    pub vegetation_lod_enabled: bool,
+    pub vegetation_lod0_distance: f64,
+    pub vegetation_lod1_distance: f64,
+    pub vegetation_lod2_distance: f64,
+    pub vegetation_wind_max_distance: f64,
     pub variants: Vec<TreeVariant>,
 }
 
 impl Default for ForestSettings {
     fn default() -> Self {
         Self {
+            trees_enabled: true,
             coverage: 0.35,
             patch_size: 120.0,
             density: 0.6,
@@ -403,6 +416,11 @@ impl Default for ForestSettings {
             shadow_distance: 200.0,
             vegetation_batch_size: 16.0,
             vegetation_batching_enabled: true,
+            vegetation_lod_enabled: true,
+            vegetation_lod0_distance: 80.0,
+            vegetation_lod1_distance: 200.0,
+            vegetation_lod2_distance: 400.0,
+            vegetation_wind_max_distance: 150.0,
             variants: vec![
                 TreeVariant {
                     spawn_weight: 0.6,
@@ -447,6 +465,10 @@ impl ForestSettings {
         self.shadow_darkness = self.shadow_darkness.clamp(0.0, 1.0);
         self.shadow_distance = self.shadow_distance.clamp(10.0, 10000.0);
         self.vegetation_batch_size = self.vegetation_batch_size.clamp(4.0, 64.0);
+        self.vegetation_lod0_distance = self.vegetation_lod0_distance.clamp(10.0, 10000.0);
+        self.vegetation_lod1_distance = self.vegetation_lod1_distance.clamp(10.0, 10000.0);
+        self.vegetation_lod2_distance = self.vegetation_lod2_distance.clamp(10.0, 10000.0);
+        self.vegetation_wind_max_distance = self.vegetation_wind_max_distance.clamp(0.0, 10000.0);
         self
     }
 }
