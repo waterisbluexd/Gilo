@@ -4,19 +4,17 @@ render_mode unshaded, cull_disabled;
 uniform sampler2D albedo_tex : filter_nearest, repeat_disable;
 uniform float alpha_scissor_threshold : hint_range(0.0, 1.0) = 0.5;
 
-// Wind
+uniform bool color_overlay_enabled = true;
+uniform vec4 albedo_color : source_color = vec4(1.0);
+uniform float color_overlay_strength : hint_range(0.0, 1.0, 0.01) = 0.3;
+
 uniform bool tree_wind_enabled = true;
 uniform float tree_wind_strength : hint_range(0.0, 1.0) = 0.05;
 uniform float tree_wind_speed : hint_range(0.0, 10.0) = 2.0;
 
-// Dithering
 uniform bool dithering_enabled = true;
 uniform float color_levels : hint_range(2.0, 32.0, 1.0) = 16.0;
 uniform float dither_strength : hint_range(0.0, 1.0) = 0.5;
-
-// Shadow
-uniform bool shadow_enabled = true;
-uniform float shadow_opacity : hint_range(0.0, 1.0) = 0.35;
 
 float hash1(vec3 p) {
     p = fract(p * vec3(443.897, 441.423, 437.195));
@@ -24,7 +22,6 @@ float hash1(vec3 p) {
     return fract((p.x + p.y) * p.z);
 }
 
-// 4x4 Bayer matrix
 float bayer4(vec2 pos) {
     int x = int(mod(pos.x, 4.0));
     int y = int(mod(pos.y, 4.0));
@@ -54,7 +51,6 @@ void vertex() {
         VERTEX.x += sway;
     }
 
-    // Y-axis billboard
     vec3 up = vec3(0.0, 1.0, 0.0);
 
     vec3 right = INV_VIEW_MATRIX[0].xyz;
@@ -87,6 +83,14 @@ void fragment() {
     }
 
     vec3 color = tex.rgb;
+
+    if (color_overlay_enabled) {
+        color = mix(
+            color,
+            color * albedo_color.rgb,
+            color_overlay_strength
+        );
+    }
 
     if (dithering_enabled) {
         float threshold = bayer4(FRAGCOORD.xy);

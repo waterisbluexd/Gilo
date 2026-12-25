@@ -28,6 +28,10 @@ shader_parameter/seed_off = Vector3(32.885, 44.055, 75.665)
 shader_parameter/pixel_world = 0.03
 shader_parameter/light_dir = Vector3(-0.45, 0.052, -0.612)
 shader_parameter/edge_light = 1.0
+shader_parameter/shadows_enabled = true
+shader_parameter/shadow_darkness = 0.65
+shader_parameter/shadow_strength = 1.0
+shader_parameter/shadow_bands = 4.0
 shader_parameter/grass_broad_scale = 0.14
 shader_parameter/grass_broad_strength = 0.18
 shader_parameter/grass_medium_scale = 0.65
@@ -74,6 +78,10 @@ shader_parameter/seed_off = Vector3(32.885, 44.055, 75.665)
 shader_parameter/pixel_world = 0.03
 shader_parameter/light_dir = Vector3(-0.45, 0.62, -0.55)
 shader_parameter/edge_light = 0.0
+shader_parameter/shadows_enabled = true
+shader_parameter/shadow_darkness = 0.65
+shader_parameter/shadow_strength = 1.0
+shader_parameter/shadow_bands = 4.0
 shader_parameter/grass_broad_scale = 0.14
 shader_parameter/grass_broad_strength = 0.0
 shader_parameter/grass_medium_scale = 0.05000000074506
@@ -84,6 +92,13 @@ shader_parameter/grass_domain_warp = 0.35
 shader_parameter/grass_contrast = 1.0
 shader_parameter/dither_influence = 0.22
 shader_parameter/convert_srgb_to_linear = false
+
+[sub_resource type="GiloTerrainConfig" id="GiloTerrainConfig_tefeu"]
+biomes = Array[Resource]([ExtResource("11_ya4ey"), ExtResource("14_tefeu")])
+water_settings = ExtResource("12_eb6dy")
+tree_settings = ExtResource("19_treess")
+
+[sub_resource type="QuadMesh" id="QuadMesh_ffe5y"]
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_muem4"]
 transparency = 2
@@ -97,6 +112,8 @@ albedo_texture = ExtResource("16_jbj1t")
 texture_filter = 0
 billboard_mode = 2
 billboard_keep_scale = true
+
+[sub_resource type="QuadMesh" id="QuadMesh_jbj1t"]
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_006t5"]
 transparency = 2
@@ -122,15 +139,6 @@ albedo_texture = ExtResource("17_muem4")
 texture_filter = 0
 billboard_mode = 2
 billboard_keep_scale = true
-
-[sub_resource type="GiloTerrainConfig" id="GiloTerrainConfig_tefeu"]
-biomes = Array[Resource]([ExtResource("11_ya4ey"), ExtResource("14_tefeu")])
-water_settings = ExtResource("12_eb6dy")
-tree_settings = ExtResource("19_treess")
-
-[sub_resource type="QuadMesh" id="QuadMesh_ffe5y"]
-
-[sub_resource type="QuadMesh" id="QuadMesh_jbj1t"]
 
 [node name="Main" type="Node3D" unique_id=1680021949 node_paths=PackedStringArray("target_viewport")]
 script = ExtResource("1_tefeu")
@@ -263,9 +271,6 @@ surface_material_override/0 = SubResource("StandardMaterial3D_jhqji")
 chunk_size = 64.0
 camera_path = NodePath("../../Render/SubViewportContainer/SubViewport/Camera_Pivot/Camera3D")
 terrain_material = SubResource("ShaderMaterial_o6xl0")
-oak_tree_material = SubResource("StandardMaterial3D_muem4")
-pine_tree_material = SubResource("StandardMaterial3D_006t5")
-third_tree_material = SubResource("StandardMaterial3D_jbj1t")
 worker_count = 8
 max_uploads_per_frame = 8
 view_margin_chunks = 2
