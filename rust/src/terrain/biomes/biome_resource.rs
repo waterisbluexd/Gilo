@@ -370,6 +370,12 @@ pub struct GiloTreeSettings {
     pub tree_shadow_radius: f64,
     #[export(range = (0.0, 1.0, 0.01))]
     pub tree_shadow_darkness: f64,
+    #[export(range = (10.0, 10000.0, 10.0))]
+    pub tree_shadow_distance: f64,
+    #[export(range = (4.0, 64.0, 1.0))]
+    pub vegetation_batch_size: f64,
+    #[export]
+    pub vegetation_batching_enabled: bool,
     #[export]
     pub variants: Array<Gd<GiloTreeVariant>>,
 }
@@ -407,6 +413,9 @@ impl IResource for GiloTreeSettings {
             tree_wind_direction_z: d.wind_direction_z,
             tree_shadow_radius: d.shadow_radius,
             tree_shadow_darkness: d.shadow_darkness,
+            tree_shadow_distance: d.shadow_distance,
+            vegetation_batch_size: d.vegetation_batch_size,
+            vegetation_batching_enabled: d.vegetation_batching_enabled,
             variants,
         }
     }
@@ -440,6 +449,9 @@ impl GiloTreeSettings {
             wind_direction_z: self.tree_wind_direction_z,
             shadow_radius: self.tree_shadow_radius,
             shadow_darkness: self.tree_shadow_darkness,
+            shadow_distance: self.tree_shadow_distance,
+            vegetation_batch_size: self.vegetation_batch_size,
+            vegetation_batching_enabled: self.vegetation_batching_enabled,
             variants,
         }
         .sanitized()

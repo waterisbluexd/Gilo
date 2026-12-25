@@ -81,25 +81,68 @@ impl GiloChunkManager {
         }
 
         let num_variants = settings.forest.variants.len().max(1);
-        let mut by_type: Vec<Vec<&TreeInstance>> = (0..num_variants).map(|_| Vec::new()).collect();
-        for tree in trees {
-            let t = (tree.tree_type as usize).min(num_variants - 1);
-            by_type[t].push(tree);
+        let batch_size = settings.forest.vegetation_batch_size as f32;
+        let batching_enabled = settings.forest.vegetation_batching_enabled;
+        let size = self.active_chunk_config.size as f32;
+        let chunk_origin = Vector3::new(key.coord.x as f32 * size, 0.0, key.coord.z as f32 * size);
+
+        if !batching_enabled || batch_size <= 0.0 {
+            let mut by_type: Vec<Vec<&TreeInstance>> =
+                (0..num_variants).map(|_| Vec::new()).collect();
+            for tree in trees {
+                let t = (tree.tree_type as usize).min(num_variants - 1);
+                by_type[t].push(tree);
+            }
+            for (tree_type, group) in by_type.iter().enumerate() {
+                if !group.is_empty() {
+                    self.attach_tree_batch(
+                        key,
+                        group,
+                        tree_type as u8,
+                        settings,
+                        0,
+                        0,
+                        batch_size,
+                        chunk_origin,
+                    );
+                }
+            }
+            return;
         }
 
-        for (tree_type, group) in by_type.iter().enumerate() {
-            if !group.is_empty() {
-                self.attach_tree_type(key, group, tree_type as u8, settings);
-            }
+        use std::collections::BTreeMap;
+        let mut groups: BTreeMap<(i32, i32, usize), Vec<&TreeInstance>> = BTreeMap::new();
+        for tree in trees {
+            let t = (tree.tree_type as usize).min(num_variants - 1);
+            let cx = ((tree.position[0] - chunk_origin.x) / batch_size).floor() as i32;
+            let cz = ((tree.position[2] - chunk_origin.z) / batch_size).floor() as i32;
+            groups.entry((cx, cz, t)).or_default().push(tree);
+        }
+
+        for ((cx, cz, tree_type), group) in groups.iter() {
+            self.attach_tree_batch(
+                key,
+                group,
+                *tree_type as u8,
+                settings,
+                *cx,
+                *cz,
+                batch_size,
+                chunk_origin,
+            );
         }
     }
 
-    fn attach_tree_type(
+    fn attach_tree_batch(
         &mut self,
         key: ChunkKey,
         trees: &[&TreeInstance],
         tree_type: u8,
         _settings: &TerrainSettings,
+        _cell_x: i32,
+        _cell_z: i32,
+        _batch_size: f32,
+        _chunk_origin: Vector3,
     ) {
         let material: Gd<Material> = self
             .tree_variant_materials
@@ -116,9 +159,12 @@ impl GiloChunkManager {
         {
             Some(silhouette) => silhouette.upcast(),
             None => {
-                let mut quad = QuadMesh::new_gd();
-                quad.set_size(Vector2::new(1.0, 1.0));
-                quad.upcast()
+                if self.cached_quad_mesh.is_none() {
+                    let mut quad = QuadMesh::new_gd();
+                    quad.set_size(Vector2::new(1.0, 1.0));
+                    self.cached_quad_mesh = Some(quad.upcast());
+                }
+                self.cached_quad_mesh.clone().unwrap()
             }
         };
 

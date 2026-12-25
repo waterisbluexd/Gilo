@@ -270,6 +270,9 @@ impl std::hash::Hash for ForestSettings {
         self.wind_direction_z.to_bits().hash(state);
         self.shadow_radius.to_bits().hash(state);
         self.shadow_darkness.to_bits().hash(state);
+        self.shadow_distance.to_bits().hash(state);
+        self.vegetation_batch_size.to_bits().hash(state);
+        self.vegetation_batching_enabled.hash(state);
     }
 }
 
@@ -370,6 +373,9 @@ pub struct ForestSettings {
     pub wind_direction_z: f64,
     pub shadow_radius: f64,
     pub shadow_darkness: f64,
+    pub shadow_distance: f64,
+    pub vegetation_batch_size: f64,
+    pub vegetation_batching_enabled: bool,
     pub variants: Vec<TreeVariant>,
 }
 
@@ -394,6 +400,9 @@ impl Default for ForestSettings {
             wind_direction_z: 0.0,
             shadow_radius: 3.0,
             shadow_darkness: 0.6,
+            shadow_distance: 200.0,
+            vegetation_batch_size: 16.0,
+            vegetation_batching_enabled: true,
             variants: vec![
                 TreeVariant {
                     spawn_weight: 0.6,
@@ -436,6 +445,8 @@ impl ForestSettings {
         self.wind_direction_z = self.wind_direction_z.clamp(-1.0, 1.0);
         self.shadow_radius = self.shadow_radius.clamp(0.5, 32.0);
         self.shadow_darkness = self.shadow_darkness.clamp(0.0, 1.0);
+        self.shadow_distance = self.shadow_distance.clamp(10.0, 10000.0);
+        self.vegetation_batch_size = self.vegetation_batch_size.clamp(4.0, 64.0);
         self
     }
 }
