@@ -8,9 +8,9 @@ use crate::terrain::streaming::manager::tests::support::{
     StubWorkers, failed_result, make_key, pond_empty, pond_only_result, pond_with_vertices,
 };
 use crate::terrain::streaming::manager::update::should_schedule;
-use std::sync::Arc;
 use crate::terrain::workers::GenerationJob;
 use std::collections::HashSet;
+use std::sync::Arc;
 
 fn settings() -> TerrainSettings {
     TerrainSettings::default()

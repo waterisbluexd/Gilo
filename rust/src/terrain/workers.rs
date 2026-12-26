@@ -290,8 +290,7 @@ fn worker_loop(queue: Arc<SharedQueue>, results: mpsc::Sender<GenerationResult>)
                 let chunk_z = data.chunk_z;
                 let generation_micros = data.generation_micros;
                 let mesh_started = job.profile.then(Instant::now);
-                let (mesh, heights) =
-                    mesh::build_mesh_data(data, job.chunk_config.skirt_depth);
+                let (mesh, heights) = mesh::build_mesh_data(data, job.chunk_config.skirt_depth);
                 let mesh_data_micros = mesh_started
                     .map(|started| started.elapsed().as_micros())
                     .unwrap_or_default();

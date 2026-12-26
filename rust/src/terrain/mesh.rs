@@ -102,10 +102,7 @@ fn build_indices(resolution: usize, side: usize, skirt_depth: f32) -> Arc<Vec<i3
     }
 
     let shared = Arc::new(indices);
-    index_cache()
-        .lock()
-        .unwrap()
-        .insert(key, shared.clone());
+    index_cache().lock().unwrap().insert(key, shared.clone());
     shared
 }
 
@@ -339,7 +336,8 @@ mod tests {
                 skirt_depth: 0.0,
             },
         ] {
-            let terrain = generate_with_config(9, -2, 3, &TerrainSettings::default(), config, false);
+            let terrain =
+                generate_with_config(9, -2, 3, &TerrainSettings::default(), config, false);
             let (mesh, _) = build_mesh_data(terrain.clone(), 0.0);
             let side = config.resolution + 1;
             assert_eq!(mesh.vertices.len(), side * side);

@@ -22,7 +22,14 @@ use shadows::{build_shadow_grid, sample_shadow_grid};
 use trees::generate_trees;
 
 pub fn generate(seed: u32, chunk_x: i32, chunk_z: i32, settings: &TerrainSettings) -> TerrainData {
-    generate_with_config(seed, chunk_x, chunk_z, settings, ChunkConfig::default(), false)
+    generate_with_config(
+        seed,
+        chunk_x,
+        chunk_z,
+        settings,
+        ChunkConfig::default(),
+        false,
+    )
 }
 
 pub fn generate_with_config(
