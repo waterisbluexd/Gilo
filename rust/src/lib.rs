@@ -43,7 +43,7 @@ impl GiloTerrain {
             &settings,
         );
         let mesh_started = std::time::Instant::now();
-        let mesh_data = terrain::mesh::build_mesh_data(&data, 0.0);
+        let mesh_data = terrain::mesh::build_mesh_data(data.clone(), 0.0).0;
         if self.fallback_material.is_none() {
             self.fallback_material = Some(terrain::mesh::create_fallback_material().upcast());
         }

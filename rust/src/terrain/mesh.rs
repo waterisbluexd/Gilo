@@ -21,16 +21,24 @@ pub struct MeshData {
     pub trees: Vec<TreeInstance>,
 }
 
-pub fn build_mesh_data(data: &TerrainData, skirt_depth: f32) -> MeshData {
+pub fn build_mesh_data(data: TerrainData, skirt_depth: f32) -> (MeshData, Vec<f32>) {
     let resolution = data.resolution;
+    let size = data.size;
     let side = resolution + 1;
-    let half_size = data.size * 0.5;
-    let spacing = data.size / resolution as f32;
+    let half_size = size * 0.5;
+    let spacing = size / resolution as f32;
+
+    // Move arrays out of TerrainData instead of cloning them into MeshData.
+    let trees = data.trees;
+    let mut normals = data.normals;
+    let mut colors = data.surface_data;
+    let mut appearance = data.appearance;
+    let mut uv2 = data.surface_aux;
+    let heights = data.heights;
+    let min_height = data.min_height;
+    let max_height = data.max_height;
+
     let mut vertices = Vec::with_capacity(side * side);
-    let mut normals = Vec::with_capacity(side * side);
-    let mut colors = Vec::with_capacity(side * side);
-    let mut appearance = Vec::with_capacity(side * side);
-    let mut uv2 = Vec::with_capacity(side * side);
     let mut indices = Vec::with_capacity(resolution * resolution * 6);
 
     for row in 0..side {
@@ -38,14 +46,7 @@ pub fn build_mesh_data(data: &TerrainData, skirt_depth: f32) -> MeshData {
         for column in 0..side {
             let x = column as f32 * spacing - half_size;
             let index = row * side + column;
-            let normal = data.normals[index];
-            let weights = data.surface_data[index];
-
-            vertices.push([x, data.heights[index], z]);
-            normals.push(normal);
-            colors.push([weights[0], weights[1], weights[2], weights[3]]);
-            appearance.push(data.appearance[index]);
-            uv2.push(data.surface_aux[index]);
+            vertices.push([x, heights[index], z]);
         }
     }
 
@@ -163,17 +164,19 @@ pub fn build_mesh_data(data: &TerrainData, skirt_depth: f32) -> MeshData {
         }
     }
 
-    MeshData {
+    let mesh = MeshData {
         vertices,
         normals,
         colors,
         appearance,
         uv2,
         indices,
-        min_height: data.min_height,
-        max_height: data.max_height,
-        trees: data.trees.clone(),
-    }
+        min_height,
+        max_height,
+        trees,
+    };
+
+    (mesh, heights)
 }
 
 pub fn pack_mesh_arrays(data: &MeshData) -> Array<Variant> {
@@ -275,7 +278,7 @@ mod tests {
             },
         ] {
             let terrain = generate_with_config(9, -2, 3, &TerrainSettings::default(), config);
-            let mesh = build_mesh_data(&terrain, 0.0);
+            let (mesh, _) = build_mesh_data(terrain.clone(), 0.0);
             let side = config.resolution + 1;
             assert_eq!(mesh.vertices.len(), side * side);
             assert_eq!(
@@ -303,7 +306,7 @@ mod tests {
                 skirt_depth: 2.0,
             };
             let terrain = generate_with_config(9, 0, 0, &TerrainSettings::default(), config);
-            let mesh = build_mesh_data(&terrain, config.skirt_depth);
+            let (mesh, _) = build_mesh_data(terrain, config.skirt_depth);
 
             // Vertex count: side*side grid + 4*side skirt vertices
             assert_eq!(
@@ -366,7 +369,7 @@ mod tests {
             skirt_depth: 2.0,
         };
         let terrain = generate_with_config(9, 0, 0, &TerrainSettings::default(), config);
-        let mesh = build_mesh_data(&terrain, config.skirt_depth);
+        let (mesh, _) = build_mesh_data(terrain, config.skirt_depth);
 
         let skirt_start = side * side;
 
@@ -527,7 +530,7 @@ mod tests {
             skirt_depth: 2.0,
         };
         let terrain = generate_with_config(9, 0, 0, &TerrainSettings::default(), config);
-        let mesh = build_mesh_data(&terrain, config.skirt_depth);
+        let (mesh, _) = build_mesh_data(terrain, config.skirt_depth);
 
         let skirt_start = side * side;
 
@@ -587,8 +590,8 @@ mod tests {
         // Chunk A at (0, 0), Chunk B at (1, 0) - adjacent in X
         let terrain_a = generate_with_config(9, 0, 0, &TerrainSettings::default(), config_a);
         let terrain_b = generate_with_config(9, 1, 0, &TerrainSettings::default(), config_b);
-        let mesh_a = build_mesh_data(&terrain_a, config_a.skirt_depth);
-        let mesh_b = build_mesh_data(&terrain_b, config_b.skirt_depth);
+        let (mesh_a, _) = build_mesh_data(terrain_a, config_a.skirt_depth);
+        let (mesh_b, _) = build_mesh_data(terrain_b, config_b.skirt_depth);
 
         let side = resolution + 1;
         // Chunk A's right edge (col = resolution) should match Chunk B's left edge (col = 0)

@@ -283,8 +283,14 @@ fn worker_loop(queue: Arc<SharedQueue>, results: mpsc::Sender<GenerationResult>)
                     &job.settings,
                     job.chunk_config,
                 );
+                let size = data.size;
+                let resolution = data.resolution;
+                let chunk_x = data.chunk_x;
+                let chunk_z = data.chunk_z;
+                let generation_micros = data.generation_micros;
                 let mesh_started = job.profile.then(Instant::now);
-                let mesh = Arc::new(mesh::build_mesh_data(&data, job.chunk_config.skirt_depth));
+                let (mesh, heights) =
+                    mesh::build_mesh_data(data, job.chunk_config.skirt_depth);
                 let mesh_data_micros = mesh_started
                     .map(|started| started.elapsed().as_micros())
                     .unwrap_or_default();
@@ -292,25 +298,29 @@ fn worker_loop(queue: Arc<SharedQueue>, results: mpsc::Sender<GenerationResult>)
                 let pond_data = pond_mesh::build_pond_mesh_data(
                     job.coord.x,
                     job.coord.z,
-                    job.chunk_config.size as f32,
-                    job.chunk_config.resolution,
+                    size,
+                    resolution,
                     4.0,
                     &noise,
                     &job.settings.water,
                     &|world_x, world_z| {
-                        let half = data.size as f64 * 0.5;
-                        let spacing = data.size as f64 / data.resolution as f64;
-                        let col = ((world_x + half) / spacing).round() as i64;
-                        let row = ((world_z + half) / spacing).round() as i64;
-                        let col = col.clamp(0, data.resolution as i64 - 1);
-                        let row = row.clamp(0, data.resolution as i64 - 1);
-                        data.heights[(row as usize) * data.resolution + (col as usize)]
+                        let half = size as f64 * 0.5;
+                        let spacing = size as f64 / resolution as f64;
+                        let origin_x = chunk_x as f64 * size as f64 - half;
+                        let origin_z = chunk_z as f64 * size as f64 - half;
+                        let local_x = world_x - origin_x;
+                        let local_z = world_z - origin_z;
+                        let col = (local_x / spacing).round() as i64;
+                        let row = (local_z / spacing).round() as i64;
+                        let col = col.clamp(0, resolution as i64);
+                        let row = row.clamp(0, resolution as i64);
+                        heights[(row as usize) * (resolution + 1) + (col as usize)]
                     },
                 );
                 (
-                    data.generation_micros,
+                    generation_micros,
                     mesh_data_micros,
-                    Some(mesh),
+                    Some(Arc::new(mesh)),
                     Some(pond_data),
                 )
             }
