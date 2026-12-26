@@ -1,3 +1,8 @@
+use std::{
+    collections::HashMap,
+    sync::{Arc, Mutex, OnceLock},
+};
+
 use godot::classes::{
     ArrayMesh, Material, StandardMaterial3D,
     base_material_3d::Flags,
@@ -15,10 +20,93 @@ pub struct MeshData {
     pub colors: Vec<[f32; 4]>,
     pub appearance: Vec<[f32; 4]>,
     pub uv2: Vec<[f32; 2]>,
-    pub indices: Vec<i32>,
+    pub indices: Arc<Vec<i32>>,
     pub min_height: f32,
     pub max_height: f32,
     pub trees: Vec<TreeInstance>,
+}
+
+/// Cache for immutable index buffers keyed by (resolution, skirt_on).
+/// Index buffers depend only on resolution and whether skirt geometry is
+/// present, so identical chunks share a single Arc<Vec<i32>> instead of
+/// duplicating the same index data per chunk.
+static INDEX_CACHE: OnceLock<Mutex<HashMap<(usize, bool), Arc<Vec<i32>>>>> = OnceLock::new();
+
+fn index_cache() -> &'static Mutex<HashMap<(usize, bool), Arc<Vec<i32>>>> {
+    INDEX_CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn build_indices(resolution: usize, side: usize, skirt_depth: f32) -> Arc<Vec<i32>> {
+    let key = (resolution, skirt_depth > 0.0);
+    if let Some(shared) = index_cache().lock().unwrap().get(&key).cloned() {
+        return shared;
+    }
+
+    let mut indices = Vec::with_capacity(resolution * resolution * 6);
+    for row in 0..resolution {
+        for column in 0..resolution {
+            let a = (row * side + column) as i32;
+            let b = a + 1;
+            let d = a + side as i32;
+            let c = d + 1;
+            if (row + column) & 1 == 0 {
+                indices.extend_from_slice(&[a, c, d, a, b, c]);
+            } else {
+                indices.extend_from_slice(&[a, b, d, b, c, d]);
+            }
+        }
+    }
+
+    if skirt_depth > 0.0 {
+        let base_count = side * side;
+        let skirt_start = base_count as i32;
+
+        // Top edge quads (outward -Z).
+        for col in 0..resolution {
+            let a = col as i32;
+            let b = a + 1;
+            let a_skirt = skirt_start + col as i32;
+            let b_skirt = a_skirt + 1;
+            indices.extend_from_slice(&[a, a_skirt, b_skirt, a, b_skirt, b]);
+        }
+
+        // Bottom edge quads (outward +Z).
+        let bottom_skirt_start = skirt_start + side as i32;
+        for col in 0..resolution {
+            let a = (resolution * side + col) as i32;
+            let b = a + 1;
+            let a_skirt = bottom_skirt_start + col as i32;
+            let b_skirt = a_skirt + 1;
+            indices.extend_from_slice(&[a, b_skirt, a_skirt, a, b, b_skirt]);
+        }
+
+        // Left edge quads (outward -X).
+        let left_skirt_start = skirt_start + 2 * side as i32;
+        for row in 0..resolution {
+            let a = (row * side) as i32;
+            let b = ((row + 1) * side) as i32;
+            let a_skirt = left_skirt_start + row as i32;
+            let b_skirt = a_skirt + 1;
+            indices.extend_from_slice(&[a, b_skirt, a_skirt, a, b, b_skirt]);
+        }
+
+        // Right edge quads (outward +X).
+        let right_skirt_start = skirt_start + 3 * side as i32;
+        for row in 0..resolution {
+            let a = (row * side + resolution) as i32;
+            let b = ((row + 1) * side + resolution) as i32;
+            let a_skirt = right_skirt_start + row as i32;
+            let b_skirt = a_skirt + 1;
+            indices.extend_from_slice(&[a, b_skirt, a_skirt, a, b_skirt, b]);
+        }
+    }
+
+    let shared = Arc::new(indices);
+    index_cache()
+        .lock()
+        .unwrap()
+        .insert(key, shared.clone());
+    shared
 }
 
 pub fn build_mesh_data(data: TerrainData, skirt_depth: f32) -> (MeshData, Vec<f32>) {
@@ -39,7 +127,6 @@ pub fn build_mesh_data(data: TerrainData, skirt_depth: f32) -> (MeshData, Vec<f3
     let max_height = data.max_height;
 
     let mut vertices = Vec::with_capacity(side * side);
-    let mut indices = Vec::with_capacity(resolution * resolution * 6);
 
     for row in 0..side {
         let z = row as f32 * spacing - half_size;
@@ -50,24 +137,10 @@ pub fn build_mesh_data(data: TerrainData, skirt_depth: f32) -> (MeshData, Vec<f3
         }
     }
 
-    for row in 0..resolution {
-        for column in 0..resolution {
-            let a = (row * side + column) as i32;
-            let b = a + 1;
-            let d = a + side as i32;
-            let c = d + 1;
-            if (row + column) & 1 == 0 {
-                indices.extend_from_slice(&[a, c, d, a, b, c]);
-            } else {
-                indices.extend_from_slice(&[a, b, d, b, c, d]);
-            }
-        }
-    }
+    let indices = build_indices(resolution, side, skirt_depth);
 
     // Add skirt geometry along all four edges.
     if skirt_depth > 0.0 {
-        let skirt_start = vertices.len() as i32;
-
         // Top edge (row = 0): outward is -Z.
         for col in 0..side {
             let idx = col;
@@ -83,7 +156,6 @@ pub fn build_mesh_data(data: TerrainData, skirt_depth: f32) -> (MeshData, Vec<f3
         }
 
         // Bottom edge (row = resolution): outward is +Z.
-        let bottom_skirt_start = skirt_start + side as i32;
         for col in 0..side {
             let idx = resolution * side + col;
             vertices.push([
@@ -98,7 +170,6 @@ pub fn build_mesh_data(data: TerrainData, skirt_depth: f32) -> (MeshData, Vec<f3
         }
 
         // Left edge (col = 0): outward is -X.
-        let left_skirt_start = skirt_start + 2 * side as i32;
         for row in 0..side {
             let idx = row * side;
             vertices.push([
@@ -113,7 +184,6 @@ pub fn build_mesh_data(data: TerrainData, skirt_depth: f32) -> (MeshData, Vec<f3
         }
 
         // Right edge (col = resolution): outward is +X.
-        let right_skirt_start = skirt_start + 3 * side as i32;
         for row in 0..side {
             let idx = row * side + resolution;
             vertices.push([
@@ -125,42 +195,6 @@ pub fn build_mesh_data(data: TerrainData, skirt_depth: f32) -> (MeshData, Vec<f3
             colors.push(colors[idx]);
             appearance.push(appearance[idx]);
             uv2.push(uv2[idx]);
-        }
-
-        // Top edge quads (outward -Z): a -> a_skirt -> b_skirt, a -> b_skirt -> b
-        for col in 0..resolution {
-            let a = col as i32;
-            let b = a + 1;
-            let a_skirt = skirt_start + col as i32;
-            let b_skirt = a_skirt + 1;
-            indices.extend_from_slice(&[a, a_skirt, b_skirt, a, b_skirt, b]);
-        }
-
-        // Bottom edge quads (outward +Z): a -> b_skirt -> a_skirt, a -> b -> b_skirt
-        for col in 0..resolution {
-            let a = (resolution * side + col) as i32;
-            let b = a + 1;
-            let a_skirt = bottom_skirt_start + col as i32;
-            let b_skirt = a_skirt + 1;
-            indices.extend_from_slice(&[a, b_skirt, a_skirt, a, b, b_skirt]);
-        }
-
-        // Left edge quads (outward -X): a -> b_skirt -> a_skirt, a -> b -> b_skirt
-        for row in 0..resolution {
-            let a = (row * side) as i32;
-            let b = ((row + 1) * side) as i32;
-            let a_skirt = left_skirt_start + row as i32;
-            let b_skirt = a_skirt + 1;
-            indices.extend_from_slice(&[a, b_skirt, a_skirt, a, b, b_skirt]);
-        }
-
-        // Right edge quads (outward +X): a -> b_skirt -> a_skirt, a -> b_skirt -> b
-        for row in 0..resolution {
-            let a = (row * side + resolution) as i32;
-            let b = ((row + 1) * side + resolution) as i32;
-            let a_skirt = right_skirt_start + row as i32;
-            let b_skirt = a_skirt + 1;
-            indices.extend_from_slice(&[a, b_skirt, a_skirt, a, b_skirt, b]);
         }
     }
 
@@ -349,7 +383,7 @@ mod tests {
                 "index count for resolution {resolution}"
             );
             // All indices must be valid
-            for &idx in &mesh.indices {
+            for &idx in mesh.indices.iter() {
                 assert!(
                     (idx as usize) < mesh.vertices.len(),
                     "index {idx} out of bounds for resolution {resolution}"

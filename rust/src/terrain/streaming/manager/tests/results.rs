@@ -8,6 +8,7 @@ use crate::terrain::streaming::manager::tests::support::{
 };
 use crate::terrain::streaming::profiling::ProfileCounter;
 use std::collections::HashSet;
+use std::sync::Arc;
 
 fn ctx<'a>(revision: u64, _key: ChunkKey, required: &'a HashSet<ChunkKey>) -> ResultContext<'a> {
     ResultContext {
@@ -171,7 +172,7 @@ fn test_mesh() -> crate::terrain::mesh::MeshData {
         colors: Vec::new(),
         appearance: Vec::new(),
         uv2: Vec::new(),
-        indices: Vec::new(),
+        indices: Arc::new(Vec::new()),
         min_height: 0.0,
         max_height: 0.0,
         trees: Vec::new(),

@@ -8,6 +8,7 @@ use crate::terrain::streaming::manager::tests::support::{
     StubWorkers, failed_result, make_key, pond_empty, pond_only_result, pond_with_vertices,
 };
 use crate::terrain::streaming::manager::update::should_schedule;
+use std::sync::Arc;
 use crate::terrain::workers::GenerationJob;
 use std::collections::HashSet;
 
@@ -387,7 +388,7 @@ fn test_mesh() -> crate::terrain::mesh::MeshData {
         colors: Vec::new(),
         appearance: Vec::new(),
         uv2: Vec::new(),
-        indices: Vec::new(),
+        indices: Arc::new(Vec::new()),
         min_height: 0.0,
         max_height: 0.0,
         trees: Vec::new(),
