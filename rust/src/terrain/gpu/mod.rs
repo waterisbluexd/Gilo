@@ -8,15 +8,19 @@ pub mod compute;
 /// operations (pipeline creation, buffer upload, dispatch, readback) must
 /// be performed from GDScript. This class provides CPU-side data and
 /// settings packing for GDScript to use in GPU comparison.
-
 use godot::builtin::PackedByteArray;
 use godot::classes::Node3D;
 use godot::prelude::*;
 
-use crate::terrain::gpu::compute::{
-    generate_permutation_table, pack_std140_settings, GpuTerrainSettings,
+use crate::terrain::biomes::biome_settings::{
+    BaseTerrainSettings, BiomeSettings, BiomeProfile, WaterSettings,
 };
+use crate::terrain::biomes::flat_meadow::settings::FlatMeadowSettings;
+use crate::terrain::biomes::rolling_hills::settings::RollingHillSettings;
 use crate::TerrainSettings;
+use crate::terrain::gpu::compute::{
+    GpuTerrainSettings, generate_permutation_table, pack_std140_settings,
+};
 
 #[derive(GodotClass)]
 #[class(base = Node3D, init)]
@@ -58,20 +62,73 @@ impl GpuTerrainTest {
         Variant::from(bytes)
     }
 
+    /// Generate CPU height data with custom biome and pond settings.
+    /// biome_type: 0 = FlatMeadow, 1 = RollingHills, 2 = Blended (both).
+    /// pond_enabled: whether pond carving is active.
+    #[func]
+    pub fn get_cpu_heights_custom(
+        &mut self,
+        seed: i32,
+        cx: i32,
+        cz: i32,
+        biome_type: i32,
+        pond_enabled: bool,
+    ) -> Variant {
+        use crate::terrain::generation::{ChunkConfig, generate_with_config};
+        let settings = build_custom_settings(seed as u32, cx, cz, biome_type, pond_enabled);
+        let data = generate_with_config(seed as u32, cx, cz, &settings, ChunkConfig::default(), false);
+        Variant::from(data.heights)
+    }
+
+    /// Pack custom terrain settings into std140 layout for GPU upload.
+    /// biome_type: 0 = FlatMeadow, 1 = RollingHills, 2 = Blended (both).
+    /// pond_enabled: whether pond carving is active.
+    #[func]
+    pub fn pack_settings_custom(
+        &mut self,
+        seed: i32,
+        cx: i32,
+        cz: i32,
+        biome_type: i32,
+        pond_enabled: bool,
+    ) -> Variant {
+        let settings = build_custom_settings(seed as u32, cx, cz, biome_type, pond_enabled);
+        let gpu_settings = terrain_settings_to_gpu(&settings, seed as u32, cx, cz);
+        let bytes = pack_std140_settings(&gpu_settings);
+        Variant::from(bytes)
+    }
+
     /// Compare GPU height bytes against CPU heights.
     /// GDScript passes the read-back GPU height bytes and this method
     /// computes max/mean/RMS errors and returns a summary string.
     /// Returns an error string if NaN, infinity, or size mismatch is detected.
+    /// biome_type: 0 = FlatMeadow, 1 = RollingHills, 2 = Blended.
+    /// pond_enabled: whether pond carving is active on both CPU and GPU.
     #[func]
-    pub fn compare_heights(&mut self, seed: i32, cx: i32, cz: i32, gpu_bytes: PackedByteArray) -> String {
-        let cpu_heights = generate_cpu_heights(seed as u32, cx, cz);
+    pub fn compare_heights(
+        &mut self,
+        seed: i32,
+        cx: i32,
+        cz: i32,
+        biome_type: i32,
+        pond_enabled: bool,
+        gpu_bytes: PackedByteArray,
+    ) -> String {
+        use crate::terrain::generation::{ChunkConfig, generate_with_config};
+        let settings = build_custom_settings(seed as u32, cx, cz, biome_type, pond_enabled);
+        let config = ChunkConfig::default();
+        let data = generate_with_config(seed as u32, cx, cz, &settings, config, false);
+        let cpu_heights = data.heights;
         let side = cpu_heights.len().isqrt();
         if side * side != cpu_heights.len() {
             return "ERROR: CPU height count is not a perfect square".into();
         }
 
         if gpu_bytes.len() % 4 != 0 {
-            return format!("FAIL: GPU byte count is not a multiple of four: {}", gpu_bytes.len());
+            return format!(
+                "FAIL: GPU byte count is not a multiple of four: {}",
+                gpu_bytes.len()
+            );
         }
         let num_floats = gpu_bytes.len() / 4;
         if num_floats != cpu_heights.len() {
@@ -118,12 +175,12 @@ impl GpuTerrainTest {
             rms_error += error * error;
             if error > 0.001 {
                 mismatch_count += 1;
-                if error >= max_error {
-                    worst_cpu = h_cpu;
-                    worst_gpu = h_gpu;
-                    worst_x = (i % side) as i32;
-                    worst_z = (i / side) as i32;
-                }
+            }
+            if error >= max_error {
+                worst_cpu = h_cpu;
+                worst_gpu = h_gpu;
+                worst_x = (i % side) as i32;
+                worst_z = (i / side) as i32;
             }
         }
 
@@ -134,10 +191,15 @@ impl GpuTerrainTest {
         format!(
             "{}: CPU vs GPU: max_err={:.6} mean_err={:.6} rms_err={:.6} mismatches={}/{} worst_at=({},{}) cpu={:.6} gpu={:.6}",
             status,
-            max_error, mean_error, rms_error,
-            mismatch_count, cpu_heights.len(),
-            worst_x, worst_z,
-            worst_cpu, worst_gpu
+            max_error,
+            mean_error,
+            rms_error,
+            mismatch_count,
+            cpu_heights.len(),
+            worst_x,
+            worst_z,
+            worst_cpu,
+            worst_gpu
         )
     }
 
@@ -168,14 +230,22 @@ fn terrain_settings_to_gpu(
     let water = &settings.water;
     let biome = settings.biomes.first();
 
-    let flat_meadow = settings.biomes.iter().find_map(|biome| match biome.profile {
-        BiomeProfile::FlatMeadow(profile) => Some(profile.sanitized()),
-        BiomeProfile::RollingHills(_) => None,
-    }).unwrap_or_default();
-    let rolling_hills = settings.biomes.iter().find_map(|biome| match biome.profile {
-        BiomeProfile::RollingHills(profile) => Some(profile.sanitized()),
-        BiomeProfile::FlatMeadow(_) => None,
-    }).unwrap_or_default();
+    let flat_meadow = settings
+        .biomes
+        .iter()
+        .find_map(|biome| match biome.profile {
+            BiomeProfile::FlatMeadow(profile) => Some(profile.sanitized()),
+            BiomeProfile::RollingHills(_) => None,
+        })
+        .unwrap_or_default();
+    let rolling_hills = settings
+        .biomes
+        .iter()
+        .find_map(|biome| match biome.profile {
+            BiomeProfile::RollingHills(profile) => Some(profile.sanitized()),
+            BiomeProfile::FlatMeadow(_) => None,
+        })
+        .unwrap_or_default();
 
     let mut biome_threshold_min = [0.0; 4];
     let mut biome_threshold_max = [0.0; 4];
@@ -209,7 +279,11 @@ fn terrain_settings_to_gpu(
         base_elevation_variation: base.elevation_variation as f32,
         base_noise_scale: base.noise_scale as f32,
         water_level: water.water_level as f32,
-        pond_enabled: if water.enabled && water.pond_enabled { 1.0 } else { 0.0 },
+        pond_enabled: if water.enabled && water.pond_enabled {
+            1.0
+        } else {
+            0.0
+        },
         pond_warp_strength: water.pond_warp_strength as f32,
         pond_warp_scale: water.pond_warp_scale as f32,
         pond_depth: water.pond_depth as f32,
@@ -222,7 +296,11 @@ fn terrain_settings_to_gpu(
         biome_threshold_max,
         biome_blend_width,
         biome_height_influence,
-        biome_profile: if biome.is_some() { biome_profile } else { [0; 4] },
+        biome_profile: if biome.is_some() {
+            biome_profile
+        } else {
+            [0; 4]
+        },
         fm_base_height: flat_meadow.base_height as f32,
         fm_broad_variation_strength: flat_meadow.broad_variation_strength as f32,
         fm_medium_variation_strength: flat_meadow.medium_variation_strength as f32,
@@ -236,6 +314,7 @@ fn terrain_settings_to_gpu(
         rh_base_width: rolling_hills.base_width as f32,
         rh_hill_height: rolling_hills.hill_height as f32,
         rh_hill_frequency: rolling_hills.hill_frequency as f32,
+        rh_effective_frequency: (10.0 * rolling_hills.hill_frequency / rolling_hills.base_width) as f32,
         rh_smoothness: rolling_hills.smoothness as f32,
         rh_fine_variation_strength: rolling_hills.fine_variation_strength as f32,
         rh_terrain_height_scale: rolling_hills.terrain_height_scale as f32,
@@ -248,11 +327,98 @@ fn terrain_settings_to_gpu(
 
 /// Generate CPU height data for comparison.
 fn generate_cpu_heights(seed: u32, cx: i32, cz: i32) -> Vec<f32> {
-    use crate::terrain::generation::{generate_with_config, ChunkConfig};
-
-    let settings = TerrainSettings::default();
+    use crate::terrain::generation::{ChunkConfig, generate_with_config};
+    let settings = build_custom_settings(seed, cx, cz, 0, true);
     let config = ChunkConfig::default();
     let data = generate_with_config(seed, cx, cz, &settings, config, false);
 
     data.heights
+}
+
+/// Build custom TerrainSettings for GPU validation.
+/// biome_type: 0 = FlatMeadow, 1 = RollingHills, 2 = Blended (both).
+/// pond_enabled: whether pond carving is active.
+fn build_custom_settings(
+    seed: u32,
+    cx: i32,
+    cz: i32,
+    biome_type: i32,
+    pond_enabled: bool,
+) -> TerrainSettings {
+    let base = BaseTerrainSettings::default();
+    let mut water = WaterSettings::default();
+    water.pond_enabled = pond_enabled;
+
+    let biomes = match biome_type {
+        0 => {
+            // FlatMeadow only: full elevation range
+            vec![BiomeSettings {
+                enabled: true,
+                threshold_min: 0.0,
+                threshold_max: 1.0,
+                blend_width: 0.1,
+                height_influence: 1.0,
+                surface_variation_influence: 1.0,
+                tree_density: 0.0,
+                tree_oak_ratio: 0.6,
+                appearance: Default::default(),
+                profile: BiomeProfile::FlatMeadow(FlatMeadowSettings::default()),
+            }]
+        }
+        1 => {
+            // RollingHills only: full elevation range
+            vec![BiomeSettings {
+                enabled: true,
+                threshold_min: 0.0,
+                threshold_max: 1.0,
+                blend_width: 0.1,
+                height_influence: 1.0,
+                surface_variation_influence: 1.0,
+                tree_density: 0.0,
+                tree_oak_ratio: 0.6,
+                appearance: Default::default(),
+                profile: BiomeProfile::RollingHills(RollingHillSettings::default()),
+            }]
+        }
+        2 => {
+            // Blended: FlatMeadow (0.0-0.5) + RollingHills (0.5-1.0)
+            vec![
+                BiomeSettings {
+                    enabled: true,
+                    threshold_min: 0.0,
+                    threshold_max: 0.5,
+                    blend_width: 0.1,
+                    height_influence: 1.0,
+                    surface_variation_influence: 1.0,
+                    tree_density: 0.0,
+                    tree_oak_ratio: 0.6,
+                    appearance: Default::default(),
+                    profile: BiomeProfile::FlatMeadow(FlatMeadowSettings::default()),
+                },
+                BiomeSettings {
+                    enabled: true,
+                    threshold_min: 0.5,
+                    threshold_max: 1.0,
+                    blend_width: 0.1,
+                    height_influence: 1.0,
+                    surface_variation_influence: 1.0,
+                    tree_density: 0.0,
+                    tree_oak_ratio: 0.6,
+                    appearance: Default::default(),
+                    profile: BiomeProfile::RollingHills(RollingHillSettings::default()),
+                },
+            ]
+        }
+        _ => {
+            // Fallback to FlatMeadow default
+            vec![BiomeSettings::default()]
+        }
+    };
+
+    TerrainSettings {
+        base,
+        biomes,
+        water,
+        forest: Default::default(),
+    }
 }

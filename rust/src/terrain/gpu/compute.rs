@@ -104,6 +104,9 @@ pub struct GpuTerrainSettings {
     pub rh_base_width: f32,
     pub rh_hill_height: f32,
     pub rh_hill_frequency: f32,
+    /// Precomputed WORLD_SCALE * hill_frequency / base_width as f32,
+    /// computed in f64 on Rust for correct rounding.
+    pub rh_effective_frequency: f32,
     pub rh_smoothness: f32,
     pub rh_fine_variation_strength: f32,
     pub rh_terrain_height_scale: f32,
@@ -153,6 +156,7 @@ impl Default for GpuTerrainSettings {
             rh_base_width: 1.0,
             rh_hill_height: 4.0,
             rh_hill_frequency: 0.005,
+            rh_effective_frequency: 0.05,
             rh_smoothness: 0.8,
             rh_fine_variation_strength: 0.25,
             rh_terrain_height_scale: 1.2,
@@ -279,6 +283,7 @@ pub fn pack_std140_settings(settings: &GpuTerrainSettings) -> Vec<u8> {
     write_f32!(settings.rh_base_width);
     write_f32!(settings.rh_hill_height);
     write_f32!(settings.rh_hill_frequency);
+    write_f32!(settings.rh_effective_frequency);
     write_f32!(settings.rh_smoothness);
     write_f32!(settings.rh_fine_variation_strength);
     write_f32!(settings.rh_terrain_height_scale);
@@ -302,8 +307,7 @@ pub fn generate_permutation_table(seed: u32) -> Vec<u8> {
     let mut state = effective_seed.wrapping_mul(7919).wrapping_add(13);
     for index in (1..256).rev() {
         state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-        let swap_index =
-            ((state as f64 / 4_294_967_296.0) * (index + 1) as f64) as usize;
+        let swap_index = ((state as f64 / 4_294_967_296.0) * (index + 1) as f64) as usize;
         permutation.swap(index, swap_index);
     }
     for index in 0..256 {
@@ -328,7 +332,11 @@ mod std140_tests {
     fn pack_std140_settings_produces_correct_size() {
         let settings = GpuTerrainSettings::default();
         let bytes = pack_std140_settings(&settings);
-        assert_eq!(bytes.len(), 480, "packed settings must be exactly 480 bytes");
+        assert_eq!(
+            bytes.len(),
+            480,
+            "packed settings must be exactly 480 bytes"
+        );
     }
 
     #[test]
@@ -371,6 +379,7 @@ mod std140_tests {
             rh_base_width: 49.0,
             rh_hill_height: 50.0,
             rh_hill_frequency: 51.0,
+            rh_effective_frequency: 51.5,
             rh_smoothness: 52.0,
             rh_fine_variation_strength: 53.0,
             rh_terrain_height_scale: 54.0,
@@ -393,19 +402,31 @@ mod std140_tests {
         assert_eq!(bytes[79], 0, "padding byte at offset 79");
 
         let btm0 = f32::from_le_bytes([bytes[80], bytes[81], bytes[82], bytes[83]]);
-        assert!((btm0 - 19.0).abs() < f32::EPSILON, "biome_threshold_min[0] at offset 80");
+        assert!(
+            (btm0 - 19.0).abs() < f32::EPSILON,
+            "biome_threshold_min[0] at offset 80"
+        );
 
         let btm1 = f32::from_le_bytes([bytes[96], bytes[97], bytes[98], bytes[99]]);
-        assert!((btm1 - 20.0).abs() < f32::EPSILON, "biome_threshold_min[1] at offset 96");
+        assert!(
+            (btm1 - 20.0).abs() < f32::EPSILON,
+            "biome_threshold_min[1] at offset 96"
+        );
 
         let bp0 = i32::from_le_bytes([bytes[336], bytes[337], bytes[338], bytes[339]]);
         assert_eq!(bp0, 35, "biome_profile[0] at offset 336");
 
         let fm0 = f32::from_le_bytes([bytes[400], bytes[401], bytes[402], bytes[403]]);
-        assert!((fm0 - 39.0).abs() < f32::EPSILON, "fm_base_height at offset 400");
+        assert!(
+            (fm0 - 39.0).abs() < f32::EPSILON,
+            "fm_base_height at offset 400"
+        );
 
         let rh0 = f32::from_le_bytes([bytes[436], bytes[437], bytes[438], bytes[439]]);
-        assert!((rh0 - 48.0).abs() < f32::EPSILON, "rh_base_height at offset 436");
+        assert!(
+            (rh0 - 48.0).abs() < f32::EPSILON,
+            "rh_base_height at offset 436"
+        );
 
         assert_eq!(bytes.len(), 480);
     }
@@ -455,6 +476,8 @@ impl GpuTerrain {
 
 impl Default for GpuTerrain {
     fn default() -> Self {
-        Self { _initialized: false }
+        Self {
+            _initialized: false,
+        }
     }
 }

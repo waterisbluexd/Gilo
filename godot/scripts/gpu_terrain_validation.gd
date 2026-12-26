@@ -28,9 +28,21 @@ extends Node3D
 var gpu_test: GpuTerrainTest
 var rendering_device: RenderingDevice
 
+# Shader binding points (must match terrain_height.glsl)
+const BIND_PERMUTATION := 0
+const BIND_SETTINGS := 1
 const BIND_HEIGHT := 2
 const BIND_CURVATURE := 3
 const BIND_SHADOW := 4
+
+# Godot 4.7 RenderingDevice enum values (hardcoded - not exposed as class members in GDScript)
+# These values come from Godot's rendering_device.h enum definitions
+const TEX_FORMAT_R32F := 35
+const TEX_FLAG_CAN_COPY := 1
+const TEX_FLAG_CAN_UPDATE := 2
+const TEX_USAGE_STORAGE_BIT := 4
+const BUFFER_USAGE_STORAGE_BIT := 8
+const BUFFER_USAGE_UNIFORM_BIT := 4
 
 # Test tracking
 var tests_passed: int = 0
@@ -41,6 +53,43 @@ var total_mean_error: float = 0.0
 var total_rms_error: float = 0.0
 var total_samples: int = 0
 var metric_samples: int = 0
+
+# Test cases (module-level so error path can reference count)
+# Each entry: [name, seed, cx, cz, biome_type, pond_enabled]
+#   biome_type: 0 = FlatMeadow, 1 = RollingHills, 2 = Blended
+var TEST_CASES = [
+	# === FlatMeadow biome ===
+	["FlatMeadow default (0,0)", 42, 0, 0, 0, true],
+	["FlatMeadow negative (-1,-1)", 42, -1, -1, 0, true],
+	["FlatMeadow far (500,500)", 42, 500, 500, 0, true],
+	["FlatMeadow far neg (-500,-500)", 42, -500, -500, 0, true],
+	["FlatMeadow adjacent (9,0)", 42, 9, 0, 0, true],
+	["FlatMeadow adjacent (10,0)", 42, 10, 0, 0, true],
+	["FlatMeadow adjacent (11,0)", 42, 11, 0, 0, true],
+	["FlatMeadow adjacent (0,9)", 42, 0, 9, 0, true],
+	["FlatMeadow adjacent (0,10)", 42, 0, 10, 0, true],
+	["FlatMeadow adjacent (0,11)", 42, 0, 11, 0, true],
+	["FlatMeadow seed 1 (0,0)", 1, 0, 0, 0, true],
+	["FlatMeadow seed 12345 (0,0)", 12345, 0, 0, 0, true],
+	["FlatMeadow seed 99999 (0,0)", 99999, 0, 0, 0, true],
+	["FlatMeadow seed 1 far (100,100)", 1, 100, 100, 0, true],
+	["FlatMeadow seed 99999 far (-500,500)", 99999, -500, 500, 0, true],
+	# === FlatMeadow, ponds disabled ===
+	["FlatMeadow no ponds (0,0)", 42, 0, 0, 0, false],
+	["FlatMeadow no ponds far (500,500)", 42, 500, 500, 0, false],
+	# === RollingHills biome ===
+	["RollingHills default (0,0)", 42, 0, 0, 1, true],
+	["RollingHills negative (-1,-1)", 42, -1, -1, 1, true],
+	["RollingHills far (500,500)", 42, 500, 500, 1, true],
+	["RollingHills no ponds (0,0)", 42, 0, 0, 1, false],
+	["RollingHills seed 1 (0,0)", 1, 0, 0, 1, true],
+	# === Blended biomes (FlatMeadow + RollingHills) ===
+	["Blended default (0,0)", 42, 0, 0, 2, true],
+	["Blended negative (-1,-1)", 42, -1, -1, 2, true],
+	["Blended far (500,500)", 42, 500, 500, 2, true],
+	["Blended no ponds (0,0)", 42, 0, 0, 2, false],
+	["Blended seed 12345 (0,0)", 12345, 0, 0, 2, true],
+]
 
 func _ready():
 	var test_node = get_node_or_null("GpuTerrainTest")
@@ -57,7 +106,7 @@ func _ready():
 	rendering_device = RenderingServer.create_local_rendering_device()
 	if rendering_device == null:
 		print("ERROR: RenderingDevice not available")
-		tests_error = 15 if run_all_tests else 1
+		tests_error = TEST_CASES.size() if run_all_tests else 1
 		total_samples = tests_error
 		print_summary()
 		get_tree().quit(1)
@@ -78,39 +127,12 @@ func _ready():
 	get_tree().quit(1 if tests_failed > 0 or tests_error > 0 else 0)
 
 func run_single_test(seed_val: int, cx: int, cz: int):
-	var result = run_gpu_vs_cpu(seed_val, cx, cz)
+	var result = run_gpu_vs_cpu(seed_val, cx, cz, 0, true)
 	var status = record_result(result)
 	
 	print("Test: seed=", seed_val, " chunk=(", cx, ", ", cz, ") [" + status + "]")
 	print("  ", result)
 	print("")
-
-func execute_all_tests():
-	var test_cases = [
-		[0, 0, 0],
-		[1, 0, 0],
-		[42, 0, 0],
-		[12345, 0, 0],
-		[99999, 0, 0],
-		[42, 1, 1],
-		[42, -1, -1],
-		[42, 100, 100],
-		[42, -100, -100],
-		[42, 500, 500],
-		[42, -500, -500],
-		[1, 100, 100],
-		[1, -100, -100],
-		[99999, 500, -500],
-		[99999, -500, 500],
-	]
-	
-	for tc in test_cases:
-		var result = run_gpu_vs_cpu(tc[0], tc[1], tc[2])
-		var status = record_result(result)
-		
-		print("Test: seed=", tc[0], " chunk=(", tc[1], ", ", tc[2], ") [" + status + "]")
-		print("  ", result)
-		print("")
 
 func record_result(result: String) -> String:
 	var status := "ERROR"
@@ -118,6 +140,10 @@ func record_result(result: String) -> String:
 	var mean_err := 0.0
 	var rms_err := 0.0
 	var mismatch_count := -1
+	var worst_x := -1
+	var worst_z := -1
+	var worst_cpu := 0.0
+	var worst_gpu := 0.0
 	for part in result.split(" "):
 		if part.begins_with("max_err="):
 			max_err = float(part.trim_prefix("max_err="))
@@ -127,6 +153,17 @@ func record_result(result: String) -> String:
 			rms_err = float(part.trim_prefix("rms_err="))
 		elif part.begins_with("mismatches="):
 			mismatch_count = int(part.trim_prefix("mismatches=").split("/")[0])
+		elif part.begins_with("worst_at=("):
+			# Parse "worst_at=(X,Z)"
+			var coords = part.trim_prefix("worst_at=(").trim_suffix(")")
+			var xy = coords.split(",")
+			if xy.size() >= 2:
+				worst_x = int(xy[0])
+				worst_z = int(xy[1])
+		elif part.begins_with("cpu="):
+			worst_cpu = float(part.trim_prefix("cpu="))
+		elif part.begins_with("gpu="):
+			worst_gpu = float(part.trim_prefix("gpu="))
 
 	if max_err >= 0.0 and mismatch_count >= 0:
 		metric_samples += 1
@@ -144,15 +181,32 @@ func record_result(result: String) -> String:
 	total_samples += 1
 	return status
 
-func run_gpu_vs_cpu(seed_val: int, cx: int, cz: int) -> String:
+func execute_all_tests():
+	for tc in TEST_CASES:
+		var name = tc[0]
+		var seed_val = tc[1]
+		var cx = tc[2]
+		var cz = tc[3]
+		var biome_type = tc[4]
+		var pond_enabled = tc[5]
+		var result = run_gpu_vs_cpu(seed_val, cx, cz, biome_type, pond_enabled)
+		var status = record_result(result)
+		
+		print("Test: " + name + " [" + status + "]")
+		print("  ", result)
+		print("")
+	
+	print_summary()
+
+func run_gpu_vs_cpu(seed_val: int, cx: int, cz: int, biome_type: int, pond_enabled: bool) -> String:
 	# Get CPU height data from Rust (PackedFloat32Array)
-	var cpu_variant = gpu_test.get_cpu_heights(seed_val, cx, cz)
+	var cpu_variant = gpu_test.get_cpu_heights_custom(seed_val, cx, cz, biome_type, pond_enabled)
 	var cpu_heights: PackedFloat32Array = cpu_variant
 	if cpu_heights.size() != 129 * 129:
 		return "ERROR: CPU height count mismatch: " + str(cpu_heights.size())
 	
 	# Get settings bytes from Rust (PackedByteArray)
-	var settings_variant = gpu_test.pack_settings(seed_val, cx, cz)
+	var settings_variant = gpu_test.pack_settings_custom(seed_val, cx, cz, biome_type, pond_enabled)
 	var settings_bytes: PackedByteArray = settings_variant
 	if settings_bytes.size() != 480:
 		return "ERROR: Settings buffer size mismatch: " + str(settings_bytes.size())
@@ -280,14 +334,14 @@ func run_gpu_vs_cpu(seed_val: int, cx: int, cz: int) -> String:
 	var height_data = rendering_device.texture_get_data(height_texture, 0)
 	var height_bytes: PackedByteArray = height_data
 	
-	# Validate readback size
+	# Validate readback size: side*side pixels × 4 bytes per float
 	if height_bytes.size() != expected_bytes:
 		cleanup_resources(resources)
 		return "ERROR: Readback size mismatch: expected=" + str(expected_bytes) \
 			+ " got=" + str(height_bytes.size())
 	
 	# Pass GPU bytes back to Rust for comparison (includes NaN/Inf checking)
-	var result = gpu_test.compare_heights(seed_val, cx, cz, height_bytes)
+	var result = gpu_test.compare_heights(seed_val, cx, cz, biome_type, pond_enabled, height_bytes)
 	
 	# ---- Free GPU resources ----
 	cleanup_resources(resources)

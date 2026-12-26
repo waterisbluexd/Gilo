@@ -20,6 +20,7 @@
 [ext_resource type="Texture2D" uid="uid://dxawlo7lgc14w" path="res://resources/textures/Plants_trees/Tree_type_2.png" id="17_muem4"]
 [ext_resource type="Texture2D" uid="uid://i461n1ba7l6w" path="res://resources/textures/Plants_trees/Tree_type_3.png" id="18_dp3eg"]
 [ext_resource type="PackedScene" uid="uid://ja58b1xxfqtm" path="res://scenes/models_scenes/houses/hovels/hovel_type_small_1.tscn" id="18_yc10j"]
+[ext_resource type="PackedScene" uid="uid://dfymtags8rbs2" path="res://scenes/models_scenes/houses/hovels/hovel_type_small_2.tscn" id="19_jscy8"]
 [ext_resource type="GiloTreeSettings" uid="uid://6vr2tc6x1tsq" path="res://resources/preset/terrain/gilo_tree_settings.tres" id="19_treess"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_terrain"]
@@ -292,6 +293,9 @@ spin_axis = Vector3(-0.689, 0.049, -1.145)
 
 [node name="Hovel_type_small_1" parent="House_example" unique_id=1538478641 instance=ExtResource("18_yc10j")]
 transform = Transform3D(1.8440685, 0, 3.5495648, 0, 4, 0, -3.5495648, 0, 1.8440685, -94.33911, 4.373291, -11.470825)
+
+[node name="Hovel_type_small_2" parent="House_example" unique_id=805026452 instance=ExtResource("19_jscy8")]
+transform = Transform3D(3.5117638, 0, -1.9150754, 0, 4, 0, 1.9150754, 0, 3.5117638, -79.97546, 4.383663, -14.192632)
 
 [node name="Tree_types_example" type="Node" parent="." unique_id=1478257859]
 
