@@ -12,12 +12,9 @@
 //!   - GpuTerrain struct (reference implementation, not callable from GDScript)
 //!   - std140 layout unit tests
 
-use godot::prelude::*;
-
-use crate::terrain::noise::ValueNoise2;
-
 /// Error type for GPU terrain operations.
 #[derive(Debug)]
+#[allow(dead_code)]
 pub enum GpuError {
     RenderingDeviceUnavailable,
     ShaderCreationFailed(String),
@@ -47,16 +44,25 @@ impl std::fmt::Display for GpuError {
 impl std::error::Error for GpuError {}
 
 /// Binding points must match terrain_height.glsl.
+#[allow(dead_code)]
 pub const BIND_PERMUTATION: i64 = 0;
+#[allow(dead_code)]
 pub const BIND_SETTINGS: i64 = 1;
+#[allow(dead_code)]
 pub const BIND_HEIGHT: i64 = 2;
+#[allow(dead_code)]
 pub const BIND_CURVATURE: i64 = 3;
+#[allow(dead_code)]
 pub const BIND_SHADOW: i64 = 4;
 
 /// Godot RenderingDevice enum values (Godot 4.x).
+#[allow(dead_code)]
 pub const TEX_FORMAT_R32F: i64 = 12;
+#[allow(dead_code)]
 pub const TEX_FLAG_CAN_COPY: i64 = 1;
+#[allow(dead_code)]
 pub const TEX_FLAG_CAN_UPDATE: i64 = 2;
+#[allow(dead_code)]
 pub const TEX_USAGE_STORAGE_BIT: i64 = 1;
 
 /// Settings uploaded to the GPU uniform buffer (std140 layout).
@@ -169,6 +175,7 @@ impl Default for GpuTerrainSettings {
 }
 
 /// Convert struct to bytes (little-endian).
+#[allow(dead_code)]
 fn to_le_bytes<T: Copy>(val: T) -> Vec<u8> {
     let size = std::mem::size_of::<T>();
     let bytes = unsafe { std::slice::from_raw_parts(&val as *const T as *const u8, size) };
@@ -464,11 +471,13 @@ mod std140_tests {
 /// Reference GpuTerrain struct — not instantiable from GDScript in godot-rust 0.5.5
 /// because RenderingDevice methods are not accessible through Variant::call().
 /// All GPU operations must be performed from GDScript.
+#[allow(dead_code)]
 pub struct GpuTerrain {
     _initialized: bool,
 }
 
 impl GpuTerrain {
+    #[allow(dead_code)]
     pub fn new() -> Result<Self, GpuError> {
         Err(GpuError::RenderingDeviceUnavailable)
     }

@@ -8,6 +8,24 @@ pub mod compute;
 /// operations (pipeline creation, buffer upload, dispatch, readback) must
 /// be performed from GDScript. This class provides CPU-side data and
 /// settings packing for GDScript to use in GPU comparison.
+///
+/// # GPU Implementation Limitations
+///
+/// The following limitations apply to the current GPU implementation:
+/// - Only height generation has been validated against the CPU reference.
+/// - Curvature and shadow outputs are NOT yet validated.
+/// - Surface data (biome weights, appearance colors) is NOT yet validated.
+/// - Multiple presets of the same biome type are currently limited;
+///   only one biome of each type is supported per chunk.
+/// - Chunk dimensions are fixed for validation (128×128 resolution,
+///   32.0 chunk size).
+/// - GPU double-precision compatibility on Android needs investigation;
+///   the shader uses `GL_ARB_gpu_shader_fp64` which may not be available
+///   on all mobile GPUs.
+/// - GPU performance has not yet been benchmarked against CPU generation.
+///
+/// The CPU terrain generation pipeline remains unchanged and is the
+/// authoritative reference implementation.
 use godot::builtin::PackedByteArray;
 use godot::classes::Node3D;
 use godot::prelude::*;
@@ -30,6 +48,7 @@ pub struct GpuTerrainTest {
 
 #[godot_api]
 impl GpuTerrainTest {
+    #[allow(dead_code)]
     fn init(base: Base<Node3D>) -> Self {
         Self { base }
     }
@@ -346,9 +365,9 @@ fn generate_cpu_heights(seed: u32, cx: i32, cz: i32) -> Vec<f32> {
 /// biome_type: 0 = FlatMeadow, 1 = RollingHills, 2 = Blended (both).
 /// pond_enabled: whether pond carving is active.
 fn build_custom_settings(
-    seed: u32,
-    cx: i32,
-    cz: i32,
+    _seed: u32,
+    _cx: i32,
+    _cz: i32,
     biome_type: i32,
     pond_enabled: bool,
 ) -> TerrainSettings {

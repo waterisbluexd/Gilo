@@ -15,6 +15,22 @@ extends Node3D
 #   6. Build command list, dispatch, end, submit
 #   7. Read back texture data for comparison
 #
+# GPU Implementation Limitations:
+# - Only height generation has been validated against the CPU reference.
+# - Curvature and shadow outputs are NOT yet validated.
+# - Surface data (biome weights, appearance colors) is NOT yet validated.
+# - Multiple presets of the same biome type are limited; only one biome
+#   of each type is supported per chunk.
+# - Chunk dimensions are fixed for validation (128×128 resolution,
+#   32.0 chunk size).
+# - GPU double-precision compatibility on Android needs investigation;
+#   the shader uses GL_ARB_gpu_shader_fp64 which may not be available
+#   on all mobile GPUs.
+# - GPU performance has not yet been benchmarked against CPU generation.
+#
+# The CPU terrain generation pipeline remains unchanged and is the
+# authoritative reference implementation.
+#
 # Usage:
 #   1. Add this script to a Node3D in your scene
 #   2. Run the scene
@@ -195,8 +211,6 @@ func execute_all_tests():
 		print("Test: " + name + " [" + status + "]")
 		print("  ", result)
 		print("")
-	
-	print_summary()
 
 func run_gpu_vs_cpu(seed_val: int, cx: int, cz: int, biome_type: int, pond_enabled: bool) -> String:
 	# Get CPU height data from Rust (PackedFloat32Array)
