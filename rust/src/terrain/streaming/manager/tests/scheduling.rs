@@ -1,5 +1,5 @@
 use crate::terrain::biomes::biome_settings::TerrainSettings;
-use crate::terrain::streaming::cache::{ChunkKey, MeshCache};
+use crate::terrain::streaming::cache::{CachedMesh, ChunkKey, MeshCache};
 use crate::terrain::streaming::manager::jobs::ChunkWorkers;
 use crate::terrain::streaming::manager::results_free::{ResultContext, apply_result};
 use crate::terrain::streaming::manager::scheduling::{ScheduleContext, plan_and_submit};
@@ -55,7 +55,7 @@ fn queue_full_on_cache_hit_path_key_not_left_in_pending_keys() {
     let mut state = StreamState::new();
     let mut cache = MeshCache::default();
     let key = make_key(0, 0);
-    cache.insert(key, std::sync::Arc::new(test_mesh()), 64);
+    cache.insert(key, CachedMesh::Full(std::sync::Arc::new(test_mesh())), 64);
 
     let workers = StubWorkers::new().with_submit_ok(false);
     let required = HashSet::from([key]);
@@ -114,7 +114,7 @@ fn pond_only_failure_uploads_terrain_without_ponds_key_not_in_failed_keys() {
     let mut state = StreamState::new();
     let mut cache = MeshCache::default();
     let key = make_key(0, 0);
-    cache.insert(key, std::sync::Arc::new(test_mesh()), 64);
+    cache.insert(key, CachedMesh::Full(std::sync::Arc::new(test_mesh())), 64);
 
     let workers = StubWorkers::new()
         .with_submit_ok(true)
@@ -184,7 +184,7 @@ fn failed_full_job_not_retried_every_call_retried_after_clear_for_revision() {
     let mut state = StreamState::new();
     let mut cache = MeshCache::default();
     let key = make_key(0, 0);
-    cache.insert(key, std::sync::Arc::new(test_mesh()), 64);
+    cache.insert(key, CachedMesh::Full(std::sync::Arc::new(test_mesh())), 64);
 
     let workers = StubWorkers::new()
         .with_submit_ok(true)
@@ -233,7 +233,7 @@ fn cached_chunk_without_ponds_no_worker_job_uploaded_directly() {
     let mut state = StreamState::new();
     let mut cache = MeshCache::default();
     let key = make_key(0, 0);
-    cache.insert(key, std::sync::Arc::new(test_mesh()), 64);
+    cache.insert(key, CachedMesh::Full(std::sync::Arc::new(test_mesh())), 64);
     state.has_ponds.insert(key, false);
 
     let workers = StubWorkers::new().with_submit_ok(true);
@@ -262,7 +262,7 @@ fn has_ponds_true_only_for_non_empty_pond_meshes() {
     let mut state = StreamState::new();
     let mut cache = MeshCache::default();
     let key = make_key(0, 0);
-    cache.insert(key, std::sync::Arc::new(test_mesh()), 64);
+    cache.insert(key, CachedMesh::Full(std::sync::Arc::new(test_mesh())), 64);
 
     let result = pond_only_result(42, 0, 0, 1, Some(pond_with_vertices()));
     apply_result(
@@ -275,7 +275,7 @@ fn has_ponds_true_only_for_non_empty_pond_meshes() {
 
     let result2 = pond_only_result(42, 1, 0, 1, Some(pond_empty()));
     let key2 = make_key(1, 0);
-    cache.insert(key2, std::sync::Arc::new(test_mesh()), 64);
+    cache.insert(key2, CachedMesh::Full(std::sync::Arc::new(test_mesh())), 64);
     apply_result(
         &mut state,
         &mut cache,

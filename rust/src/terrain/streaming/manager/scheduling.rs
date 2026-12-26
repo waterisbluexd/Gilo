@@ -72,7 +72,9 @@ pub fn plan_and_submit(ctx: ScheduleContext<'_>) -> SubmitSummary {
         let dx = key.coord.x as i64 - camera_x;
         let dz = key.coord.z as i64 - camera_z;
 
-        if let Some(mesh_data) = cache.get(*key) {
+        let mesh_data = cache.get(*key).and_then(|m| m.as_full().cloned());
+
+        if let Some(mesh_data) = mesh_data {
             // Cached terrain mesh: check if we know there are no ponds.
             if state.has_ponds.get(key) == Some(&false) {
                 state.queue_upload(*key, mesh_data, None);

@@ -1,5 +1,7 @@
 use crate::terrain::mesh::MeshData;
-use crate::terrain::streaming::cache::{ChunkCoordKey, ChunkKey, MeshCache, cache_completed_mesh};
+use crate::terrain::streaming::cache::{
+    CachedMesh, ChunkCoordKey, ChunkKey, MeshCache, cache_completed_mesh,
+};
 use std::sync::Arc;
 
 #[test]
@@ -50,7 +52,10 @@ fn completed_mesh_is_cached_even_when_no_longer_required() {
     let (required, evicted) = cache_completed_mesh(&mut cache, key, Arc::clone(&mesh), false, 4);
     assert!(!required);
     assert!(evicted.is_empty());
-    assert!(Arc::ptr_eq(&cache.get(key).unwrap(), &mesh));
+    match cache.get(key).unwrap() {
+        CachedMesh::Full(m) => assert!(Arc::ptr_eq(&m, &mesh)),
+        CachedMesh::Stripped(_) => panic!("expected full mesh"),
+    }
 }
 
 #[test]

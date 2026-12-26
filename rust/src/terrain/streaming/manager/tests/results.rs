@@ -1,4 +1,4 @@
-use crate::terrain::streaming::cache::{ChunkKey, MeshCache};
+use crate::terrain::streaming::cache::{CachedMesh, ChunkKey, MeshCache};
 use crate::terrain::streaming::manager::results_free::{
     ApplyOutcome, ResultContext, apply_result, record_worker_timing,
 };
@@ -26,7 +26,7 @@ fn apply_result_full_job_uploads_with_ponds() {
     let mut state = StreamState::new();
     let mut cache = MeshCache::default();
     let key = make_key(0, 0);
-    cache.insert(key, std::sync::Arc::new(test_mesh()), 64);
+    cache.insert(key, CachedMesh::Full(std::sync::Arc::new(test_mesh())), 64);
 
     let result = full_result(42, 0, 0, 1, Some(pond_with_vertices()));
     let required = HashSet::from([key]);
@@ -50,7 +50,7 @@ fn apply_result_pond_only_failure_uploads_terrain_without_ponds() {
     let mut state = StreamState::new();
     let mut cache = MeshCache::default();
     let key = make_key(0, 0);
-    cache.insert(key, std::sync::Arc::new(test_mesh()), 64);
+    cache.insert(key, CachedMesh::Full(std::sync::Arc::new(test_mesh())), 64);
 
     // Pond-only result with None pond data (failed pond-only job)
     let result = pond_only_result(42, 0, 0, 1, None);
@@ -96,7 +96,7 @@ fn apply_result_stale_revision_skipped() {
     let mut state = StreamState::new();
     let mut cache = MeshCache::default();
     let key = make_key(0, 0);
-    cache.insert(key, std::sync::Arc::new(test_mesh()), 64);
+    cache.insert(key, CachedMesh::Full(std::sync::Arc::new(test_mesh())), 64);
 
     let result = full_result(42, 0, 0, 1, None);
     let required = HashSet::from([key]);
@@ -112,7 +112,7 @@ fn apply_result_wrong_seed_skipped() {
     let mut state = StreamState::new();
     let mut cache = MeshCache::default();
     let key = make_key(0, 0);
-    cache.insert(key, std::sync::Arc::new(test_mesh()), 64);
+    cache.insert(key, CachedMesh::Full(std::sync::Arc::new(test_mesh())), 64);
 
     let result = full_result(99, 0, 0, 1, None);
     let required = HashSet::from([key]);
@@ -128,7 +128,7 @@ fn apply_result_failed_full_job_records_failed_keys() {
     let mut state = StreamState::new();
     let mut cache = MeshCache::default();
     let key = make_key(0, 0);
-    cache.insert(key, std::sync::Arc::new(test_mesh()), 64);
+    cache.insert(key, CachedMesh::Full(std::sync::Arc::new(test_mesh())), 64);
 
     let result = failed_result(42, 0, 0, 1);
     let required = HashSet::from([key]);
@@ -145,7 +145,7 @@ fn apply_result_pond_only_with_pond_data_uploads() {
     let mut state = StreamState::new();
     let mut cache = MeshCache::default();
     let key = make_key(0, 0);
-    cache.insert(key, std::sync::Arc::new(test_mesh()), 64);
+    cache.insert(key, CachedMesh::Full(std::sync::Arc::new(test_mesh())), 64);
 
     let result = pond_only_result(42, 0, 0, 1, Some(pond_with_vertices()));
     let required = HashSet::from([key]);

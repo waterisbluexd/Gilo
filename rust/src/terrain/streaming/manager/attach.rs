@@ -62,6 +62,11 @@ impl GiloChunkManager {
         self.trees_visible += mesh_data.trees.len() as u64;
         self.trees_rendered += mesh_data.trees.len() as u64;
         self.attach_trees(key, &mesh_data.trees, settings);
+
+        // The mesh has been uploaded to Godot (ArrayMesh). Release the heavy
+        // CPU arrays from the cache so they are not pinned for the lifetime of
+        // the cache entry. Revisiting the chunk regenerates it off-thread.
+        self.cache.strip_after_upload(key);
     }
 
     /// Attach billboarded tree instances for a chunk as MultiMeshInstance3D
