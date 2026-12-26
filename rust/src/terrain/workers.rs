@@ -282,6 +282,7 @@ fn worker_loop(queue: Arc<SharedQueue>, results: mpsc::Sender<GenerationResult>)
                     job.coord.z,
                     &job.settings,
                     job.chunk_config,
+                    job.profile,
                 );
                 let mesh_started = job.profile.then(Instant::now);
                 let mesh = Arc::new(mesh::build_mesh_data(&data, job.chunk_config.skirt_depth));

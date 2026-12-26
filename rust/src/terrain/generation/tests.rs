@@ -94,9 +94,9 @@ fn configured_chunks_use_requested_dimensions_and_share_edges_at_signed_coords()
             skirt_depth: 0.0,
         },
     ] {
-        let west = generate_with_config(23, -3, 2, &settings, config);
-        let east = generate_with_config(23, -2, 2, &settings, config);
-        let north = generate_with_config(23, -3, 1, &settings, config);
+        let west = generate_with_config(23, -3, 2, &settings, config, false);
+        let east = generate_with_config(23, -2, 2, &settings, config, false);
+        let north = generate_with_config(23, -3, 1, &settings, config, false);
         let side = config.resolution + 1;
         assert_eq!(west.resolution, config.resolution);
         assert_eq!(west.size, config.size as f32);

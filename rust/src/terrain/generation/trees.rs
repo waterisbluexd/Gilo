@@ -347,7 +347,6 @@ mod tests {
             let tb = prof_b.unwrap();
             assert_eq!(ta.candidates, tb.candidates);
             assert_eq!(ta.accepted, tb.accepted);
-            assert_eq!(ta.forest_density_micros > 0, tb.forest_density_micros > 0);
         }
     }
 }

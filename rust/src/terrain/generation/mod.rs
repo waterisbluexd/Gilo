@@ -22,7 +22,14 @@ use shadows::{build_shadow_grid, sample_shadow_grid};
 use trees::{TreeTimings, generate_trees};
 
 pub fn generate(seed: u32, chunk_x: i32, chunk_z: i32, settings: &TerrainSettings) -> TerrainData {
-    generate_with_config(seed, chunk_x, chunk_z, settings, ChunkConfig::default())
+    generate_with_config(
+        seed,
+        chunk_x,
+        chunk_z,
+        settings,
+        ChunkConfig::default(),
+        false,
+    )
 }
 
 pub fn generate_with_config(
@@ -31,6 +38,7 @@ pub fn generate_with_config(
     chunk_z: i32,
     settings: &TerrainSettings,
     config: ChunkConfig,
+    profile: bool,
 ) -> TerrainData {
     let started = Instant::now();
     let settings = settings.clone().sanitized();
@@ -71,7 +79,7 @@ pub fn generate_with_config(
     let min_z = origin_z;
     let max_z = origin_z + config.size;
     let radius = settings.forest.shadow_radius;
-    let mut tree_prof: Option<TreeTimings> = Some(TreeTimings::default());
+    let mut tree_prof = profile.then(TreeTimings::default);
     let shadow_trees = generate_trees(
         seed,
         min_x - radius,

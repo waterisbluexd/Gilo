@@ -11,19 +11,19 @@ shader = ExtResource("4_shader")
 shader_parameter/albedo_tex = ExtResource("1_t1")
 shader_parameter/alpha_scissor_threshold = 0.5
 shader_parameter/color_overlay_enabled = true
-shader_parameter/albedo_color = Color(0.6614118, 0.600274, 0.3000405, 1)
+shader_parameter/albedo_color = Color(0.35503757, 0.4292809, 0.12746447, 1)
 shader_parameter/color_overlay_strength = 0.999999977648
 shader_parameter/tree_wind_enabled = true
 shader_parameter/tree_wind_strength = 0.050000002375
 shader_parameter/tree_wind_speed = 2.0
-shader_parameter/dithering_enabled = true
-shader_parameter/color_levels = 24.0
-shader_parameter/dither_strength = 0.5
+shader_parameter/dithering_enabled = false
+shader_parameter/color_levels = 32.0
+shader_parameter/dither_strength = 0.0
 
 [sub_resource type="GiloTreeVariant" id="GiloTreeVariant_oak"]
 material = SubResource("ShaderMaterial_oak")
-spawn_weight = 0.1
-use_silhouette_mesh = true
+min_scale = 1.4500000000000002
+max_scale = 1.63
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_pine"]
 render_priority = 0
@@ -31,18 +31,20 @@ shader = ExtResource("4_shader")
 shader_parameter/albedo_tex = ExtResource("3_t3")
 shader_parameter/alpha_scissor_threshold = 0.5
 shader_parameter/color_overlay_enabled = true
-shader_parameter/albedo_color = Color(0.6640026, 0.67671955, 0.31912634, 1)
+shader_parameter/albedo_color = Color(0.9379539, 0.69242746, 0.24188715, 1)
 shader_parameter/color_overlay_strength = 0.999999977648
 shader_parameter/tree_wind_enabled = true
 shader_parameter/tree_wind_strength = 0.050000002375
 shader_parameter/tree_wind_speed = 2.0
 shader_parameter/dithering_enabled = true
-shader_parameter/color_levels = 24.0
+shader_parameter/color_levels = 16.0
 shader_parameter/dither_strength = 0.5
 
 [sub_resource type="GiloTreeVariant" id="GiloTreeVariant_pine"]
 material = SubResource("ShaderMaterial_pine")
-max_scale = 1.3
+spawn_weight = 0.1
+min_scale = 1.2100000000000002
+max_scale = 1.57
 use_silhouette_mesh = true
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_third"]
@@ -65,12 +67,9 @@ material = SubResource("ShaderMaterial_third")
 spawn_weight = 0.0
 
 [resource]
-forest_density = 1.0
+forest_patch_size = 206.0
 forest_edge_softness = 0.1
-forest_min_spacing = 1.0
+forest_min_spacing = 1.5
 forest_size_variation = 0.18
-tree_wind_enabled = false
 tree_shadow_radius = 7.0
-vegetation_batching_enabled = false
-vegetation_lod_enabled = false
 variants = Array[GiloTreeVariant]([SubResource("GiloTreeVariant_oak"), SubResource("GiloTreeVariant_pine"), SubResource("GiloTreeVariant_third")])
