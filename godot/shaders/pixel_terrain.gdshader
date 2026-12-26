@@ -92,7 +92,7 @@ void fragment() {
         + (diffuse - light.y) * 1.4
         + (n.y - 1.0) * 0.25;
 
-    shade += edge_light * terrain_aux.y;
+    shade += edge_light * terrain_data.a;
 
 
     shade += (terrain_data.r - 0.5) * 0.16;
