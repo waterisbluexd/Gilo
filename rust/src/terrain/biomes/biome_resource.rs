@@ -289,8 +289,12 @@ impl GiloTerrainConfig {
 #[class(tool, base = Resource)]
 pub struct GiloTreeVariant {
     base: Base<Resource>,
+    #[export_group(name = "General")]
+    #[export]
+    pub name: GString,
     #[export]
     pub material: Option<Gd<Material>>,
+    #[export_group(name = "Placement")]
     #[export(range = (0.0, 100.0, 0.01))]
     pub spawn_weight: f64,
     #[export(range = (0.1, 10.0, 0.01))]
@@ -301,6 +305,26 @@ pub struct GiloTreeVariant {
     pub use_silhouette_mesh: bool,
     #[export]
     pub tree_type_index: u8,
+    #[export_group(name = "Appearance")]
+    #[export]
+    pub albedo_color: Color,
+    #[export]
+    pub color_ramp_enabled: bool,
+    #[export]
+    pub shadow_color: Color,
+    #[export]
+    pub midtone_color: Color,
+    #[export]
+    pub highlight_color: Color,
+    #[export(range = (0.0, 1.0, 0.01))]
+    pub shadow_strength: f64,
+    #[export(range = (0.0, 1.0, 0.01))]
+    pub highlight_strength: f64,
+    #[export(range = (0.0, 1.0, 0.01))]
+    pub directional_shading_strength: f64,
+    #[export_group(name = "Color Variation")]
+    #[export(range = (0.0, 1.0, 0.01))]
+    pub color_variation_strength: f64,
 }
 
 #[godot_api]
@@ -308,12 +332,22 @@ impl IResource for GiloTreeVariant {
     fn init(base: Base<Resource>) -> Self {
         Self {
             base,
+            name: GString::new(),
             material: None,
             spawn_weight: 1.0,
             min_scale: 0.8,
             max_scale: 1.2,
             use_silhouette_mesh: false,
             tree_type_index: 0,
+            albedo_color: Color::WHITE,
+            color_ramp_enabled: true,
+            shadow_color: Color::from_rgba(0.08, 0.14, 0.10, 1.0),
+            midtone_color: Color::from_rgba(0.30, 0.52, 0.28, 1.0),
+            highlight_color: Color::from_rgba(0.72, 0.84, 0.44, 1.0),
+            shadow_strength: 0.4,
+            highlight_strength: 0.25,
+            directional_shading_strength: 0.15,
+            color_variation_strength: 0.12,
         }
     }
 }
@@ -334,6 +368,7 @@ impl GiloTreeVariant {
 #[class(tool, base = Resource)]
 pub struct GiloTreeSettings {
     base: Base<Resource>,
+    #[export_group(name = "General")]
     #[export(range = (0.0, 1.0, 0.01))]
     pub forest_coverage: f64,
     #[export(range = (10.0, 1000.0, 1.0))]
@@ -356,6 +391,7 @@ pub struct GiloTreeSettings {
     pub forest_medium_render_distance: f64,
     #[export(range = (50.0, 5000.0, 10.0))]
     pub forest_max_render_distance: f64,
+    #[export_group(name = "Wind")]
     #[export]
     pub tree_wind_enabled: bool,
     #[export(range = (0.0, 5.0, 0.01))]
@@ -370,6 +406,7 @@ pub struct GiloTreeSettings {
     pub tree_shadow_radius: f64,
     #[export(range = (0.0, 1.0, 0.01))]
     pub tree_shadow_darkness: f64,
+    #[export_group(name = "Tree Types")]
     #[export]
     pub variants: Array<Gd<GiloTreeVariant>>,
 }

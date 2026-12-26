@@ -10,9 +10,15 @@ render_priority = 0
 shader = ExtResource("4_shader")
 shader_parameter/albedo_tex = ExtResource("1_t1")
 shader_parameter/alpha_scissor_threshold = 0.5
-shader_parameter/color_overlay_enabled = true
-shader_parameter/albedo_color = Color(0.6614118, 0.600274, 0.3000405, 1)
-shader_parameter/color_overlay_strength = 0.999999977648
+shader_parameter/color_ramp_enabled = true
+shader_parameter/albedo_color = Color(1, 1, 1, 1)
+shader_parameter/shadow_color = Color(0.08, 0.14, 0.1, 1)
+shader_parameter/midtone_color = Color(0.3, 0.52, 0.28, 1)
+shader_parameter/highlight_color = Color(0.72, 0.84, 0.44, 1)
+shader_parameter/shadow_strength = 0.4
+shader_parameter/highlight_strength = 0.25
+shader_parameter/directional_shading_strength = 0.15
+shader_parameter/color_variation_strength = 0.12
 shader_parameter/tree_wind_enabled = true
 shader_parameter/tree_wind_strength = 0.050000002375
 shader_parameter/tree_wind_speed = 2.0
@@ -21,18 +27,26 @@ shader_parameter/color_levels = 24.0
 shader_parameter/dither_strength = 0.5
 
 [sub_resource type="GiloTreeVariant" id="GiloTreeVariant_oak"]
+name = "Oak"
 material = SubResource("ShaderMaterial_oak")
 spawn_weight = 0.1
 use_silhouette_mesh = true
+albedo_color = Color(0.6614118, 0.600274, 0.3000405, 1)
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_pine"]
 render_priority = 0
 shader = ExtResource("4_shader")
 shader_parameter/albedo_tex = ExtResource("3_t3")
 shader_parameter/alpha_scissor_threshold = 0.5
-shader_parameter/color_overlay_enabled = true
+shader_parameter/color_ramp_enabled = true
 shader_parameter/albedo_color = Color(0.6640026, 0.67671955, 0.31912634, 1)
-shader_parameter/color_overlay_strength = 0.999999977648
+shader_parameter/shadow_color = Color(0.08, 0.14, 0.1, 1)
+shader_parameter/midtone_color = Color(0.3, 0.52, 0.28, 1)
+shader_parameter/highlight_color = Color(0.72, 0.84, 0.44, 1)
+shader_parameter/shadow_strength = 0.999999977648
+shader_parameter/highlight_strength = 0.25
+shader_parameter/directional_shading_strength = 0.15
+shader_parameter/color_variation_strength = 0.12
 shader_parameter/tree_wind_enabled = true
 shader_parameter/tree_wind_strength = 0.050000002375
 shader_parameter/tree_wind_speed = 2.0
@@ -41,25 +55,37 @@ shader_parameter/color_levels = 24.0
 shader_parameter/dither_strength = 0.5
 
 [sub_resource type="GiloTreeVariant" id="GiloTreeVariant_pine"]
+name = "Pine"
 material = SubResource("ShaderMaterial_pine")
 max_scale = 1.3
+use_silhouette_mesh = true
+albedo_color = Color(0.6640026, 0.67671955, 0.31912634, 1)
+shadow_color = Color(0.6627451, 0.6784314, 0.31764707, 1)
+shadow_strength = 0.24
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_third"]
 render_priority = 0
 shader = ExtResource("4_shader")
 shader_parameter/albedo_tex = ExtResource("2_t2")
 shader_parameter/alpha_scissor_threshold = 0.5
-shader_parameter/color_overlay_enabled = true
-shader_parameter/albedo_color = Color(1, 1, 1, 1)
-shader_parameter/color_overlay_strength = 0.3
+shader_parameter/color_ramp_enabled = true
+shader_parameter/albedo_color = Color(0.6614118, 0.600274, 0.3000405, 1)
+shader_parameter/shadow_color = Color(0.08, 0.14, 0.1, 1)
+shader_parameter/midtone_color = Color(0.3, 0.52, 0.28, 1)
+shader_parameter/highlight_color = Color(0.72, 0.84, 0.44, 1)
+shader_parameter/shadow_strength = 0.4
+shader_parameter/highlight_strength = 0.25
+shader_parameter/directional_shading_strength = 0.15
+shader_parameter/color_variation_strength = 0.12
 shader_parameter/tree_wind_enabled = true
 shader_parameter/tree_wind_strength = 0.050000002375
 shader_parameter/tree_wind_speed = 2.0
 shader_parameter/dithering_enabled = true
-shader_parameter/color_levels = 16.0
+shader_parameter/color_levels = 24.0
 shader_parameter/dither_strength = 0.5
 
 [sub_resource type="GiloTreeVariant" id="GiloTreeVariant_third"]
+name = "Bushy"
 material = SubResource("ShaderMaterial_third")
 spawn_weight = 0.0
 

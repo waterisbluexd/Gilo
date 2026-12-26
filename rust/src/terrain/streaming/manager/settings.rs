@@ -1,5 +1,5 @@
 use godot::classes::{
-    ArrayMesh, Camera3D, Material,
+    ArrayMesh, Camera3D, Material, ShaderMaterial,
     mesh::{ArrayType, PrimitiveType},
 };
 use godot::prelude::*;
@@ -23,7 +23,53 @@ impl GiloChunkManager {
         if let Some(config) = &self.config {
             if let Some(ts) = config.bind().tree_settings.clone() {
                 for v in ts.bind().variants.iter_shared() {
-                    mats.push(v.bind().material.clone());
+                    let variant = v.bind();
+                    let mut material = variant.material.clone();
+                    if let Some(mat) = material.take() {
+                        if mat.is_class("ShaderMaterial") {
+                            let mut sm = mat.cast::<ShaderMaterial>();
+                            sm.set_shader_parameter(
+                                "shadow_color",
+                                &variant.shadow_color.to_variant(),
+                            );
+                            sm.set_shader_parameter(
+                                "midtone_color",
+                                &variant.midtone_color.to_variant(),
+                            );
+                            sm.set_shader_parameter(
+                                "highlight_color",
+                                &variant.highlight_color.to_variant(),
+                            );
+                            sm.set_shader_parameter(
+                                "shadow_strength",
+                                &variant.shadow_strength.to_variant(),
+                            );
+                            sm.set_shader_parameter(
+                                "highlight_strength",
+                                &variant.highlight_strength.to_variant(),
+                            );
+                            sm.set_shader_parameter(
+                                "directional_shading_strength",
+                                &variant.directional_shading_strength.to_variant(),
+                            );
+                            sm.set_shader_parameter(
+                                "color_variation_strength",
+                                &variant.color_variation_strength.to_variant(),
+                            );
+                            sm.set_shader_parameter(
+                                "color_ramp_enabled",
+                                &variant.color_ramp_enabled.to_variant(),
+                            );
+                            sm.set_shader_parameter(
+                                "albedo_color",
+                                &variant.albedo_color.to_variant(),
+                            );
+                            material = Some(sm.upcast());
+                        } else {
+                            material = Some(mat);
+                        }
+                    }
+                    mats.push(material);
                 }
             }
         }
