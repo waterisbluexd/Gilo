@@ -180,36 +180,64 @@ pub fn build_mesh_data(data: TerrainData, skirt_depth: f32) -> (MeshData, Vec<f3
 }
 
 pub fn pack_mesh_arrays(data: &MeshData) -> Array<Variant> {
-    let packed_vertices = PackedVector3Array::from(
-        data.vertices
-            .iter()
-            .map(|vertex| Vector3::new(vertex[0], vertex[1], vertex[2]))
-            .collect::<Vec<_>>(),
-    );
-    let packed_normals = PackedVector3Array::from(
-        data.normals
-            .iter()
-            .map(|normal| Vector3::new(normal[0], normal[1], normal[2]))
-            .collect::<Vec<_>>(),
-    );
-    let packed_colors = PackedColorArray::from(
-        data.colors
-            .iter()
-            .map(|color| Color::from_rgba(color[0], color[1], color[2], color[3]))
-            .collect::<Vec<_>>(),
-    );
-    let packed_indices = PackedInt32Array::from(data.indices.clone());
-    let packed_uv2 = PackedVector2Array::from(
-        data.uv2
-            .iter()
-            .map(|value| Vector2::new(value[0], value[1]))
-            .collect::<Vec<_>>(),
-    );
-    let mut appearance_values = Vec::with_capacity(data.appearance.len() * 4);
-    for color in &data.appearance {
-        appearance_values.extend_from_slice(color);
+    // Build packed arrays directly into Godot's copy-on-write storage without
+    // intermediate Vec allocations.
+    let mut packed_vertices = PackedVector3Array::new();
+    packed_vertices.resize(data.vertices.len());
+    {
+        let slice = packed_vertices.as_mut_slice();
+        for (i, vertex) in data.vertices.iter().enumerate() {
+            slice[i] = Vector3::new(vertex[0], vertex[1], vertex[2]);
+        }
     }
-    let packed_appearance = PackedFloat32Array::from(appearance_values);
+
+    let mut packed_normals = PackedVector3Array::new();
+    packed_normals.resize(data.normals.len());
+    {
+        let slice = packed_normals.as_mut_slice();
+        for (i, normal) in data.normals.iter().enumerate() {
+            slice[i] = Vector3::new(normal[0], normal[1], normal[2]);
+        }
+    }
+
+    let mut packed_colors = PackedColorArray::new();
+    packed_colors.resize(data.colors.len());
+    {
+        let slice = packed_colors.as_mut_slice();
+        for (i, color) in data.colors.iter().enumerate() {
+            slice[i] = Color::from_rgba(color[0], color[1], color[2], color[3]);
+        }
+    }
+
+    let mut packed_indices = PackedInt32Array::new();
+    packed_indices.resize(data.indices.len());
+    {
+        let slice = packed_indices.as_mut_slice();
+        slice.copy_from_slice(&data.indices);
+    }
+
+    let mut packed_uv2 = PackedVector2Array::new();
+    packed_uv2.resize(data.uv2.len());
+    {
+        let slice = packed_uv2.as_mut_slice();
+        for (i, value) in data.uv2.iter().enumerate() {
+            slice[i] = Vector2::new(value[0], value[1]);
+        }
+    }
+
+    let mut packed_appearance = PackedFloat32Array::new();
+    packed_appearance.resize(data.appearance.len() * 4);
+    {
+        let slice = packed_appearance.as_mut_slice();
+        for (i, color) in data.appearance.iter().enumerate() {
+            let base = i * 4;
+            slice[base] = color[0];
+            slice[base + 1] = color[1];
+            slice[base + 2] = color[2];
+            slice[base + 3] = color[3];
+        }
+    }
+
     let mut arrays = Array::<Variant>::new();
     arrays.resize(ArrayType::MAX.ord() as usize, &Variant::nil());
     arrays.set(
