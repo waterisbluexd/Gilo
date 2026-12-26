@@ -181,7 +181,11 @@ pub fn generate_with_config(
             let weight_start = (row * side + column) * biome_count;
             let weights = &vertex_weights[weight_start..weight_start + biome_count];
             let mut material = sampler.surface_data(world_x, world_z, &settings, weights);
-            material[3] = edge_curvature_from_grid(&padded_heights, padded_side, index, spacing);
+            // Compute edge curvature once per vertex and reuse it in material,
+            // appearance, and surface_aux instead of calling it three times.
+            let edge_curvature =
+                edge_curvature_from_grid(&padded_heights, padded_side, index, spacing);
+            material[3] = edge_curvature;
             appearance.push(sampler.appearance(
                 &settings,
                 weights,
@@ -189,13 +193,10 @@ pub fn generate_with_config(
                 normal,
                 shadow,
                 height,
-                edge_curvature_from_grid(&padded_heights, padded_side, index, spacing),
+                edge_curvature,
             ));
             surface_data.push(material);
-            surface_aux.push([
-                shadow,
-                edge_curvature_from_grid(&padded_heights, padded_side, index, spacing),
-            ]);
+            surface_aux.push([shadow, edge_curvature]);
         }
     }
 
