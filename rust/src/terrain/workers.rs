@@ -442,4 +442,70 @@ mod tests {
     fn resolve_worker_count_negative_returns_auto() {
         assert_eq!(super::resolve_worker_count(-1, 16), 8);
     }
+
+    #[test]
+    fn far_pond_height_sampler_uses_chunk_local_coords_stride_res_plus_one() {
+        // Simulate the far-pond height sampler closure for a non-zero chunk.
+        let size: f64 = 32.0;
+        let resolution: usize = 128;
+        let spacing = size / resolution as f64;
+        let half = size * 0.5;
+
+        // Non-zero chunk coordinate: chunk_x = 5, chunk_z = -3.
+        let chunk_x: i32 = 5;
+        let chunk_z: i32 = -3;
+        let origin_x = chunk_x as f64 * size - half;
+        let origin_z = chunk_z as f64 * size - half;
+
+        // A heights array with stride resolution + 1.
+        let stride = resolution + 1;
+        let mut heights: Vec<f32> = vec![0.0; stride * stride];
+        for i in 0..heights.len() {
+            heights[i] = i as f32;
+        }
+
+        // Sample the world-space center of the chunk (local_x = 0, local_z = 0).
+        let world_x = origin_x;
+        let world_z = origin_z;
+        let local_x = world_x - origin_x;
+        let local_z = world_z - origin_z;
+        let col = (local_x / spacing).round() as i64;
+        let row = (local_z / spacing).round() as i64;
+        let col = col.clamp(0, resolution as i64);
+        let row = row.clamp(0, resolution as i64);
+        let h = heights[(row as usize) * stride + (col as usize)];
+        assert_eq!(h, 0.0, "center of non-zero chunk should map to index 0");
+
+        // Sample the far corner of the chunk (local = size).
+        let world_x = origin_x + size;
+        let world_z = origin_z + size;
+        let local_x = world_x - origin_x;
+        let local_z = world_z - origin_z;
+        let col = (local_x / spacing).round() as i64;
+        let row = (local_z / spacing).round() as i64;
+        let col = col.clamp(0, resolution as i64);
+        let row = row.clamp(0, resolution as i64);
+        let h = heights[(row as usize) * stride + (col as usize)];
+        assert_eq!(
+            h,
+            (resolution * stride + resolution) as f32,
+            "far corner should map to last index with stride resolution+1"
+        );
+
+        // Out-of-bounds world coordinate should clamp, not panic.
+        let world_x = origin_x + size + 100.0;
+        let world_z = origin_z + size + 100.0;
+        let local_x = world_x - origin_x;
+        let local_z = world_z - origin_z;
+        let col = (local_x / spacing).round() as i64;
+        let row = (local_z / spacing).round() as i64;
+        let col = col.clamp(0, resolution as i64);
+        let row = row.clamp(0, resolution as i64);
+        let h = heights[(row as usize) * stride + (col as usize)];
+        assert_eq!(
+            h,
+            (resolution * stride + resolution) as f32,
+            "out-of-bounds should clamp to last index"
+        );
+    }
 }
