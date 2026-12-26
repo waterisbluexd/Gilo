@@ -22,7 +22,7 @@ use shadows::{build_shadow_grid, sample_shadow_grid};
 use trees::generate_trees;
 
 pub fn generate(seed: u32, chunk_x: i32, chunk_z: i32, settings: &TerrainSettings) -> TerrainData {
-    generate_with_config(seed, chunk_x, chunk_z, settings, ChunkConfig::default())
+    generate_with_config(seed, chunk_x, chunk_z, settings, ChunkConfig::default(), false)
 }
 
 pub fn generate_with_config(
@@ -31,8 +31,9 @@ pub fn generate_with_config(
     chunk_z: i32,
     settings: &TerrainSettings,
     config: ChunkConfig,
+    profile: bool,
 ) -> TerrainData {
-    let started = Instant::now();
+    let started = profile.then(Instant::now);
     let settings = settings.clone().sanitized();
     let config = config.sanitized();
     let resolution = config.resolution;
@@ -213,7 +214,9 @@ pub fn generate_with_config(
         min_height,
         max_height,
         triangle_count: resolution * resolution * 2,
-        generation_micros: started.elapsed().as_micros(),
+        generation_micros: started
+            .map(|started| started.elapsed().as_micros())
+            .unwrap_or_default(),
         trees,
     }
 }

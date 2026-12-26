@@ -282,6 +282,7 @@ fn worker_loop(queue: Arc<SharedQueue>, results: mpsc::Sender<GenerationResult>)
                     job.coord.z,
                     &job.settings,
                     job.chunk_config,
+                    job.profile,
                 );
                 let size = data.size;
                 let resolution = data.resolution;
