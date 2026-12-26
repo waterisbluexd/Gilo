@@ -63,7 +63,7 @@ layout(std140, binding = 1) uniform TerrainSettings {
     float rh_base_width;
     float rh_hill_height;
     float rh_hill_frequency;
-    float rh_effective_frequency; // WORLD_SCALE * hill_frequency / base_width (f64 on Rust)
+    float rh_effective_frequency; // hill_frequency / base_width (shader multiplies by WORLD_SCALE)
     float rh_smoothness;
     float rh_fine_variation_strength;
     float rh_terrain_height_scale;
@@ -236,12 +236,11 @@ float rolling_hills_height(double world_x, double world_z, uint seed,
                            float hill_height, float rh_effective_frequency,
                            float smoothness, float fine_strength,
                            float terrain_height_scale) {
-    // Match Rust: let x = world_x * WORLD_SCALE; then use x for noise coords
-    double x_world = world_x * 10.0;  // WORLD_SCALE = 10.0
-    double z_world = world_z * 10.0;
-
-    double x = x_world * double(rh_effective_frequency);
-    double z = z_world * double(rh_effective_frequency);
+    // rh_effective_frequency = WORLD_SCALE * hill_frequency / base_width (computed in f64 on Rust)
+    // So world_x * rh_effective_frequency = world_x * WORLD_SCALE * hill_frequency / base_width
+    // which matches Rust: x * effective_frequency where x = world_x * WORLD_SCALE
+    double x = world_x * double(rh_effective_frequency);
+    double z = world_z * double(rh_effective_frequency);
 
     double broad = value_noise_fbm_d(x, z);
     double broad_smooth = value_noise_fbm_d(x * 0.5, z * 0.5);

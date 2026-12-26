@@ -12,12 +12,12 @@ use godot::builtin::PackedByteArray;
 use godot::classes::Node3D;
 use godot::prelude::*;
 
+use crate::TerrainSettings;
 use crate::terrain::biomes::biome_settings::{
-    BaseTerrainSettings, BiomeSettings, BiomeProfile, WaterSettings,
+    BaseTerrainSettings, BiomeProfile, BiomeSettings, WaterSettings,
 };
 use crate::terrain::biomes::flat_meadow::settings::FlatMeadowSettings;
 use crate::terrain::biomes::rolling_hills::settings::RollingHillSettings;
-use crate::TerrainSettings;
 use crate::terrain::gpu::compute::{
     GpuTerrainSettings, generate_permutation_table, pack_std140_settings,
 };
@@ -76,7 +76,14 @@ impl GpuTerrainTest {
     ) -> Variant {
         use crate::terrain::generation::{ChunkConfig, generate_with_config};
         let settings = build_custom_settings(seed as u32, cx, cz, biome_type, pond_enabled);
-        let data = generate_with_config(seed as u32, cx, cz, &settings, ChunkConfig::default(), false);
+        let data = generate_with_config(
+            seed as u32,
+            cx,
+            cz,
+            &settings,
+            ChunkConfig::default(),
+            false,
+        );
         Variant::from(data.heights)
     }
 
@@ -314,7 +321,7 @@ fn terrain_settings_to_gpu(
         rh_base_width: rolling_hills.base_width as f32,
         rh_hill_height: rolling_hills.hill_height as f32,
         rh_hill_frequency: rolling_hills.hill_frequency as f32,
-        rh_effective_frequency: (10.0 * rolling_hills.hill_frequency / rolling_hills.base_width) as f32,
+        rh_effective_frequency: (rolling_hills.hill_frequency / rolling_hills.base_width) as f32,
         rh_smoothness: rolling_hills.smoothness as f32,
         rh_fine_variation_strength: rolling_hills.fine_variation_strength as f32,
         rh_terrain_height_scale: rolling_hills.terrain_height_scale as f32,
