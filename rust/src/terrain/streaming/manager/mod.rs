@@ -93,6 +93,10 @@ pub struct GiloChunkManager {
     config: Option<Gd<GiloTerrainConfig>>,
     #[export]
     profiling_enabled: bool,
+    #[export]
+    /// Enable GPU compute shader for terrain height generation (experimental).
+    /// When OFF, CPU generation is used.
+    gpu_terrain: bool,
     workers: Option<Box<dyn jobs::ChunkWorkers>>,
     settings_signature: u64,
     generation_revision: u64,
@@ -190,6 +194,7 @@ impl INode3D for GiloChunkManager {
             max_required_chunks: 0,
             config: None,
             profiling_enabled: false,
+            gpu_terrain: false,
             workers: None,
             settings_signature: 0,
             generation_revision: 0,

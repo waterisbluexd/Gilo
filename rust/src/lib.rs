@@ -4,6 +4,8 @@ use godot::classes::{Engine, IMeshInstance3D, Material, MeshInstance3D};
 use godot::prelude::*;
 mod terrain;
 use terrain::biomes::{biome_resource::GiloTerrainConfig, biome_settings::TerrainSettings};
+#[allow(unused_imports)]
+use terrain::gpu::GpuTerrainTest;
 
 struct GiloExtension;
 

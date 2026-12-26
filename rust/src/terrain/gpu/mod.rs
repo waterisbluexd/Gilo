@@ -1,0 +1,258 @@
+pub mod compute;
+
+/// Debug-only GodotClass wrapper for GPU terrain height validation.
+/// This is only used for Step 3 validation — not for normal gameplay.
+///
+/// NOTE: In godot-rust 0.5.5, RenderingDevice methods are not accessible
+/// from Rust (RenderingDevice is in the special-cases list). All GPU
+/// operations (pipeline creation, buffer upload, dispatch, readback) must
+/// be performed from GDScript. This class provides CPU-side data and
+/// settings packing for GDScript to use in GPU comparison.
+
+use godot::builtin::PackedByteArray;
+use godot::classes::Node3D;
+use godot::prelude::*;
+
+use crate::terrain::gpu::compute::{
+    generate_permutation_table, pack_std140_settings, GpuTerrainSettings,
+};
+use crate::TerrainSettings;
+
+#[derive(GodotClass)]
+#[class(base = Node3D, init)]
+pub struct GpuTerrainTest {
+    base: Base<Node3D>,
+}
+
+#[godot_api]
+impl GpuTerrainTest {
+    fn init(base: Base<Node3D>) -> Self {
+        Self { base }
+    }
+
+    /// Generate CPU height data for a chunk and return as PackedFloat32Array.
+    /// GDScript calls this to get the reference CPU heights for comparison.
+    #[func]
+    pub fn get_cpu_heights(&mut self, seed: i32, cx: i32, cz: i32) -> Variant {
+        let data = generate_cpu_heights(seed as u32, cx, cz);
+        Variant::from(data)
+    }
+
+    /// Pack terrain settings into std140 layout and return as PackedByteArray.
+    /// GDScript calls this to get settings bytes for the GPU uniform buffer.
+    #[func]
+    pub fn pack_settings(&mut self, seed: i32, cx: i32, cz: i32) -> Variant {
+        let settings = TerrainSettings::default();
+        let gpu_settings = terrain_settings_to_gpu(&settings, seed as u32, cx, cz);
+        let bytes = pack_std140_settings(&gpu_settings);
+        Variant::from(bytes)
+    }
+
+    /// Return the ValueNoise2 permutation table as PackedByteArray.
+    /// GDScript uploads this to the GPU storage buffer.
+    /// Seed 0 maps to seed 1, matching ValueNoise2::new behavior.
+    #[func]
+    pub fn get_permutation_table(&mut self, seed: i32) -> Variant {
+        let effective_seed = if seed == 0 { 1u32 } else { seed as u32 };
+        let bytes = generate_permutation_table(effective_seed);
+        Variant::from(bytes)
+    }
+
+    /// Compare GPU height bytes against CPU heights.
+    /// GDScript passes the read-back GPU height bytes and this method
+    /// computes max/mean/RMS errors and returns a summary string.
+    /// Returns an error string if NaN, infinity, or size mismatch is detected.
+    #[func]
+    pub fn compare_heights(&mut self, seed: i32, cx: i32, cz: i32, gpu_bytes: PackedByteArray) -> String {
+        let cpu_heights = generate_cpu_heights(seed as u32, cx, cz);
+        let side = cpu_heights.len().isqrt();
+        if side * side != cpu_heights.len() {
+            return "ERROR: CPU height count is not a perfect square".into();
+        }
+
+        if gpu_bytes.len() % 4 != 0 {
+            return format!("FAIL: GPU byte count is not a multiple of four: {}", gpu_bytes.len());
+        }
+        let num_floats = gpu_bytes.len() / 4;
+        if num_floats != cpu_heights.len() {
+            return format!(
+                "FAIL: Size mismatch: CPU={} GPU={} bytes={}",
+                cpu_heights.len(),
+                num_floats,
+                gpu_bytes.len()
+            );
+        }
+
+        let mut max_error: f64 = 0.0;
+        let mut mean_error: f64 = 0.0;
+        let mut rms_error: f64 = 0.0;
+        let mut mismatch_count: u64 = 0;
+        let mut worst_cpu = 0.0f32;
+        let mut worst_gpu = 0.0f32;
+        let mut worst_x = 0i32;
+        let mut worst_z = 0i32;
+
+        for i in 0..cpu_heights.len() {
+            let offset = i * 4;
+            let h_gpu = f32::from_le_bytes([
+                gpu_bytes[offset],
+                gpu_bytes[offset + 1],
+                gpu_bytes[offset + 2],
+                gpu_bytes[offset + 3],
+            ]);
+
+            // Reject NaN and infinity in GPU output.
+            if h_gpu.is_nan() || h_gpu.is_infinite() {
+                return format!(
+                    "FAIL: GPU height at index {} ({}, {}) is NaN or infinity",
+                    i,
+                    i % side,
+                    i / side
+                );
+            }
+
+            let h_cpu = cpu_heights[i];
+            let error = (h_cpu - h_gpu).abs() as f64;
+            max_error = max_error.max(error);
+            mean_error += error;
+            rms_error += error * error;
+            if error > 0.001 {
+                mismatch_count += 1;
+                if error >= max_error {
+                    worst_cpu = h_cpu;
+                    worst_gpu = h_gpu;
+                    worst_x = (i % side) as i32;
+                    worst_z = (i / side) as i32;
+                }
+            }
+        }
+
+        mean_error /= cpu_heights.len() as f64;
+        rms_error = (rms_error / cpu_heights.len() as f64).sqrt();
+
+        let status = if mismatch_count == 0 { "PASS" } else { "FAIL" };
+        format!(
+            "{}: CPU vs GPU: max_err={:.6} mean_err={:.6} rms_err={:.6} mismatches={}/{} worst_at=({},{}) cpu={:.6} gpu={:.6}",
+            status,
+            max_error, mean_error, rms_error,
+            mismatch_count, cpu_heights.len(),
+            worst_x, worst_z,
+            worst_cpu, worst_gpu
+        )
+    }
+
+    /// No-op init (GPU resources are created from GDScript).
+    #[func]
+    pub fn init_gpu(&mut self) -> bool {
+        godot_print!("GpuTerrainTest: GPU resources must be initialized from GDScript");
+        true
+    }
+
+    /// No-op free (GPU resources are freed from GDScript).
+    #[func]
+    pub fn free_gpu(&mut self) {
+        godot_print!("GpuTerrainTest: GPU resources must be freed from GDScript");
+    }
+}
+
+/// Convert TerrainSettings to GpuTerrainSettings for a specific chunk.
+fn terrain_settings_to_gpu(
+    settings: &TerrainSettings,
+    seed: u32,
+    cx: i32,
+    cz: i32,
+) -> GpuTerrainSettings {
+    use crate::terrain::biomes::biome_settings::BiomeProfile;
+
+    let base = &settings.base;
+    let water = &settings.water;
+    let biome = settings.biomes.first();
+
+    let flat_meadow = settings.biomes.iter().find_map(|biome| match biome.profile {
+        BiomeProfile::FlatMeadow(profile) => Some(profile.sanitized()),
+        BiomeProfile::RollingHills(_) => None,
+    }).unwrap_or_default();
+    let rolling_hills = settings.biomes.iter().find_map(|biome| match biome.profile {
+        BiomeProfile::RollingHills(profile) => Some(profile.sanitized()),
+        BiomeProfile::FlatMeadow(_) => None,
+    }).unwrap_or_default();
+
+    let mut biome_threshold_min = [0.0; 4];
+    let mut biome_threshold_max = [0.0; 4];
+    let mut biome_blend_width = [0.0; 4];
+    let mut biome_height_influence = [0.0; 4];
+    let mut biome_profile = [0; 4];
+    for (index, biome) in settings.biomes.iter().take(4).enumerate() {
+        if biome.enabled {
+            biome_threshold_min[index] = biome.threshold_min as f32;
+            biome_threshold_max[index] = biome.threshold_max as f32;
+            biome_blend_width[index] = biome.blend_width as f32;
+            biome_height_influence[index] = biome.height_influence as f32;
+            biome_profile[index] = match biome.profile {
+                BiomeProfile::FlatMeadow(_) => 0,
+                BiomeProfile::RollingHills(_) => 1,
+            };
+        } else {
+            biome_threshold_min[index] = 1.0;
+            biome_threshold_max[index] = 0.0;
+        }
+    }
+
+    GpuTerrainSettings {
+        seed,
+        chunk_size: 32.0,
+        resolution: 128,
+        spacing: 32.0 / 128.0,
+        origin_x: cx as f32 * 32.0 - 16.0,
+        origin_z: cz as f32 * 32.0 - 16.0,
+        base_elevation: base.elevation as f32,
+        base_elevation_variation: base.elevation_variation as f32,
+        base_noise_scale: base.noise_scale as f32,
+        water_level: water.water_level as f32,
+        pond_enabled: if water.enabled && water.pond_enabled { 1.0 } else { 0.0 },
+        pond_warp_strength: water.pond_warp_strength as f32,
+        pond_warp_scale: water.pond_warp_scale as f32,
+        pond_depth: water.pond_depth as f32,
+        pond_cell_size: water.pond_cell_size as f32,
+        pond_radius: water.pond_radius as f32,
+        pond_center_jitter: water.pond_center_jitter as f32,
+        pond_density: water.pond_density as f32,
+        biome_count: settings.biomes.len().min(4) as i32,
+        biome_threshold_min,
+        biome_threshold_max,
+        biome_blend_width,
+        biome_height_influence,
+        biome_profile: if biome.is_some() { biome_profile } else { [0; 4] },
+        fm_base_height: flat_meadow.base_height as f32,
+        fm_broad_variation_strength: flat_meadow.broad_variation_strength as f32,
+        fm_medium_variation_strength: flat_meadow.medium_variation_strength as f32,
+        fm_fine_variation_strength: flat_meadow.fine_variation_strength as f32,
+        fm_plateau_influence: flat_meadow.plateau_influence as f32,
+        fm_plateau_softness: flat_meadow.plateau_softness as f32,
+        fm_terrain_height_scale: flat_meadow.terrain_height_scale as f32,
+        fm_noise_scale: flat_meadow.noise_scale as f32,
+        fm_golden_coverage: flat_meadow.golden_coverage as f32,
+        rh_base_height: rolling_hills.base_height as f32,
+        rh_base_width: rolling_hills.base_width as f32,
+        rh_hill_height: rolling_hills.hill_height as f32,
+        rh_hill_frequency: rolling_hills.hill_frequency as f32,
+        rh_smoothness: rolling_hills.smoothness as f32,
+        rh_fine_variation_strength: rolling_hills.fine_variation_strength as f32,
+        rh_terrain_height_scale: rolling_hills.terrain_height_scale as f32,
+        rh_noise_scale: rolling_hills.noise_scale as f32,
+        _pad0: 0.0,
+        _pad1: 0.0,
+        _pad2: 0.0,
+    }
+}
+
+/// Generate CPU height data for comparison.
+fn generate_cpu_heights(seed: u32, cx: i32, cz: i32) -> Vec<f32> {
+    use crate::terrain::generation::{generate_with_config, ChunkConfig};
+
+    let settings = TerrainSettings::default();
+    let config = ChunkConfig::default();
+    let data = generate_with_config(seed, cx, cz, &settings, config, false);
+
+    data.heights
+}

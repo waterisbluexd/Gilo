@@ -353,7 +353,7 @@ mod tests {
 
 #[cfg(test)]
 mod order_tests {
-    use super::{generate_trees, smoothstep};
+    use super::generate_trees;
     use crate::terrain::biomes::biome_settings::TerrainSettings;
     use crate::terrain::generation::sampler::WorldSampler;
 

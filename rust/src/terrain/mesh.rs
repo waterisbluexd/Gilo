@@ -27,6 +27,8 @@ pub struct MeshData {
     pub tree_candidates: u64,
     pub tree_accepted: u64,
     pub tree_underwater_rejected: u64,
+    /// Mesh packing time in microseconds, set by the caller after build_mesh_data.
+    pub mesh_packing_micros: u128,
 }
 
 pub fn build_mesh_data(data: &TerrainData, skirt_depth: f32) -> MeshData {
@@ -189,6 +191,7 @@ pub fn build_mesh_data(data: &TerrainData, skirt_depth: f32) -> MeshData {
         tree_candidates: data.tree_candidates,
         tree_accepted: data.tree_accepted,
         tree_underwater_rejected: data.tree_underwater_rejected,
+        mesh_packing_micros: 0,
     }
 }
 

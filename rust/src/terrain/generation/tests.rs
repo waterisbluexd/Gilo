@@ -386,3 +386,173 @@ fn generates_trees_with_valid_types() {
     }
     assert!(found, "expected trees in at least one meadow chunk");
 }
+
+#[test]
+fn terrain_generation_stage_timings_benchmark() {
+    let settings = TerrainSettings::default();
+    let config = ChunkConfig::default();
+    let seed: u32 = 42;
+
+    // Generate a mix of chunks including negative and large coordinates,
+    // plus biome borders and far-off chunks.
+    let coords: [(i32, i32); 29] = [
+        (0, 0),
+        (1, 0),
+        (-1, 0),
+        (0, 1),
+        (0, -1),
+        (5, 5),
+        (-5, -5),
+        (10, -10),
+        (-10, 10),
+        (100, 100),
+        (-100, -100),
+        (0, 100),
+        (100, 0),
+        (-100, 0),
+        (0, -100),
+        (3, 7),
+        (-3, -7),
+        (7, -3),
+        (-7, 3),
+        (50, -50),
+        (-50, 50),
+        (200, 200),
+        (-200, -200),
+        (10, 200),
+        (-10, -200),
+        (200, 10),
+        (-200, -10),
+        (500, 500),
+        (-500, -500),
+    ];
+
+    let mut total_times: Vec<u128> = Vec::with_capacity(coords.len());
+    let mut height_times: Vec<u128> = Vec::with_capacity(coords.len());
+    let mut normal_curvature_times: Vec<u128> = Vec::with_capacity(coords.len());
+    let mut surface_times: Vec<u128> = Vec::with_capacity(coords.len());
+    let mut tree_placement_times: Vec<u128> = Vec::with_capacity(coords.len());
+    let mut tree_shadow_times: Vec<u128> = Vec::with_capacity(coords.len());
+    let mut shadow_grid_times: Vec<u128> = Vec::with_capacity(coords.len());
+    let mut mesh_packing_times: Vec<u128> = Vec::with_capacity(coords.len());
+
+    for &(cx, cz) in &coords {
+        let data = generate_with_config(seed, cx, cz, &settings, config, true);
+        let st = data.stage_timings;
+        total_times.push(st.total_generation_micros);
+        height_times.push(st.height_micros);
+        normal_curvature_times.push(st.normal_curvature_micros);
+        surface_times.push(st.surface_appearance_micros);
+        tree_placement_times.push(st.tree_placement_micros);
+        tree_shadow_times.push(st.tree_shadow_micros);
+        shadow_grid_times.push(st.shadow_grid_micros);
+        // Mesh packing is measured separately in workers.rs; here we estimate
+        // it as total minus the measured stages.
+        let measured = st.height_micros
+            + st.shadow_grid_micros
+            + st.tree_placement_micros
+            + st.tree_shadow_micros
+            + st.normal_curvature_micros
+            + st.surface_appearance_micros;
+        mesh_packing_times.push(st.total_generation_micros.saturating_sub(measured));
+    }
+
+    fn stats(times: &[u128]) -> (u128, u128, u128) {
+        let mut sorted = times.to_vec();
+        sorted.sort_unstable();
+        let n = sorted.len();
+        let sum: u128 = sorted.iter().sum();
+        let avg = sum / n as u128;
+        let p95 = sorted[((n as f64 * 0.95).round() as usize).min(n - 1)];
+        let max = sorted[n - 1];
+        (avg, p95, max)
+    }
+
+    let (total_avg, total_p95, total_max) = stats(&total_times);
+    let (height_avg, height_p95, height_max) = stats(&height_times);
+    let (nc_avg, nc_p95, nc_max) = stats(&normal_curvature_times);
+    let (surf_avg, surf_p95, surf_max) = stats(&surface_times);
+    let (tree_avg, tree_p95, tree_max) = stats(&tree_placement_times);
+    let (ts_avg, ts_p95, ts_max) = stats(&tree_shadow_times);
+    let (sg_avg, sg_p95, sg_max) = stats(&shadow_grid_times);
+    let (mp_avg, mp_p95, mp_max) = stats(&mesh_packing_times);
+
+    let height_surface_total: u128 = height_times
+        .iter()
+        .zip(normal_curvature_times.iter())
+        .zip(surface_times.iter())
+        .map(|((h, nc), s)| h + nc + s)
+        .sum();
+    let total_sum: u128 = total_times.iter().sum();
+    let height_surface_pct = if total_sum > 0 {
+        height_surface_total as f64 / total_sum as f64 * 100.0
+    } else {
+        0.0
+    };
+
+    eprintln!();
+    eprintln!("=== Terrain Generation Stage Timings Benchmark ===");
+    eprintln!("Chunks: {}, seed: {}", coords.len(), seed);
+    eprintln!(
+        "Resolution: {}, Size: {}",
+        DEFAULT_CHUNK_RESOLUTION, DEFAULT_CHUNK_SIZE
+    );
+    eprintln!();
+    eprintln!("Stage                    Avg(us)   P95(us)   Max(us)");
+    eprintln!(
+        "Height + biome weights   {:>8} {:>9} {:>8}",
+        height_avg, height_p95, height_max
+    );
+    eprintln!(
+        "Shadow grid              {:>8} {:>9} {:>8}",
+        sg_avg, sg_p95, sg_max
+    );
+    eprintln!(
+        "Tree placement           {:>8} {:>9} {:>8}",
+        tree_avg, tree_p95, tree_max
+    );
+    eprintln!(
+        "Tree shadow influence    {:>8} {:>9} {:>8}",
+        ts_avg, ts_p95, ts_max
+    );
+    eprintln!(
+        "Normal + curvature       {:>8} {:>9} {:>8}",
+        nc_avg, nc_p95, nc_max
+    );
+    eprintln!(
+        "Surface + appearance     {:>8} {:>9} {:>8}",
+        surf_avg, surf_p95, surf_max
+    );
+    eprintln!(
+        "Mesh packing (est.)      {:>8} {:>9} {:>8}",
+        mp_avg, mp_p95, mp_max
+    );
+    eprintln!(
+        "Total generation         {:>8} {:>9} {:>8}",
+        total_avg, total_p95, total_max
+    );
+    eprintln!();
+    eprintln!("Height + surface % of total: {:.1}%", height_surface_pct);
+    eprintln!(
+        "Total time across {} chunks: {} ms",
+        coords.len(),
+        total_sum / 1000
+    );
+    eprintln!("================================================");
+    eprintln!();
+
+    // Assertions: timings should be sane (non-negative, reasonable ranges).
+    assert!(total_avg > 0, "total generation time should be positive");
+    assert!(
+        height_surface_pct > 0.0,
+        "height + surface should take some time"
+    );
+    assert!(
+        height_avg <= total_avg,
+        "height stage should not exceed total"
+    );
+    assert!(
+        nc_avg <= total_avg,
+        "normal+curvature should not exceed total"
+    );
+}

@@ -19,6 +19,7 @@
 [ext_resource type="Texture2D" uid="uid://cy0p6cdcaynle" path="res://resources/textures/Plants_trees/Tree_type_1.png" id="16_jbj1t"]
 [ext_resource type="Texture2D" uid="uid://dxawlo7lgc14w" path="res://resources/textures/Plants_trees/Tree_type_2.png" id="17_muem4"]
 [ext_resource type="Texture2D" uid="uid://i461n1ba7l6w" path="res://resources/textures/Plants_trees/Tree_type_3.png" id="18_dp3eg"]
+[ext_resource type="PackedScene" uid="uid://ja58b1xxfqtm" path="res://scenes/models_scenes/houses/hovels/hovel_type_small_1.tscn" id="18_yc10j"]
 [ext_resource type="GiloTreeSettings" uid="uid://6vr2tc6x1tsq" path="res://resources/preset/terrain/gilo_tree_settings.tres" id="19_treess"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_terrain"]
@@ -282,14 +283,15 @@ profiling_enabled = true
 [node name="House_example" type="Node" parent="." unique_id=433550656]
 
 [node name="WindMill" parent="House_example" unique_id=187423877 instance=ExtResource("13_trceg")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 6.4377894, 0)
-visible = false
+transform = Transform3D(2, 0, 0, 0, 2, 0, 0, 0, 2, 0, 6.4377894, 0)
 spin_axis = Vector3(-0.689, 0.049, -1.145)
 
 [node name="WindMill2" parent="House_example" unique_id=1135138344 instance=ExtResource("13_trceg")]
 transform = Transform3D(0.25881907, 0, 0.9659258, 0, 1, 0, -0.9659258, 0, 0.25881907, 0, 4.783108, 9.5)
-visible = false
 spin_axis = Vector3(-0.689, 0.049, -1.145)
+
+[node name="Hovel_type_small_1" parent="House_example" unique_id=1538478641 instance=ExtResource("18_yc10j")]
+transform = Transform3D(1.8440685, 0, 3.5495648, 0, 4, 0, -3.5495648, 0, 1.8440685, -94.33911, 4.373291, -11.470825)
 
 [node name="Tree_types_example" type="Node" parent="." unique_id=1478257859]
 

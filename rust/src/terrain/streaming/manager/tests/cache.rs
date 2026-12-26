@@ -52,6 +52,7 @@ fn completed_mesh_is_cached_even_when_no_longer_required() {
         tree_candidates: 0,
         tree_accepted: 0,
         tree_underwater_rejected: 0,
+        mesh_packing_micros: 0,
     });
     let mut cache = MeshCache::default();
 
@@ -106,6 +107,7 @@ fn cache_eviction_removes_oldest() {
         tree_candidates: 0,
         tree_accepted: 0,
         tree_underwater_rejected: 0,
+        mesh_packing_micros: 0,
     });
 
     let (_, _) = cache_completed_mesh(&mut cache, k1, Arc::clone(&mesh), true, 2);

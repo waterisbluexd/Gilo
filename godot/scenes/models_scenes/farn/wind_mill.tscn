@@ -9,7 +9,7 @@ render_priority = 0
 shader = ExtResource("3_to7jk")
 shader_parameter/outline_color = Color(0, 0, 0, 1)
 shader_parameter/outline_width = 1.0
-shader_parameter/alpha_threshold = 0.5
+shader_parameter/constant_width = true
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_tp2w8"]
 resource_name = "Material.001"
@@ -133,5 +133,5 @@ transform = Transform3D(1.0392303, 0, -0.59999996, 0, 1, 0, 0.59999996, 0, 1.039
 mesh = SubResource("ArrayMesh_k8w0b")
 
 [node name="WindMill_Blades" type="MeshInstance3D" parent="." unique_id=2065566644]
-transform = Transform3D(1.2873018, 0.3642697, -0.9135438, -0.36757842, 1.2989943, 0, 0.87902826, 0.24873999, 1.3378484, 0, 4.6252604, 0.36708304)
+transform = Transform3D(-1.0754386, -0.79578274, -0.9135438, 0.8030108, -1.0852067, 0, -0.73435843, -0.5433967, 1.3378484, 0, 4.6252604, 0.36708304)
 mesh = SubResource("ArrayMesh_2l1ie")

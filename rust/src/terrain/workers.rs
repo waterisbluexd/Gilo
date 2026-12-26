@@ -285,10 +285,12 @@ fn worker_loop(queue: Arc<SharedQueue>, results: mpsc::Sender<GenerationResult>)
                     job.profile,
                 );
                 let mesh_started = job.profile.then(Instant::now);
-                let mesh = Arc::new(mesh::build_mesh_data(&data, job.chunk_config.skirt_depth));
+                let mut mesh = mesh::build_mesh_data(&data, job.chunk_config.skirt_depth);
                 let mesh_data_micros = mesh_started
                     .map(|started| started.elapsed().as_micros())
                     .unwrap_or_default();
+                mesh.mesh_packing_micros = mesh_data_micros;
+                let mesh = Arc::new(mesh);
                 let noise = ValueNoise2::new(job.seed);
                 let pond_data = pond_mesh::build_pond_mesh_data(
                     job.coord.x,

@@ -2,20 +2,20 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cxxiyjaa35at2"
-path.s3tc="res://.godot/imported/Hovel_1_2.png-88ea08fb5dcbe28b09b3f3a55ef4cffd.s3tc.ctex"
+uid="uid://dyxmj1jfgx115"
+path.s3tc="res://.godot/imported/Hovel_type_small_1_T_Hovel_type_small_1 Export_BC.png-5f75d71959426770011f8c1bf9bf5a3c.s3tc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
 }
 generator_parameters={
-"md5": "91a39651e6074620bcfd8f549d583fa2"
+"md5": "523cb0d31cb5bc48085b57b90b8dc97c"
 }
 
 [deps]
 
-source_file="res://resources/models/Houses/Hovel_1_2.png"
-dest_files=["res://.godot/imported/Hovel_1_2.png-88ea08fb5dcbe28b09b3f3a55ef4cffd.s3tc.ctex"]
+source_file="res://resources/models/houses/hovels/Hovel_type_small_1_T_Hovel_type_small_1 Export_BC.png"
+dest_files=["res://.godot/imported/Hovel_type_small_1_T_Hovel_type_small_1 Export_BC.png-5f75d71959426770011f8c1bf9bf5a3c.s3tc.ctex"]
 
 [params]
 

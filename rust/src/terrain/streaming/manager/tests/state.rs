@@ -34,6 +34,7 @@ fn make_mesh() -> Arc<MeshData> {
         tree_candidates: 0,
         tree_accepted: 0,
         tree_underwater_rejected: 0,
+        mesh_packing_micros: 0,
     })
 }
 

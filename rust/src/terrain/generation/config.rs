@@ -69,6 +69,8 @@ pub struct TerrainData {
     pub tree_candidates: u64,
     pub tree_accepted: u64,
     pub tree_underwater_rejected: u64,
+    /// Per-stage generation timings (micros). Zero when profiling disabled.
+    pub stage_timings: StageTimings,
 }
 
 /// A single tree instance placed on the terrain.
@@ -80,4 +82,31 @@ pub struct TreeInstance {
     pub tree_type: u8,
     /// Uniform scale multiplier.
     pub scale: f32,
+}
+
+/// Per-stage terrain generation timings in microseconds. All fields are zero
+/// when profiling is disabled (profile=false).
+#[derive(Clone, Debug, Default)]
+pub struct StageTimings {
+    pub height_micros: u128,
+    pub shadow_grid_micros: u128,
+    pub tree_placement_micros: u128,
+    pub tree_shadow_micros: u128,
+    pub normal_curvature_micros: u128,
+    pub surface_appearance_micros: u128,
+    pub mesh_packing_micros: u128,
+    pub total_generation_micros: u128,
+}
+
+impl StageTimings {
+    /// Percentage of total generation time spent on height + surface
+    /// generation (height + normal_curvature + surface_appearance).
+    pub fn height_surface_percentage(&self) -> f64 {
+        if self.total_generation_micros == 0 {
+            return 0.0;
+        }
+        let height_surface =
+            self.height_micros + self.normal_curvature_micros + self.surface_appearance_micros;
+        height_surface as f64 / self.total_generation_micros as f64 * 100.0
+    }
 }
