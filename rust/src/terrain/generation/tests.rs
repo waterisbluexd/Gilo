@@ -94,9 +94,9 @@ fn configured_chunks_use_requested_dimensions_and_share_edges_at_signed_coords()
             skirt_depth: 0.0,
         },
     ] {
-        let west = generate_with_config(23, -3, 2, &settings, config, false);
-        let east = generate_with_config(23, -2, 2, &settings, config, false);
-        let north = generate_with_config(23, -3, 1, &settings, config, false);
+        let west = generate_with_config(23, -3, 2, &settings, config, false, None);
+        let east = generate_with_config(23, -2, 2, &settings, config, false, None);
+        let north = generate_with_config(23, -3, 1, &settings, config, false, None);
         let side = config.resolution + 1;
         assert_eq!(west.resolution, config.resolution);
         assert_eq!(west.size, config.size as f32);
@@ -438,7 +438,7 @@ fn terrain_generation_stage_timings_benchmark() {
     let mut mesh_packing_times: Vec<u128> = Vec::with_capacity(coords.len());
 
     for &(cx, cz) in &coords {
-        let data = generate_with_config(seed, cx, cz, &settings, config, true);
+        let data = generate_with_config(seed, cx, cz, &settings, config, true, None);
         let st = data.stage_timings;
         total_times.push(st.total_generation_micros);
         height_times.push(st.height_micros);

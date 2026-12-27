@@ -83,6 +83,7 @@ pub fn full_result(
         resolution: 128,
         mesh: Some(Arc::new(test_mesh())),
         pond_mesh_data: pond_data,
+        shadow_trees: None,
     }
 }
 
@@ -106,6 +107,7 @@ pub fn pond_only_result(
         resolution: 128,
         mesh: None,
         pond_mesh_data: pond_data,
+        shadow_trees: None,
     }
 }
 
@@ -123,6 +125,7 @@ pub fn failed_result(seed: u32, x: i32, z: i32, revision: u64) -> GenerationResu
         resolution: 128,
         mesh: None,
         pond_mesh_data: None,
+        shadow_trees: None,
     }
 }
 

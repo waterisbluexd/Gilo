@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 
 use crate::terrain::biomes::biome_settings::TerrainSettings;
-use crate::terrain::streaming::cache::ChunkKey;
+use crate::terrain::streaming::cache::{ChunkCoordKey, ChunkKey, TreeCache, TreeCacheKey};
 use crate::terrain::streaming::manager::jobs::ChunkWorkers;
 use crate::terrain::streaming::manager::state::StreamState;
 use crate::terrain::workers::GenerationJob;
@@ -12,6 +12,8 @@ use crate::terrain::workers::GenerationJob;
 pub struct ScheduleContext<'a> {
     pub state: &'a mut StreamState,
     pub cache: &'a mut crate::terrain::streaming::cache::MeshCache,
+    pub tree_cache: &'a mut TreeCache,
+    pub tree_cache_capacity: usize,
     pub loaded: &'a dyn Fn(&ChunkKey) -> bool,
     pub required: &'a HashSet<ChunkKey>,
     pub camera_chunk: (i32, i32),
@@ -37,6 +39,8 @@ pub fn plan_and_submit(ctx: ScheduleContext<'_>) -> SubmitSummary {
     let ScheduleContext {
         state,
         cache,
+        tree_cache,
+        tree_cache_capacity: _,
         loaded,
         required,
         camera_chunk,
@@ -93,7 +97,23 @@ pub fn plan_and_submit(ctx: ScheduleContext<'_>) -> SubmitSummary {
         }
 
         // No cached mesh: submit a full generation job.
-        let job = job_factory(key, dx, dz, revision, settings, false);
+        // Attach cached trees if available (reused across LOD changes).
+        let tree_cache_key = TreeCacheKey {
+            seed: key.seed,
+            coord: ChunkCoordKey {
+                x: key.coord.x,
+                z: key.coord.z,
+            },
+        };
+        let cached_trees = tree_cache.get(tree_cache_key);
+        if cached_trees.is_some() {
+            state.tree_cache_hits += 1;
+        } else {
+            state.tree_cache_misses += 1;
+        }
+
+        let mut job = job_factory(key, dx, dz, revision, settings, false);
+        job.cached_trees = cached_trees;
         if workers.try_submit(job) {
             state.mark_submitted(*key);
             summary.submitted_count += 1;

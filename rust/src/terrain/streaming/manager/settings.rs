@@ -203,6 +203,10 @@ impl GiloChunkManager {
         self.last_required_key = None;
         self.schedule_dirty = true;
 
+        // Tree placement depends on seed + coord + settings, not resolution.
+        // When settings change, cached trees are no longer valid.
+        self.tree_cache.clear();
+
         if !same_chunk_size {
             let loaded_keys: Vec<_> = self.loaded.keys().copied().collect();
             for key in loaded_keys {

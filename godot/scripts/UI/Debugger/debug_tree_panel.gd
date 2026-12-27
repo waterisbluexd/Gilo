@@ -89,7 +89,24 @@ func _resize_panel() -> void:
 
 func _advanced_text(stats: Dictionary) -> String:
 	var text := "[color=#%s][b]Tree placement (avg / max ms)[/b][/color]\n" % col_header.to_html(false)
-	text += _timing_row(stats, "Tree placement", "tree_placement")
+	text += _timing_row(stats, "Tree placement", "generation_tree_placement")
+
+	text += "\n[color=#%s][b]Tree cache[/b][/color]\n" % col_header.to_html(false)
+	var hits := int(stats.get("tree_cache_hits", 0))
+	var misses := int(stats.get("tree_cache_misses", 0))
+	var entries := int(stats.get("tree_cache_entries", 0))
+	var total := hits + misses
+	var hit_rate := 0.0
+	if total > 0:
+		hit_rate = (hits as float / total as float) * 100.0
+	text += _pair_row(
+		"Cache hits", "%d" % hits, col_value,
+		"Cache misses", "%d" % misses, col_value
+	)
+	text += _pair_row(
+		"Hit rate", "%.1f%%" % hit_rate, col_value,
+		"Cached entries", "%d" % entries, col_value
+	)
 
 	text += "\n[color=#%s][b]Tree rejection counters (avg per chunk)[/b][/color]\n" % col_header.to_html(false)
 	text += _pair_row(

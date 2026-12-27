@@ -11,6 +11,7 @@ use super::{
     noise::ValueNoise2,
     water::pond_mesh::{self, PondMeshData},
 };
+use crate::terrain::generator::TreeInstance;
 
 pub(crate) const MAX_QUEUED_JOBS: usize = 96;
 
@@ -30,6 +31,8 @@ pub struct GenerationJob {
     pub priority: u64,
     pub profile: bool,
     pub pond_only: bool,
+    /// Cached tree list for this (seed, coord), reused across LOD changes.
+    pub cached_trees: Option<Arc<Vec<TreeInstance>>>,
 }
 
 pub struct GenerationResult {
@@ -48,6 +51,9 @@ pub struct GenerationResult {
     pub resolution: usize,
     pub mesh: Option<Arc<MeshData>>,
     pub pond_mesh_data: Option<PondMeshData>,
+    /// Full shadow-trees list (with margin) from generate_trees(), for caching.
+    /// Only Some when trees were freshly generated (not from cache).
+    pub shadow_trees: Option<Arc<Vec<TreeInstance>>>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -280,7 +286,7 @@ fn worker_loop(queue: Arc<SharedQueue>, results: mpsc::Sender<GenerationResult>)
                 let pond_micros = pond_started
                     .map(|started| started.elapsed().as_micros())
                     .unwrap_or_default();
-                (0, 0, pond_micros, None, Some(pond_data))
+                (0, 0, pond_micros, None, Some(pond_data), None)
             } else {
                 let data = generator::generate_with_config(
                     job.seed,
@@ -289,6 +295,7 @@ fn worker_loop(queue: Arc<SharedQueue>, results: mpsc::Sender<GenerationResult>)
                     &job.settings,
                     job.chunk_config,
                     job.profile,
+                    job.cached_trees.as_ref(),
                 );
                 let mesh_started = job.profile.then(Instant::now);
                 let mut mesh = mesh::build_mesh_data(&data, job.chunk_config.skirt_depth);
@@ -297,6 +304,13 @@ fn worker_loop(queue: Arc<SharedQueue>, results: mpsc::Sender<GenerationResult>)
                     .unwrap_or_default();
                 mesh.mesh_packing_micros = mesh_data_micros;
                 let mesh = Arc::new(mesh);
+                // Return freshly generated shadow trees for caching (None when
+                // trees came from cache, since they're already cached).
+                let _shadow_trees = if job.cached_trees.is_some() {
+                    None
+                } else {
+                    Some(Arc::new(data.trees.clone()))
+                };
                 let pond_started = job.profile.then(Instant::now);
                 let noise = ValueNoise2::new(job.seed);
                 let pond_data = pond_mesh::build_pond_mesh_data(
@@ -326,19 +340,28 @@ fn worker_loop(queue: Arc<SharedQueue>, results: mpsc::Sender<GenerationResult>)
                     pond_micros,
                     Some(mesh),
                     Some(pond_data),
+                    _shadow_trees,
                 )
             }
         });
-        let (generation_micros, mesh_data_micros, pond_micros, mesh, pond_mesh_data) =
+        let (generation_micros, mesh_data_micros, pond_micros, mesh, pond_mesh_data, shadow_trees) =
             match generated {
-                Some((generation_micros, mesh_data_micros, pond_micros, mesh, pond_mesh_data)) => (
+                Some((
                     generation_micros,
                     mesh_data_micros,
                     pond_micros,
                     mesh,
                     pond_mesh_data,
+                    shadow_trees,
+                )) => (
+                    generation_micros,
+                    mesh_data_micros,
+                    pond_micros,
+                    mesh,
+                    pond_mesh_data,
+                    shadow_trees,
                 ),
-                None => (0, 0, 0, None, None),
+                None => (0, 0, 0, None, None, None),
             };
         if results
             .send(GenerationResult {
@@ -353,6 +376,7 @@ fn worker_loop(queue: Arc<SharedQueue>, results: mpsc::Sender<GenerationResult>)
                 resolution: job.chunk_config.resolution,
                 mesh,
                 pond_mesh_data,
+                shadow_trees,
             })
             .is_err()
         {
@@ -382,6 +406,7 @@ mod tests {
             priority: 0,
             profile: false,
             pond_only: false,
+            cached_trees: None,
         }
     }
 

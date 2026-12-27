@@ -1,17 +1,3 @@
-/// Pure LOD resolution function. No Godot types.
-///
-/// Computes the mesh resolution for a terrain chunk based on screen-space
-/// pixel density. Returns exactly one of three levels: base_res, base_res/2,
-/// base_res/4.
-///
-/// # Parameters
-/// - `px_per_unit`: horizontal pixels per world unit
-///   (viewport width px / visible width units)
-/// - `chunk_size`: world size of one chunk edge
-/// - `base_res`: the base (full) resolution, e.g. the exported chunk_resolution
-/// - `target_spacing_px`: target pixel spacing between adjacent vertices
-/// - `hysteresis`: hysteresis band to prevent flapping around thresholds
-/// - `previous`: previous resolution tier, if any
 pub fn lod_resolution(
     px_per_unit: f32,
     chunk_size: f32,

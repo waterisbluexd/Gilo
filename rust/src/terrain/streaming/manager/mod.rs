@@ -8,7 +8,7 @@ use godot::prelude::*;
 
 use crate::terrain::biomes::biome_resource::GiloTerrainConfig;
 use crate::terrain::generator::ChunkConfig;
-use crate::terrain::streaming::cache::{ChunkKey, MeshCache};
+use crate::terrain::streaming::cache::{ChunkKey, MeshCache, TreeCache};
 use crate::terrain::streaming::profiling::ProfileCounter;
 
 pub mod attach;
@@ -68,6 +68,8 @@ pub struct GiloChunkManager {
     #[export]
     cache_capacity_chunks: i64,
     #[export]
+    tree_cache_capacity_chunks: i64,
+    #[export]
     view_margin_chunks: i64,
     #[export]
     max_stream_radius_chunks: i64,
@@ -117,6 +119,7 @@ pub struct GiloChunkManager {
     trees_rendered: u64,
     bootstrap_key: Option<ChunkKey>,
     cache: MeshCache,
+    tree_cache: TreeCache,
     terrain_min_height: f32,
     terrain_max_height: f32,
     generation_profile: ProfileCounter,
@@ -187,6 +190,7 @@ impl INode3D for GiloChunkManager {
             worker_count: 0,
             max_uploads_per_frame: 2,
             cache_capacity_chunks: 64,
+            tree_cache_capacity_chunks: 128,
             view_margin_chunks: 1,
             max_stream_radius_chunks: 48,
             // Enable LOD resolution based on camera zoom.
@@ -225,6 +229,7 @@ impl INode3D for GiloChunkManager {
             trees_rendered: 0,
             bootstrap_key: None,
             cache: MeshCache::default(),
+            tree_cache: TreeCache::default(),
             terrain_min_height: 0.06,
             terrain_max_height: 2.4,
             generation_profile: ProfileCounter::default(),
@@ -414,6 +419,18 @@ impl GiloChunkManager {
         stats.set(
             "tree_placement_maximum_ms",
             &(self.tree_placement_profile.maximum_millis()).to_variant(),
+        );
+        stats.set(
+            "tree_cache_hits",
+            &(self.state.tree_cache_hits as i64).to_variant(),
+        );
+        stats.set(
+            "tree_cache_misses",
+            &(self.state.tree_cache_misses as i64).to_variant(),
+        );
+        stats.set(
+            "tree_cache_entries",
+            &(self.tree_cache.len() as i64).to_variant(),
         );
         stats.set(
             "tree_candidates_maximum",

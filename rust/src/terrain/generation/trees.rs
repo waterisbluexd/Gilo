@@ -712,6 +712,7 @@ mod tests {
     }
 }
 mod order_tests {
+    #[allow(unused_imports)]
     use super::generate_trees;
     use crate::terrain::biomes::biome_settings::TerrainSettings;
     use crate::terrain::generation::sampler::WorldSampler;

@@ -236,6 +236,7 @@ impl GiloChunkManager {
                 priority: (dx * dx + dz * dz) as u64,
                 profile: profiling_enabled,
                 pond_only,
+                cached_trees: None,
             };
 
         let workers: &dyn crate::terrain::streaming::manager::jobs::ChunkWorkers =
@@ -248,6 +249,8 @@ impl GiloChunkManager {
             crate::terrain::streaming::manager::scheduling::ScheduleContext {
                 state: &mut self.state,
                 cache: &mut self.cache,
+                tree_cache: &mut self.tree_cache,
+                tree_cache_capacity: self.tree_cache_capacity_chunks as usize,
                 loaded,
                 required: &self.required,
                 camera_chunk: (camera_x, camera_z),

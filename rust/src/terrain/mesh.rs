@@ -305,7 +305,7 @@ mod tests {
             },
         ] {
             let terrain =
-                generate_with_config(9, -2, 3, &TerrainSettings::default(), config, false);
+                generate_with_config(9, -2, 3, &TerrainSettings::default(), config, false, None);
             let mesh = build_mesh_data(&terrain, 0.0);
             let side = config.resolution + 1;
             assert_eq!(mesh.vertices.len(), side * side);
@@ -333,7 +333,8 @@ mod tests {
                 resolution,
                 skirt_depth: 2.0,
             };
-            let terrain = generate_with_config(9, 0, 0, &TerrainSettings::default(), config, false);
+            let terrain =
+                generate_with_config(9, 0, 0, &TerrainSettings::default(), config, false, None);
             let mesh = build_mesh_data(&terrain, config.skirt_depth);
 
             // Vertex count: side*side grid + 4*side skirt vertices
@@ -396,7 +397,8 @@ mod tests {
             resolution,
             skirt_depth: 2.0,
         };
-        let terrain = generate_with_config(9, 0, 0, &TerrainSettings::default(), config, false);
+        let terrain =
+            generate_with_config(9, 0, 0, &TerrainSettings::default(), config, false, None);
         let mesh = build_mesh_data(&terrain, config.skirt_depth);
 
         let skirt_start = side * side;
@@ -557,7 +559,8 @@ mod tests {
             resolution,
             skirt_depth: 2.0,
         };
-        let terrain = generate_with_config(9, 0, 0, &TerrainSettings::default(), config, false);
+        let terrain =
+            generate_with_config(9, 0, 0, &TerrainSettings::default(), config, false, None);
         let mesh = build_mesh_data(&terrain, config.skirt_depth);
 
         let skirt_start = side * side;
@@ -616,8 +619,10 @@ mod tests {
             skirt_depth: 2.0,
         };
         // Chunk A at (0, 0), Chunk B at (1, 0) - adjacent in X
-        let terrain_a = generate_with_config(9, 0, 0, &TerrainSettings::default(), config_a, false);
-        let terrain_b = generate_with_config(9, 1, 0, &TerrainSettings::default(), config_b, false);
+        let terrain_a =
+            generate_with_config(9, 0, 0, &TerrainSettings::default(), config_a, false, None);
+        let terrain_b =
+            generate_with_config(9, 1, 0, &TerrainSettings::default(), config_b, false, None);
         let mesh_a = build_mesh_data(&terrain_a, config_a.skirt_depth);
         let mesh_b = build_mesh_data(&terrain_b, config_b.skirt_depth);
 

@@ -6,7 +6,7 @@ use crate::terrain::workers::GenerationResult;
 
 impl GiloChunkManager {
     /// Handle a drained worker result.
-    pub(super) fn handle_result(&mut self, result: GenerationResult, revision: u64) {
+    pub(super) fn handle_result(&mut self, mut result: GenerationResult, revision: u64) {
         let ctx = ResultContext {
             revision,
             seed: self.active_seed,
@@ -57,12 +57,30 @@ impl GiloChunkManager {
         let coord_z = result.coord.z;
         let result_seed = result.seed;
 
+        // Extract freshly generated shadow trees for caching before result is moved.
+        let shadow_trees = result.shadow_trees.take();
+
         let outcome = crate::terrain::streaming::manager::results_free::apply_result(
             &mut self.state,
             &mut self.cache,
             result,
             &ctx,
         );
+
+        // Insert freshly generated trees into the tree cache for reuse across LODs.
+        // Ignore stale revisions: if the result was skipped (stale/wrong seed/cache miss),
+        // the trees are not cached. Only cache when a full mesh was produced.
+        if let Some(trees) = shadow_trees {
+            let tree_cache_key = crate::terrain::streaming::cache::TreeCacheKey {
+                seed: result_seed,
+                coord: crate::terrain::streaming::cache::ChunkCoordKey {
+                    x: coord_x,
+                    z: coord_z,
+                },
+            };
+            let capacity = self.tree_cache_capacity_chunks.clamp(1, 512) as usize;
+            self.tree_cache.insert(tree_cache_key, trees, capacity);
+        }
 
         // Record worker timing for profiled results. Skip pond-only jobs:
         // they do not run terrain or tree generation, so recording their

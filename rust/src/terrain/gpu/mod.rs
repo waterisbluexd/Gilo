@@ -118,6 +118,7 @@ impl GpuTerrainTest {
             &settings,
             ChunkConfig::default(),
             false,
+            None,
         );
         Variant::from(data.heights)
     }
@@ -165,7 +166,7 @@ impl GpuTerrainTest {
             resolution: resolution as usize,
             ..ChunkConfig::default()
         };
-        let data = generate_with_config(seed as u32, cx, cz, &settings, config, false);
+        let data = generate_with_config(seed as u32, cx, cz, &settings, config, false, None);
         let cpu_heights = data.heights;
         let side = cpu_heights.len().isqrt();
         if side * side != cpu_heights.len() {
@@ -548,7 +549,7 @@ impl GpuTerrainTest {
                 resolution: resolution as usize,
                 ..ChunkConfig::default()
             };
-            let _data = generate_with_config(seed as u32, cx, cz, &settings, config, false);
+            let _data = generate_with_config(seed as u32, cx, cz, &settings, config, false, None);
             let _curvature = compute_cpu_curvature_padded(
                 seed as u32,
                 cx,
@@ -677,7 +678,7 @@ fn generate_cpu_heights(seed: u32, cx: i32, cz: i32) -> Vec<f32> {
     use crate::terrain::generation::{ChunkConfig, generate_with_config};
     let settings = build_custom_settings(seed, cx, cz, 0, true);
     let config = ChunkConfig::default();
-    let data = generate_with_config(seed, cx, cz, &settings, config, false);
+    let data = generate_with_config(seed, cx, cz, &settings, config, false, None);
 
     data.heights
 }
@@ -694,7 +695,7 @@ fn compute_cpu_curvature(
     use crate::terrain::generation::{ChunkConfig, generate_with_config};
     let settings = build_custom_settings(_seed, _cx, _cz, biome_type, pond_enabled);
     let config = ChunkConfig::default();
-    let data = generate_with_config(_seed, _cx, _cz, &settings, config, false);
+    let data = generate_with_config(_seed, _cx, _cz, &settings, config, false, None);
 
     let resolution = config.resolution;
     let side = resolution + 1;

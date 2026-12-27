@@ -16,6 +16,8 @@ pub struct StreamState {
     pub generating: HashSet<ChunkKey>,
     pub failed_keys: HashSet<ChunkKey>,
     pub has_ponds: HashMap<ChunkKey, bool>,
+    pub tree_cache_hits: u64,
+    pub tree_cache_misses: u64,
 }
 
 impl StreamState {
@@ -26,6 +28,8 @@ impl StreamState {
             generating: HashSet::new(),
             failed_keys: HashSet::new(),
             has_ponds: HashMap::new(),
+            tree_cache_hits: 0,
+            tree_cache_misses: 0,
         }
     }
 

@@ -1,6 +1,6 @@
 use crate::terrain::biomes::biome_settings::TerrainSettings;
 use crate::terrain::generation::StageTimings;
-use crate::terrain::streaming::cache::{ChunkKey, MeshCache};
+use crate::terrain::streaming::cache::{ChunkKey, MeshCache, TreeCache};
 use crate::terrain::streaming::manager::jobs::ChunkWorkers;
 use crate::terrain::streaming::manager::results_free::{ResultContext, apply_result};
 use crate::terrain::streaming::manager::scheduling::{ScheduleContext, plan_and_submit};
@@ -35,6 +35,7 @@ fn make_job_factory() -> impl Fn(&ChunkKey, i64, i64, u64, &TerrainSettings, boo
             priority: (dx * dx + dz * dz) as u64,
             profile: false,
             pond_only,
+            cached_trees: None,
         }
     }
 }
@@ -65,6 +66,8 @@ fn queue_full_on_cache_hit_path_key_not_left_in_pending_keys() {
     let summary = plan_and_submit(ScheduleContext {
         state: &mut state,
         cache: &mut cache,
+        tree_cache: &mut TreeCache::default(),
+        tree_cache_capacity: 64,
         loaded,
         required: &required,
         camera_chunk: (0, 0),
@@ -127,6 +130,8 @@ fn pond_only_failure_uploads_terrain_without_ponds_key_not_in_failed_keys() {
     let _summary = plan_and_submit(ScheduleContext {
         state: &mut state,
         cache: &mut cache,
+        tree_cache: &mut TreeCache::default(),
+        tree_cache_capacity: 64,
         loaded,
         required: &required,
         camera_chunk: (0, 0),
@@ -162,6 +167,8 @@ fn evicted_cache_entry_on_pond_only_result_full_job_next_frame() {
     let _summary = plan_and_submit(ScheduleContext {
         state: &mut state,
         cache: &mut cache,
+        tree_cache: &mut TreeCache::default(),
+        tree_cache_capacity: 64,
         loaded,
         required: &required,
         camera_chunk: (0, 0),
@@ -197,6 +204,8 @@ fn failed_full_job_not_retried_every_call_retried_after_clear_for_revision() {
     let _summary = plan_and_submit(ScheduleContext {
         state: &mut state,
         cache: &mut cache,
+        tree_cache: &mut TreeCache::default(),
+        tree_cache_capacity: 64,
         loaded,
         required: &required,
         camera_chunk: (0, 0),
@@ -215,6 +224,8 @@ fn failed_full_job_not_retried_every_call_retried_after_clear_for_revision() {
     let _summary = plan_and_submit(ScheduleContext {
         state: &mut state,
         cache: &mut cache,
+        tree_cache: &mut TreeCache::default(),
+        tree_cache_capacity: 64,
         loaded,
         required: &required,
         camera_chunk: (0, 0),
@@ -244,6 +255,8 @@ fn cached_chunk_without_ponds_no_worker_job_uploaded_directly() {
     let _summary = plan_and_submit(ScheduleContext {
         state: &mut state,
         cache: &mut cache,
+        tree_cache: &mut TreeCache::default(),
+        tree_cache_capacity: 64,
         loaded,
         required: &required,
         camera_chunk: (0, 0),
@@ -328,6 +341,7 @@ fn randomized_invariant_holds_after_mixed_events() {
                     priority: (dx * dx + dz * dz) as u64,
                     profile: false,
                     pond_only: next_rng() % 2 == 0,
+                    cached_trees: None,
                 };
                 if workers.try_submit(job) {
                     state.mark_submitted(*key);

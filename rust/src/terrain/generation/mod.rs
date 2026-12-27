@@ -13,6 +13,7 @@ pub use config::{
     TerrainSettings, TreeInstance,
 };
 
+use std::sync::Arc;
 use std::time::Instant;
 
 pub(crate) use height::sample_height_grid;
@@ -29,6 +30,7 @@ pub fn generate(seed: u32, chunk_x: i32, chunk_z: i32, settings: &TerrainSetting
         settings,
         ChunkConfig::default(),
         false,
+        None,
     )
 }
 
@@ -39,6 +41,7 @@ pub fn generate_with_config(
     settings: &TerrainSettings,
     config: ChunkConfig,
     profile: bool,
+    cached_trees: Option<&Arc<Vec<TreeInstance>>>,
 ) -> TerrainData {
     let started = Instant::now();
     let settings = settings.clone().sanitized();
@@ -86,16 +89,19 @@ pub fn generate_with_config(
         let radius = settings.forest.shadow_radius;
         let mut tree_prof = Some(TreeTimings::default());
         let t_started = Instant::now();
-        let shadow_trees = generate_trees(
-            seed,
-            min_x - radius,
-            max_x + radius,
-            min_z - radius,
-            max_z + radius,
-            &settings,
-            &mut sampler,
-            &mut tree_prof,
-        );
+        let shadow_trees = match cached_trees {
+            Some(cached) => cached.clone(),
+            None => Arc::new(generate_trees(
+                seed,
+                min_x - radius,
+                max_x + radius,
+                min_z - radius,
+                max_z + radius,
+                &settings,
+                &mut sampler,
+                &mut tree_prof,
+            )),
+        };
         timings.tree_placement_micros = t_started.elapsed().as_micros();
         let tree_placement_micros = timings.tree_placement_micros;
         let tree_prof = tree_prof.unwrap_or_default();
@@ -114,7 +120,7 @@ pub fn generate_with_config(
         let mut tree_shadow = vec![0.0_f32; side * side];
         let darkness = settings.forest.shadow_darkness as f32;
         if radius > 0.0 && darkness > 0.0 {
-            for tree in &shadow_trees {
+            for tree in shadow_trees.iter() {
                 let tx = tree.position[0] as f64;
                 let tz = tree.position[2] as f64;
                 let scale = tree.scale as f64;
@@ -292,18 +298,20 @@ pub fn generate_with_config(
         let min_z = origin_z;
         let max_z = origin_z + config.size;
         let radius = settings.forest.shadow_radius;
-        let mut tree_prof = None;
-        let shadow_trees = generate_trees(
-            seed,
-            min_x - radius,
-            max_x + radius,
-            min_z - radius,
-            max_z + radius,
-            &settings,
-            &mut sampler,
-            &mut tree_prof,
-        );
         let tree_prof = TreeTimings::default();
+        let shadow_trees = match cached_trees {
+            Some(cached) => cached.clone(),
+            None => Arc::new(generate_trees(
+                seed,
+                min_x - radius,
+                max_x + radius,
+                min_z - radius,
+                max_z + radius,
+                &settings,
+                &mut sampler,
+                &mut None::<TreeTimings>,
+            )),
+        };
         let tree_candidates = tree_prof.candidates;
         let tree_rejected_density_bound = tree_prof.rejected_density_bound;
         let tree_rejected_patch_bound = tree_prof.rejected_patch_bound;
@@ -328,7 +336,7 @@ pub fn generate_with_config(
         let mut tree_shadow = vec![0.0_f32; side * side];
         let darkness = settings.forest.shadow_darkness as f32;
         if radius > 0.0 && darkness > 0.0 {
-            for tree in &shadow_trees {
+            for tree in shadow_trees.iter() {
                 let tx = tree.position[0] as f64;
                 let tz = tree.position[2] as f64;
                 let scale = tree.scale as f64;
