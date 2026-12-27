@@ -2,7 +2,7 @@ use crate::terrain::biomes::biome_settings::{ForestSettings, TerrainSettings};
 use crate::terrain::generation::sampler::WorldSampler;
 use crate::terrain::generator::TreeInstance;
 use crate::terrain::noise::ValueNoise2;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 fn hash_f64(seed: u32, a: i32, b: i32) -> f64 {
     let mut value = (seed as i32)
@@ -15,11 +15,11 @@ fn hash_f64(seed: u32, a: i32, b: i32) -> f64 {
 
 #[derive(Default)]
 pub struct TreeTimings {
-    pub forest_density_micros: u128,
-    pub biome_field_micros: u128,
-    pub placement_prob_micros: u128,
-    pub terrain_height_micros: u128,
-    pub variant_scale_micros: u128,
+    pub forest_density_micros: Duration,
+    pub biome_field_micros: Duration,
+    pub placement_prob_micros: Duration,
+    pub terrain_height_micros: Duration,
+    pub variant_scale_micros: Duration,
     pub candidates: u64,
     pub accepted: u64,
     pub underwater_rejected: u64,
@@ -98,6 +98,16 @@ pub(super) fn generate_trees(
     let start_iz = (min_z / spacing).floor() as i64;
     let end_iz = (max_z / spacing).ceil() as i64;
 
+    // Maximum possible placement chance = fd * sum(biome.tree_density),
+    // since biome weights are in [0, 1]. This is a proven upper bound used
+    // for safe early rejection before expensive biome field sampling.
+    let max_tree_density_sum: f64 = settings
+        .biomes
+        .iter()
+        .filter(|b| b.enabled)
+        .map(|b| b.tree_density)
+        .sum::<f64>();
+
     for ix in start_ix..=end_ix {
         for iz in start_iz..=end_iz {
             // Deterministic random offset within the cell.
@@ -128,9 +138,25 @@ pub(super) fn generate_trees(
             // Forest density at this point.
             let fd = forest_density(world_x, world_z, fs, &patch_noise, &clearing_noise);
             if let Some(t) = prof.as_mut() {
-                t.forest_density_micros += _p0.map(|p| p.elapsed().as_micros()).unwrap_or(0);
+                t.forest_density_micros += _p0.map(|p| p.elapsed()).unwrap_or_default();
             }
             if fd <= 0.0 {
+                continue;
+            }
+
+            // Deterministic roll (computed before expensive biome field
+            // sampling so it can be used for safe early rejection).
+            let roll = hash_f64(
+                seed,
+                (world_x as i32).wrapping_mul(1000),
+                (world_z as i32).wrapping_mul(1000),
+            );
+            // Safe early rejection: placement_chance <= fd * max_tree_density_sum
+            // because biome weights are in [0,1]. If roll exceeds this proven
+            // upper bound, the candidate would be rejected at the roll check
+            // regardless of biome field values, so we skip the expensive
+            // biome field sampling entirely.
+            if roll > fd * max_tree_density_sum {
                 continue;
             }
 
@@ -143,10 +169,10 @@ pub(super) fn generate_trees(
             let fields = sampler.fields(world_x, world_z, settings);
             sampler.prepare_weights(settings, fields);
             if let Some(t) = prof.as_mut() {
-                t.biome_field_micros += _p1.map(|p| p.elapsed().as_micros()).unwrap_or(0);
+                t.biome_field_micros += _p1.map(|p| p.elapsed()).unwrap_or_default();
             }
 
-            // Placement probability calculation and roll.
+            // Placement probability calculation.
             let _p2 = if prof.is_some() {
                 Some(Instant::now())
             } else {
@@ -166,13 +192,8 @@ pub(super) fn generate_trees(
                     variant_weights[i] += bw * v.spawn_weight.max(0.0);
                 }
             }
-            let roll = hash_f64(
-                seed,
-                (world_x as i32).wrapping_mul(1000),
-                (world_z as i32).wrapping_mul(1000),
-            );
             if let Some(t) = prof.as_mut() {
-                t.placement_prob_micros += _p2.map(|p| p.elapsed().as_micros()).unwrap_or(0);
+                t.placement_prob_micros += _p2.map(|p| p.elapsed()).unwrap_or_default();
             }
             if placement_chance <= 0.0 || roll > placement_chance {
                 continue;
@@ -188,7 +209,7 @@ pub(super) fn generate_trees(
             if height < water_level as f32 {
                 if let Some(t) = prof.as_mut() {
                     t.underwater_rejected += 1;
-                    t.terrain_height_micros += _p3.map(|p| p.elapsed().as_micros()).unwrap_or(0);
+                    t.terrain_height_micros += _p3.map(|p| p.elapsed()).unwrap_or_default();
                 }
                 continue;
             }
@@ -202,7 +223,7 @@ pub(super) fn generate_trees(
             let dz = (h_pz - h_mz) / (2.0 * eps);
             let slope_up = 1.0 / (1.0 + dx * dx + dz * dz).sqrt();
             if let Some(t) = prof.as_mut() {
-                t.terrain_height_micros += _p3.map(|p| p.elapsed().as_micros()).unwrap_or(0);
+                t.terrain_height_micros += _p3.map(|p| p.elapsed()).unwrap_or_default();
             }
             if slope_up < 0.7 {
                 continue;
@@ -243,7 +264,7 @@ pub(super) fn generate_trees(
             let max_s = variant.max_scale as f32;
             let scale = min_s + (max_s - min_s) * scale_roll as f32;
             if let Some(t) = prof.as_mut() {
-                t.variant_scale_micros += _p4.map(|p| p.elapsed().as_micros()).unwrap_or(0);
+                t.variant_scale_micros += _p4.map(|p| p.elapsed()).unwrap_or_default();
             }
 
             if let Some(t) = prof.as_mut() {
@@ -266,6 +287,7 @@ mod tests {
     use crate::terrain::biomes::biome_settings::TerrainSettings;
     use crate::terrain::generation::sampler::WorldSampler;
     use crate::terrain::noise::ValueNoise2;
+    use std::time::Duration;
 
     fn reference_density(x: f64, z: f64, fs: &TerrainSettings) -> f64 {
         let fs = &fs.forest;
@@ -347,6 +369,119 @@ mod tests {
             let tb = prof_b.unwrap();
             assert_eq!(ta.candidates, tb.candidates);
             assert_eq!(ta.accepted, tb.accepted);
+        }
+    }
+
+    /// Reports the default biome density values and computes the expected
+    /// rejection rate from early rejection. With default settings, every
+    /// biome has tree_density = 0.0, so max placement chance = 0.0 and all
+    /// candidates are rejected at the early-rejection step (roll > 0.0).
+    #[test]
+    fn default_biome_density_and_rejection_rate() {
+        let settings = TerrainSettings::default();
+        let fs = &settings.forest;
+
+        // Report per-biome tree density.
+        let tree_densities: Vec<f64> = settings.biomes.iter().map(|b| b.tree_density).collect();
+        let max_tree_density_sum: f64 = tree_densities.iter().sum();
+
+        eprintln!("Default biome tree densities: {:?}", tree_densities);
+        eprintln!(
+            "Forest settings: density={}, coverage={}, trees_enabled={}",
+            fs.density, fs.coverage, fs.trees_enabled
+        );
+        eprintln!(
+            "Max tree density sum (upper bound on placement chance / fd): {}",
+            max_tree_density_sum
+        );
+
+        // With default settings: tree_density = 0.0 for all biomes,
+        // so max_tree_density_sum = 0.0 and fd * 0.0 = 0.0.
+        // roll is in [0,1), so roll > 0.0 is almost always true.
+        // Expected rejection rate at early rejection: ~100%.
+        assert_eq!(max_tree_density_sum, 0.0);
+        assert!(fs.density > 0.0, "forest density should be positive");
+        assert!(fs.trees_enabled, "trees should be enabled by default");
+    }
+
+    /// Verifies that early rejection actually skips expensive biome field
+    /// sampling. With default settings (tree_density = 0.0), every candidate
+    /// should be rejected at the early-rejection step (roll > fd * 0.0 = 0.0),
+    /// so biome_field_micros should be 0.
+    #[test]
+    fn early_rejection_skips_biome_field_sampling() {
+        let settings = TerrainSettings::default();
+        let mut sampler = WorldSampler::new(42, &settings);
+        let mut prof = Some(TreeTimings::default());
+        let _trees = generate_trees(
+            42,
+            -64.0,
+            64.0,
+            -64.0,
+            64.0,
+            &settings,
+            &mut sampler,
+            &mut prof,
+        );
+        let p = prof.unwrap();
+
+        // With default tree_density = 0.0, max_tree_density_sum = 0.0,
+        // so roll > fd * 0.0 = 0.0 for all candidates with roll > 0.
+        // Biome field sampling should never be reached.
+        assert_eq!(
+            p.biome_field_micros,
+            Duration::ZERO,
+            "biome field sampling should be skipped by early rejection with default tree_density=0.0"
+        );
+        assert_eq!(
+            p.accepted, 0,
+            "no trees should be accepted with default tree_density=0.0"
+        );
+        assert!(p.candidates > 0, "should have evaluated candidates");
+    }
+
+    /// Regression test: early rejection must not change tree outputs.
+    /// Compares generate_trees (with early rejection) against a reference
+    /// implementation that computes roll after biome field sampling
+    /// (no early rejection). Outputs must be identical.
+    #[test]
+    fn early_rejection_matches_reference_without_early_rejection() {
+        for &seed in &[0u32, 1, 42, 999, 12345] {
+            for density in &[0.0, 0.25, 0.5, 1.0] {
+                let mut settings = TerrainSettings::default();
+                settings.forest.density = *density;
+                // Enable trees in the default biome for non-zero density tests.
+                if *density > 0.0 {
+                    settings.biomes[0].tree_density = 0.5;
+                }
+                let mut a = WorldSampler::new(seed, &settings);
+                let mut b = WorldSampler::new(seed, &settings);
+                let mut prof = Some(TreeTimings::default());
+                let new_trees =
+                    generate_trees(seed, -64.0, 64.0, -64.0, 64.0, &settings, &mut a, &mut prof);
+                let ref_trees = super::generate_trees_reference(
+                    seed, -64.0, 64.0, -64.0, 64.0, &settings, &mut b,
+                );
+                assert_eq!(
+                    new_trees.len(),
+                    ref_trees.len(),
+                    "count mismatch seed={seed} density={density}"
+                );
+                for (x, y) in new_trees.iter().zip(ref_trees.iter()) {
+                    assert_eq!(
+                        x.position, y.position,
+                        "pos mismatch seed={seed} density={density}"
+                    );
+                    assert_eq!(
+                        x.tree_type, y.tree_type,
+                        "type mismatch seed={seed} density={density}"
+                    );
+                    assert_eq!(
+                        x.scale, y.scale,
+                        "scale mismatch seed={seed} density={density}"
+                    );
+                }
+            }
         }
     }
 }
@@ -522,4 +657,142 @@ mod order_tests {
             }
         }
     }
+}
+
+/// Reference implementation of generate_trees WITHOUT early rejection.
+/// Computes roll after biome field sampling (old behavior). Used to verify
+/// that early rejection produces identical results.
+#[cfg(test)]
+fn generate_trees_reference(
+    seed: u32,
+    min_x: f64,
+    max_x: f64,
+    min_z: f64,
+    max_z: f64,
+    settings: &TerrainSettings,
+    sampler: &mut WorldSampler,
+) -> Vec<TreeInstance> {
+    let mut trees = Vec::new();
+    let fs = &settings.forest;
+    if !fs.trees_enabled {
+        return trees;
+    }
+    let spacing = fs.min_spacing.clamp(1.0, 64.0) as f64;
+    let water_level = settings.water.water_level;
+    let num_variants = fs.variants.len().max(1);
+    let forest_seed = if fs.forest_seed == 0 {
+        1
+    } else {
+        fs.forest_seed
+    };
+    let patch_noise = ValueNoise2::new(forest_seed);
+    let clearing_noise = ValueNoise2::new(forest_seed.wrapping_add(97));
+    let mut variant_weights = vec![0.0_f64; num_variants];
+    let start_ix = (min_x / spacing).floor() as i64;
+    let end_ix = (max_x / spacing).ceil() as i64;
+    let start_iz = (min_z / spacing).floor() as i64;
+    let end_iz = (max_z / spacing).ceil() as i64;
+
+    for ix in start_ix..=end_ix {
+        for iz in start_iz..=end_iz {
+            let cell_seed = seed
+                .wrapping_mul(374_761_393)
+                .wrapping_add(ix as u32)
+                .wrapping_mul(668_265_263)
+                .wrapping_add(iz as u32);
+            let ox = (hash_f64(cell_seed, ix as i32, iz as i32) - 0.5) * spacing * 0.8;
+            let oz =
+                (hash_f64(cell_seed.wrapping_add(1), ix as i32, iz as i32) - 0.5) * spacing * 0.8;
+            let world_x = ix as f64 * spacing + spacing * 0.5 + ox;
+            let world_z = iz as f64 * spacing + spacing * 0.5 + oz;
+            if world_x < min_x || world_x > max_x || world_z < min_z || world_z > max_z {
+                continue;
+            }
+
+            let fd = forest_density(world_x, world_z, fs, &patch_noise, &clearing_noise);
+            if fd <= 0.0 {
+                continue;
+            }
+
+            // Biome field sampling happens BEFORE roll (no early rejection).
+            let fields = sampler.fields(world_x, world_z, settings);
+            sampler.prepare_weights(settings, fields);
+
+            let mut placement_chance = 0.0_f64;
+            for w in variant_weights.iter_mut() {
+                *w = 0.0;
+            }
+            for (biome, &w) in settings.biomes.iter().zip(sampler.weights.iter()) {
+                if w <= 0.0 || !biome.enabled {
+                    continue;
+                }
+                let bw = w * biome.tree_density * fd;
+                placement_chance += bw;
+                for (i, v) in fs.variants.iter().enumerate() {
+                    variant_weights[i] += bw * v.spawn_weight.max(0.0);
+                }
+            }
+
+            // Roll computed AFTER biome field sampling.
+            let roll = hash_f64(
+                seed,
+                (world_x as i32).wrapping_mul(1000),
+                (world_z as i32).wrapping_mul(1000),
+            );
+            if placement_chance <= 0.0 || roll > placement_chance {
+                continue;
+            }
+
+            let height = sampler.height(world_x, world_z, settings) as f32;
+            if height < water_level as f32 {
+                continue;
+            }
+            let eps = 1.0_f64;
+            let h_px = sampler.height(world_x + eps, world_z, settings);
+            let h_mx = sampler.height(world_x - eps, world_z, settings);
+            let h_pz = sampler.height(world_x, world_z + eps, settings);
+            let h_mz = sampler.height(world_x, world_z - eps, settings);
+            let dx = (h_px - h_mx) / (2.0 * eps);
+            let dz = (h_pz - h_mz) / (2.0 * eps);
+            let slope_up = 1.0 / (1.0 + dx * dx + dz * dz).sqrt();
+            if slope_up < 0.7 {
+                continue;
+            }
+
+            let type_roll = hash_f64(
+                seed.wrapping_add(1),
+                (world_x as i32).wrapping_mul(1000),
+                (world_z as i32).wrapping_mul(1000),
+            );
+            let type_total: f64 = variant_weights.iter().sum();
+            let mut tree_type: u8 = 0;
+            if type_total > 0.0 {
+                let r = type_roll * type_total;
+                let mut acc = 0.0;
+                for (i, &w) in variant_weights.iter().enumerate() {
+                    acc += w;
+                    if r < acc {
+                        tree_type = i as u8;
+                        break;
+                    }
+                    tree_type = (num_variants - 1) as u8;
+                }
+            }
+            let scale_roll = hash_f64(
+                seed.wrapping_add(2),
+                (world_x as i32).wrapping_mul(1000),
+                (world_z as i32).wrapping_mul(1000),
+            );
+            let variant = &fs.variants[tree_type as usize % num_variants];
+            let min_s = variant.min_scale as f32;
+            let max_s = variant.max_scale as f32;
+            let scale = min_s + (max_s - min_s) * scale_roll as f32;
+            trees.push(TreeInstance {
+                position: [world_x as f32, height, world_z as f32],
+                tree_type,
+                scale,
+            });
+        }
+    }
+    trees
 }

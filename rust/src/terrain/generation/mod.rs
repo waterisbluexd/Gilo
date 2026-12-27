@@ -98,11 +98,11 @@ pub fn generate_with_config(
         );
         timings.tree_placement_micros = t_started.elapsed().as_micros();
         let tree_prof = tree_prof.unwrap_or_default();
-        let tree_forest_density_micros = tree_prof.forest_density_micros;
-        let tree_biome_field_micros = tree_prof.biome_field_micros;
-        let tree_placement_prob_micros = tree_prof.placement_prob_micros;
-        let tree_terrain_height_micros = tree_prof.terrain_height_micros;
-        let tree_variant_scale_micros = tree_prof.variant_scale_micros;
+        let tree_forest_density_micros = tree_prof.forest_density_micros.as_micros();
+        let tree_biome_field_micros = tree_prof.biome_field_micros.as_micros();
+        let tree_placement_prob_micros = tree_prof.placement_prob_micros.as_micros();
+        let tree_terrain_height_micros = tree_prof.terrain_height_micros.as_micros();
+        let tree_variant_scale_micros = tree_prof.variant_scale_micros.as_micros();
         let tree_candidates = tree_prof.candidates;
         let tree_accepted = tree_prof.accepted;
         let tree_underwater_rejected = tree_prof.underwater_rejected;
@@ -298,11 +298,11 @@ pub fn generate_with_config(
             &mut tree_prof,
         );
         let tree_prof = TreeTimings::default();
-        let tree_forest_density_micros = tree_prof.forest_density_micros;
-        let tree_biome_field_micros = tree_prof.biome_field_micros;
-        let tree_placement_prob_micros = tree_prof.placement_prob_micros;
-        let tree_terrain_height_micros = tree_prof.terrain_height_micros;
-        let tree_variant_scale_micros = tree_prof.variant_scale_micros;
+        let tree_forest_density_micros = tree_prof.forest_density_micros.as_micros();
+        let tree_biome_field_micros = tree_prof.biome_field_micros.as_micros();
+        let tree_placement_prob_micros = tree_prof.placement_prob_micros.as_micros();
+        let tree_terrain_height_micros = tree_prof.terrain_height_micros.as_micros();
+        let tree_variant_scale_micros = tree_prof.variant_scale_micros.as_micros();
         let tree_candidates = tree_prof.candidates;
         let tree_accepted = tree_prof.accepted;
         let tree_underwater_rejected = tree_prof.underwater_rejected;

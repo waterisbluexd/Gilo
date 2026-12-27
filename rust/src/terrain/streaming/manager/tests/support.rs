@@ -1,10 +1,10 @@
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
 
+use crate::terrain::generation::StageTimings;
 use crate::terrain::streaming::manager::jobs::ChunkWorkers;
 use crate::terrain::water::pond_mesh::PondMeshData;
 use crate::terrain::workers::{ChunkCoord, GenerationJob, GenerationResult};
-use crate::terrain::generation::StageTimings;
 
 /// A stub worker pool for testing.
 ///
