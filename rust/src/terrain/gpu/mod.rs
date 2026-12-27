@@ -40,7 +40,7 @@ pub mod compute;
 ///
 /// The CPU terrain generation pipeline remains unchanged and is the
 /// authoritative reference implementation.
-use godot::builtin::PackedByteArray;
+use godot::builtin::{PackedByteArray, VarDictionary};
 use godot::classes::Node3D;
 use godot::prelude::*;
 
@@ -512,8 +512,8 @@ impl GpuTerrainTest {
         )
     }
 
-    /// Benchmark CPU terrain generation time across multiple iterations.
-    /// Returns formatted benchmark results as a string.
+    /// Benchmark CPU padded-height and curvature generation.
+    /// Returns structured timing results in milliseconds.
     /// biome_type: 0 = FlatMeadow, 1 = RollingHills, 2 = Blended.
     /// pond_enabled: whether pond carving is active.
     /// iteration_count: number of timed iterations (after warmup).
@@ -528,8 +528,9 @@ impl GpuTerrainTest {
         pond_enabled: bool,
         resolution: i32,
         iteration_count: i32,
-    ) -> Variant {
-        use crate::terrain::generation::{ChunkConfig, generate_with_config};
+    ) -> VarDictionary {
+        use crate::terrain::generation::ChunkConfig;
+        use std::hint::black_box;
         use std::time::Instant;
 
         let settings = build_custom_settings(seed as u32, cx, cz, biome_type, pond_enabled);
@@ -539,9 +540,14 @@ impl GpuTerrainTest {
         };
 
         // Warmup iterations (not timed).
-        let warmup = iteration_count.min(3);
-        for _ in 0..warmup {
-            generate_with_config(seed as u32, cx, cz, &settings, config, false);
+        for _ in 0..5 {
+            black_box(generate_cpu_height_curvature(
+                seed as u32,
+                cx,
+                cz,
+                &settings,
+                config,
+            ));
         }
 
         // Timed iterations.
@@ -552,7 +558,13 @@ impl GpuTerrainTest {
 
         for _ in 0..count {
             let start = Instant::now();
-            generate_with_config(seed as u32, cx, cz, &settings, config, false);
+            black_box(generate_cpu_height_curvature(
+                seed as u32,
+                cx,
+                cz,
+                &settings,
+                config,
+            ));
             let elapsed = start.elapsed().as_secs_f64() * 1000.0;
             min_time = min_time.min(elapsed);
             max_time = max_time.max(elapsed);
@@ -560,12 +572,13 @@ impl GpuTerrainTest {
         }
 
         let avg_time = total_time / count as f64;
-
-        Variant::from(format!(
-            "CPU Benchmark: iter={} resolution={} seed={} biome={} pond={} \
-             avg={:.3}ms min={:.3}ms max={:.3}ms",
-            count, resolution, seed, biome_type, pond_enabled, avg_time, min_time, max_time
-        ))
+        let mut result = VarDictionary::new();
+        result.set("iterations", count as i64);
+        result.set("warmup_iterations", 5_i64);
+        result.set("avg_ms", avg_time);
+        result.set("min_ms", min_time);
+        result.set("max_ms", max_time);
+        result
     }
 
     /// No-op init (GPU resources are created from GDScript).
@@ -578,6 +591,50 @@ impl GpuTerrainTest {
     /// No-op free (GPU resources are freed from GDScript).
     #[func]
     pub fn free_gpu(&mut self) {}
+}
+
+fn generate_cpu_height_curvature(
+    seed: u32,
+    cx: i32,
+    cz: i32,
+    settings: &TerrainSettings,
+    config: crate::terrain::generation::ChunkConfig,
+) -> (Vec<f32>, Vec<f32>) {
+    use crate::terrain::generation::{WorldSampler, edge_curvature_from_grid};
+
+    let config = config.sanitized();
+    let resolution = config.resolution;
+    let side = resolution + 1;
+    let padded_side = side + 4;
+    let spacing = config.size / resolution as f64;
+    let origin_x = cx as f64 * config.size - config.size * 0.5;
+    let origin_z = cz as f64 * config.size - config.size * 0.5;
+    let settings = settings.clone().sanitized();
+    let mut sampler = WorldSampler::new(seed, &settings);
+    let mut padded_heights = vec![0.0_f32; padded_side * padded_side];
+    for row in 0..padded_side {
+        let world_z = origin_z + (row as f64 - 2.0) * spacing;
+        for column in 0..padded_side {
+            let world_x = origin_x + (column as f64 - 2.0) * spacing;
+            padded_heights[row * padded_side + column] =
+                sampler.height(world_x, world_z, &settings) as f32;
+        }
+    }
+
+    let mut curvature = Vec::with_capacity(side * side);
+    for row in 0..side {
+        for column in 0..side {
+            let index = (row + 2) * padded_side + column + 2;
+            curvature.push(edge_curvature_from_grid(
+                &padded_heights,
+                padded_side,
+                index,
+                spacing,
+            ));
+        }
+    }
+
+    (padded_heights, curvature)
 }
 
 /// Convert TerrainSettings to GpuTerrainSettings for a specific chunk.

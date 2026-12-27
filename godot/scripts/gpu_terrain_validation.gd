@@ -305,23 +305,23 @@ func make_uniform(type: RenderingDevice.UniformType, binding: int, id: RID) -> R
 # GPU vs CPU performance benchmarking.
 # Uses existing dispatch infrastructure; all GPU resources freed after each test.
 
-const BENCH_WARMUP := 3
-const BENCH_ITERATIONS := 5
+const BENCH_WARMUP := 5
+const BENCH_ITERATIONS := 30
 
 var bench_results := []
 
 func benchmark_cpu(
 		seed_val: int, cx: int, cz: int, biome_type: int,
-		pond_enabled: bool, resolution: int) -> String:
-	var result: String = str(gpu_test.benchmark_cpu(
+		pond_enabled: bool, resolution: int) -> Dictionary:
+	return gpu_test.benchmark_cpu(
 		seed_val, cx, cz, biome_type, pond_enabled, resolution, BENCH_ITERATIONS
-	))
-	return result
+	)
 
 # Dispatch with timing. Returns (result_string, dispatch_ms, readback_ms, total_ms).
 func timed_dispatch(
 		seed_val: int, cx: int, cz: int, biome_type: int,
 		pond_enabled: bool, resolution: int) -> Array:
+	var total_start := Time.get_ticks_usec()
 	var settings_bytes: PackedByteArray = gpu_test.pack_settings_custom(
 		seed_val, cx, cz, biome_type, pond_enabled, resolution
 	)
@@ -342,33 +342,41 @@ func timed_dispatch(
 	]:
 		var file: RDShaderFile = load(path)
 		if file == null:
+			free_benchmark_resources(resources)
 			return ["ERROR: Could not load " + path, -1, -1, -1]
 		if not file.base_error.is_empty():
+			free_benchmark_resources(resources)
 			return ["ERROR: " + path + ": " + file.base_error, -1, -1, -1]
 		var spirv := file.get_spirv()
 		if spirv.compile_error_compute != "":
 			var compile_error := spirv.compile_error_compute.replace("\n", " ")
+			free_benchmark_resources(resources)
 			return ["ERROR: " + path + ": " + compile_error, -1, -1, -1]
 		var shader := rendering_device.shader_create_from_spirv(spirv)
 		if not shader.is_valid():
+			free_benchmark_resources(resources)
 			return ["ERROR: Shader creation failed: " + path, -1, -1, -1]
 		resources.append(shader)
 		shaders.append(shader)
 		var pipeline := rendering_device.compute_pipeline_create(shader)
 		if not pipeline.is_valid():
+			free_benchmark_resources(resources)
 			return ["ERROR: Pipeline creation failed: " + path, -1, -1, -1]
 		resources.append(pipeline)
 		pipelines.append(pipeline)
 
 	var perm_buffer := rendering_device.storage_buffer_create(perm_bytes.size(), perm_bytes)
 	if not perm_buffer.is_valid():
+		free_benchmark_resources(resources)
 		return ["ERROR: Permutation buffer creation failed", -1, -1, -1]
+	resources.append(perm_buffer)
 	var settings_buffer := rendering_device.uniform_buffer_create(
 		settings_bytes.size(), settings_bytes
 	)
 	if not settings_buffer.is_valid():
+		free_benchmark_resources(resources)
 		return ["ERROR: Settings buffer creation failed", -1, -1, -1]
-	resources.append_array([perm_buffer, settings_buffer])
+	resources.append(settings_buffer)
 
 	var side := resolution + 1
 	var padded_side := side + 4
@@ -393,11 +401,13 @@ func timed_dispatch(
 
 	var height_texture := rendering_device.texture_create(height_format, RDTextureView.new())
 	if not height_texture.is_valid():
+		free_benchmark_resources(resources)
 		return ["ERROR: Height texture creation failed", -1, -1, -1]
 	resources.append(height_texture)
 
 	var curvature_texture := rendering_device.texture_create(curvature_format, RDTextureView.new())
 	if not curvature_texture.is_valid():
+		free_benchmark_resources(resources)
 		return ["ERROR: Curvature texture creation failed", -1, -1, -1]
 	resources.append(curvature_texture)
 
@@ -410,18 +420,20 @@ func timed_dispatch(
 	var height_set := rendering_device.uniform_set_create(
 		[permutation, settings, height_img, curvature_img, shadow_img], shaders[0], 0)
 	if not height_set.is_valid():
+		free_benchmark_resources(resources)
 		return ["ERROR: Height uniform set failed", -1, -1, -1]
 	resources.append(height_set)
 	var curvature_set := rendering_device.uniform_set_create(
 		[settings, height_img, curvature_img], shaders[1], 0)
 	if not curvature_set.is_valid():
+		free_benchmark_resources(resources)
 		return ["ERROR: Curvature uniform set failed", -1, -1, -1]
 	resources.append(curvature_set)
 
 	var height_groups := ceili(padded_side / 8.0)
 	var curv_groups := ceili(side / 8.0)
 
-	var total_start := Time.get_ticks_usec()
+	var dispatch_start := Time.get_ticks_usec()
 	var list := rendering_device.compute_list_begin()
 	rendering_device.compute_list_bind_compute_pipeline(list, pipelines[0])
 	rendering_device.compute_list_bind_uniform_set(list, height_set, 0)
@@ -433,13 +445,18 @@ func timed_dispatch(
 	rendering_device.compute_list_end()
 	rendering_device.submit()
 	rendering_device.sync()
-	var dispatch_ms := (Time.get_ticks_usec() - total_start) / 1000.0
+	var dispatch_ms := (Time.get_ticks_usec() - dispatch_start) / 1000.0
 
 	var readback_start := Time.get_ticks_usec()
 	var padded_height_bytes := rendering_device.texture_get_data(height_texture, 0)
 	var curvature_bytes := rendering_device.texture_get_data(curvature_texture, 0)
 	var readback_ms := (Time.get_ticks_usec() - readback_start) / 1000.0
-	var total_ms := (Time.get_ticks_usec() - total_start) / 1000.0
+	if padded_height_bytes.size() != padded_side * padded_side * 4:
+		free_benchmark_resources(resources)
+		return ["ERROR: Height readback size mismatch", -1, -1, -1]
+	if curvature_bytes.size() != side * side * 4:
+		free_benchmark_resources(resources)
+		return ["ERROR: Curvature readback size mismatch", -1, -1, -1]
 
 	# Extract interior vertices from padded height output.
 	var interior_height_bytes := PackedByteArray()
@@ -451,19 +468,22 @@ func timed_dispatch(
 			for b in range(4):
 				interior_height_bytes[dst_idx * 4 + b] = padded_height_bytes[src_idx * 4 + b]
 
+	free_benchmark_resources(resources)
+	var total_ms := (Time.get_ticks_usec() - total_start) / 1000.0
 	var height_result: String = gpu_test.compare_heights(
 		seed_val, cx, cz, biome_type, pond_enabled, resolution, interior_height_bytes
 	)
 	var curvature_text: String = gpu_test.compare_curvature_edges(
 		seed_val, cx, cz, biome_type, pond_enabled, resolution, curvature_bytes
 	)
-
 	var result := height_result + "\n" + curvature_text
+
+	return [result, dispatch_ms, readback_ms, total_ms]
+
+func free_benchmark_resources(resources: Array[RID]) -> void:
 	for i in range(resources.size() - 1, -1, -1):
 		if resources[i].is_valid():
 			rendering_device.free_rid(resources[i])
-
-	return [result, dispatch_ms, readback_ms, total_ms]
 
 func _run_bench_case(
 		name: String, seed_val: int, cx: int, cz: int, biome_type: int,
@@ -490,19 +510,33 @@ func _run_bench_case(
 		"gpu_total_max": 0.0,
 	}
 
-	var cpu_text := benchmark_cpu(seed_val, cx, cz, biome_type, pond_enabled, resolution)
-	# Parse CPU benchmark: "CPU Benchmark: iter=N resolution=R seed=S ... avg=Xms min=Yms max=Zms"
-	var cpu_parts := cpu_text.split(" ")
-	if cpu_parts.size() < 9 or not cpu_text.begins_with("CPU Benchmark:"):
-		bench["error"] = "Invalid CPU benchmark result: " + cpu_text
+	var cpu_result := benchmark_cpu(seed_val, cx, cz, biome_type, pond_enabled, resolution)
+	if not cpu_result.has_all([
+		"avg_ms", "min_ms", "max_ms", "iterations", "warmup_iterations"
+	]):
+		bench["error"] = "CPU benchmark returned incomplete timing data"
 		return bench
-	bench["cpu_avg"] = float(cpu_parts[6].trim_prefix("avg=").trim_suffix("ms"))
-	bench["cpu_min"] = float(cpu_parts[7].trim_prefix("min=").trim_suffix("ms"))
-	bench["cpu_max"] = float(cpu_parts[8].trim_prefix("max=").trim_suffix("ms"))
+	if int(cpu_result["iterations"]) != BENCH_ITERATIONS \
+			or int(cpu_result["warmup_iterations"]) != BENCH_WARMUP:
+		bench["error"] = "CPU benchmark iteration counts do not match configuration"
+		return bench
+	bench["cpu_avg"] = float(cpu_result["avg_ms"])
+	bench["cpu_min"] = float(cpu_result["min_ms"])
+	bench["cpu_max"] = float(cpu_result["max_ms"])
+	if not _valid_timings([
+		bench["cpu_avg"], bench["cpu_min"], bench["cpu_max"]
+	]):
+		bench["error"] = "CPU benchmark returned invalid timing values"
+		return bench
 
 	# Warmup (not timed).
 	for warmup_iteration in range(BENCH_WARMUP):
-		var warmup_result := timed_dispatch(seed_val, cx, cz, biome_type, pond_enabled, resolution)
+		var warmup_result := timed_dispatch(
+			seed_val, cx, cz, biome_type, pond_enabled, resolution
+		)
+		if warmup_result.size() < 4 or str(warmup_result[0]).begins_with("ERROR:"):
+			bench["error"] = warmup_result[0]
+			return bench
 
 	var disp_sum := 0.0
 	var read_sum := 0.0
@@ -515,13 +549,18 @@ func _run_bench_case(
 	var total_max := 0.0
 
 	for iteration in range(BENCH_ITERATIONS):
-		var r := timed_dispatch(seed_val, cx, cz, biome_type, pond_enabled, resolution)
+		var r := timed_dispatch(
+			seed_val, cx, cz, biome_type, pond_enabled, resolution
+		)
 		if r.size() < 4 or str(r[0]).begins_with("ERROR:"):
 			bench["error"] = r[0]
 			return bench
 		var disp := float(r[1])
 		var read := float(r[2])
 		var total := float(r[3])
+		if not _valid_timings([disp, read, total]):
+			bench["error"] = "GPU benchmark returned invalid timing values"
+			return bench
 		disp_sum += disp
 		read_sum += read
 		total_sum += total
@@ -544,6 +583,13 @@ func _run_bench_case(
 	bench["gpu_total_max"] = total_max
 
 	return bench
+
+func _valid_timings(values: Array) -> bool:
+	for value in values:
+		var timing := float(value)
+		if not is_finite(timing) or timing <= 0.0:
+			return false
+	return true
 
 func print_bench(bench: Dictionary):
 	print("=== %s ===" % bench["name"])
@@ -568,9 +614,12 @@ func print_bench(bench: Dictionary):
 	])
 	var speedup: float = (
 		bench["cpu_avg"] / bench["gpu_total_avg"]
-		if bench["gpu_total_avg"] > 0 else 0.0
+		if bench["gpu_total_avg"] > 0.0 else NAN
 	)
-	print("  Speedup (CPU/GPU total): %.2fx" % speedup)
+	if is_finite(speedup) and speedup > 0.0:
+		print("  Speedup (CPU/GPU end-to-end): %.2fx" % speedup)
+	else:
+		print("  Speedup: invalid timing")
 
 func _run_benchmark():
 	print("=== GPU vs CPU Performance Benchmark ===")
@@ -596,11 +645,11 @@ func _run_benchmark():
 		bench_results.append(bench)
 		print_bench(bench)
 
-	# Batched generation tests (4, 16, 64 chunks at same coords).
-	print("=== Batched Generation Benchmark ===")
+	# Sequential chunk groups; each chunk gets an independent GPU dispatch.
+	print("=== Sequential Multi-Chunk Benchmark (separate GPU dispatch per chunk) ===")
 	var batch_sizes := [4, 16, 64]
 	for batch_size in batch_sizes:
-		var batch_name := "Batch %d chunks 64x64 origin" % batch_size
+		var batch_name := "Sequential chunk 64x64"
 		var batch_cpu_sum := 0.0
 		var batch_disp_sum := 0.0
 		var batch_read_sum := 0.0
@@ -612,7 +661,10 @@ func _run_benchmark():
 			var cz := (i / 4) * 10
 			var bench := _run_bench_case(batch_name, 42, cx, cz, 0, true, 64)
 			bench_results.append(bench)
-			if not bench.has("error"):
+			if not bench.has("error") and _valid_timings([
+				bench["cpu_avg"], bench["gpu_dispatch_avg"],
+				bench["gpu_readback_avg"], bench["gpu_total_avg"]
+			]):
 				batch_cpu_sum += bench["cpu_avg"]
 				batch_disp_sum += bench["gpu_dispatch_avg"]
 				batch_read_sum += bench["gpu_readback_avg"]
@@ -623,14 +675,18 @@ func _run_benchmark():
 			var count := float(batch_count)
 			var batch_speedup: float = (
 				(batch_cpu_sum / count) / (batch_total_sum / count)
-				if batch_total_sum / count > 0 else 0.0
+				if batch_total_sum / count > 0.0 else NAN
 			)
-			print("Batch %d: CPU avg=%8.3f ms  GPU total avg=%8.3f ms  Speedup=%.2fx" % [
+			print("Sequential %d/%d chunks: CPU avg=%8.3f ms/chunk  GPU end-to-end avg=%8.3f ms/chunk" % [
+				batch_count,
 				batch_size,
 				batch_cpu_sum / count,
-				batch_total_sum / count,
-				batch_speedup
+				batch_total_sum / count
 			])
+			if is_finite(batch_speedup) and batch_speedup > 0.0:
+				print("  Speedup: %.2fx" % batch_speedup)
+			else:
+				print("  Speedup: invalid timing")
 
 	var bad := 0
 	for bench in bench_results:
