@@ -152,8 +152,8 @@ pub fn apply_result(
 
 /// Record worker timing for profiled results.
 ///
-/// Only records when `profiled` is true, matching the condition under which
-/// workers measure their execution time.
+/// Caller is responsible for checking `profiled` and `pond_only` before
+/// calling; this function always records the provided values.
 pub fn record_worker_timing(
     generation_profile: &mut ProfileCounter,
     mesh_data_profile: &mut ProfileCounter,
@@ -161,11 +161,8 @@ pub fn record_worker_timing(
     generation_micros: u128,
     mesh_data_micros: u128,
     pond_micros: u128,
-    profiled: bool,
 ) {
-    if profiled {
-        generation_profile.record(generation_micros);
-        mesh_data_profile.record(mesh_data_micros);
-        pond_profile.record(pond_micros);
-    }
+    generation_profile.record(generation_micros);
+    mesh_data_profile.record(mesh_data_micros);
+    pond_profile.record(pond_micros);
 }

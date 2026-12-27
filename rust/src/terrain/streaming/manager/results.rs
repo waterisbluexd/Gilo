@@ -22,6 +22,7 @@ impl GiloChunkManager {
         let mesh_data_micros = result.mesh_data_micros;
         let pond_micros = result.pond_micros;
         let profiled = result.profiled;
+        let pond_only = result.pond_only;
         let stage_timings = result.mesh.as_ref().map(|m| m.stage_timings.clone());
         let tree_timing = result.mesh.as_ref().map(|m| {
             (
@@ -30,6 +31,9 @@ impl GiloChunkManager {
                 m.tree_placement_prob_micros,
                 m.tree_terrain_height_micros,
                 m.tree_variant_scale_micros,
+                m.tree_loop_total_micros,
+                m.tree_hashing_early_reject_micros,
+                m.tree_unaccounted_micros,
                 m.tree_candidates,
                 m.tree_accepted,
                 m.tree_underwater_rejected,
@@ -41,10 +45,13 @@ impl GiloChunkManager {
             tree_placement_prob_micros,
             tree_terrain_height_micros,
             tree_variant_scale_micros,
+            tree_loop_total_micros,
+            tree_hashing_early_reject_micros,
+            tree_unaccounted_micros,
             tree_candidates,
             tree_accepted,
             tree_underwater_rejected,
-        ) = tree_timing.unwrap_or((0, 0, 0, 0, 0, 0, 0, 0));
+        ) = tree_timing.unwrap_or((0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0));
 
         let coord_x = result.coord.x;
         let coord_z = result.coord.z;
@@ -57,17 +64,18 @@ impl GiloChunkManager {
             &ctx,
         );
 
-        // Record worker timing for profiled results
-        crate::terrain::streaming::manager::results_free::record_worker_timing(
-            &mut self.generation_profile,
-            &mut self.mesh_data_profile,
-            &mut self.generation_pond_profile,
-            generation_micros,
-            mesh_data_micros,
-            pond_micros,
-            profiled,
-        );
-        if profiled {
+        // Record worker timing for profiled results. Skip pond-only jobs:
+        // they do not run terrain or tree generation, so recording their
+        // (zero) timings would skew the profile averages.
+        if profiled && !pond_only {
+            crate::terrain::streaming::manager::results_free::record_worker_timing(
+                &mut self.generation_profile,
+                &mut self.mesh_data_profile,
+                &mut self.generation_pond_profile,
+                generation_micros,
+                mesh_data_micros,
+                pond_micros,
+            );
             if let Some(st) = &stage_timings {
                 self.generation_height_profile.record(st.height_micros);
                 self.generation_normals_profile.record(st.normals_micros);
@@ -91,6 +99,11 @@ impl GiloChunkManager {
                 .record(tree_terrain_height_micros);
             self.tree_variant_scale_profile
                 .record(tree_variant_scale_micros);
+            self.tree_loop_total_profile.record(tree_loop_total_micros);
+            self.tree_hashing_early_reject_profile
+                .record(tree_hashing_early_reject_micros);
+            self.tree_unaccounted_profile
+                .record(tree_unaccounted_micros);
             self.tree_candidates_count.record(tree_candidates as u128);
             self.tree_accepted_count.record(tree_accepted as u128);
             self.tree_underwater_rejected_count

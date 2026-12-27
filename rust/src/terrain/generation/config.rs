@@ -66,6 +66,9 @@ pub struct TerrainData {
     pub tree_placement_prob_micros: u128,
     pub tree_terrain_height_micros: u128,
     pub tree_variant_scale_micros: u128,
+    pub tree_loop_total_micros: u128,
+    pub tree_hashing_early_reject_micros: u128,
+    pub tree_unaccounted_micros: u128,
     pub tree_candidates: u64,
     pub tree_accepted: u64,
     pub tree_underwater_rejected: u64,
@@ -98,6 +101,9 @@ pub struct StageTimings {
     pub curvature_micros: u128,
     pub shadow_grid_micros: u128,
     pub tree_placement_micros: u128,
+    pub tree_loop_total_micros: u128,
+    pub tree_hashing_early_reject_micros: u128,
+    pub tree_unaccounted_micros: u128,
     pub tree_shadow_micros: u128,
     pub surface_appearance_micros: u128,
     pub pond_generation_micros: u128,
@@ -113,6 +119,9 @@ impl StageTimings {
             + self.curvature_micros
             + self.shadow_grid_micros
             + self.tree_placement_micros
+            + self.tree_loop_total_micros
+            + self.tree_hashing_early_reject_micros
+            + self.tree_unaccounted_micros
             + self.tree_shadow_micros
             + self.surface_appearance_micros
             + self.pond_generation_micros

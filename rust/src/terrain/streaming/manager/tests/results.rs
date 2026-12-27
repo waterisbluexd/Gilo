@@ -181,6 +181,9 @@ fn test_mesh() -> crate::terrain::mesh::MeshData {
         tree_placement_prob_micros: 0,
         tree_terrain_height_micros: 0,
         tree_variant_scale_micros: 0,
+        tree_loop_total_micros: 0,
+        tree_hashing_early_reject_micros: 0,
+        tree_unaccounted_micros: 0,
         tree_candidates: 0,
         tree_accepted: 0,
         tree_underwater_rejected: 0,
@@ -195,21 +198,7 @@ fn record_worker_timing_records_profiled_results() {
     let mut mesh_profile = ProfileCounter::default();
     let mut pond_profile = ProfileCounter::default();
 
-    // Non-profiled result: nothing recorded
-    record_worker_timing(
-        &mut gen_profile,
-        &mut mesh_profile,
-        &mut pond_profile,
-        1500,
-        300,
-        0,
-        false,
-    );
-    assert_eq!(gen_profile.average_millis(), 0.0);
-    assert_eq!(mesh_profile.average_millis(), 0.0);
-    assert_eq!(pond_profile.average_millis(), 0.0);
-
-    // Profiled result: recorded
+    // Result: recorded
     record_worker_timing(
         &mut gen_profile,
         &mut mesh_profile,
@@ -217,13 +206,12 @@ fn record_worker_timing_records_profiled_results() {
         1500,
         300,
         50,
-        true,
     );
     assert!((gen_profile.average_millis() - 1.5).abs() < f64::EPSILON);
     assert!((mesh_profile.average_millis() - 0.3).abs() < f64::EPSILON);
     assert!((pond_profile.average_millis() - 0.05).abs() < f64::EPSILON);
 
-    // Another profiled result: average accumulates
+    // Another result: average accumulates
     record_worker_timing(
         &mut gen_profile,
         &mut mesh_profile,
@@ -231,7 +219,6 @@ fn record_worker_timing_records_profiled_results() {
         500,
         100,
         25,
-        true,
     );
     assert!((gen_profile.average_millis() - 1.0).abs() < f64::EPSILON); // (1500+500)/2 = 1000ms = 1.0s
     assert!((mesh_profile.average_millis() - 0.2).abs() < f64::EPSILON); // (300+100)/2 = 200ms = 0.2s

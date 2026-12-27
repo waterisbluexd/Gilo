@@ -132,6 +132,9 @@ pub struct GiloChunkManager {
     tree_placement_prob_profile: ProfileCounter,
     tree_terrain_height_profile: ProfileCounter,
     tree_variant_scale_profile: ProfileCounter,
+    tree_loop_total_profile: ProfileCounter,
+    tree_hashing_early_reject_profile: ProfileCounter,
+    tree_unaccounted_profile: ProfileCounter,
     tree_candidates_count: ProfileCounter,
     tree_accepted_count: ProfileCounter,
     tree_underwater_rejected_count: ProfileCounter,
@@ -237,6 +240,9 @@ impl INode3D for GiloChunkManager {
             tree_placement_prob_profile: ProfileCounter::default(),
             tree_terrain_height_profile: ProfileCounter::default(),
             tree_variant_scale_profile: ProfileCounter::default(),
+            tree_loop_total_profile: ProfileCounter::default(),
+            tree_hashing_early_reject_profile: ProfileCounter::default(),
+            tree_unaccounted_profile: ProfileCounter::default(),
             tree_candidates_count: ProfileCounter::default(),
             tree_accepted_count: ProfileCounter::default(),
             tree_underwater_rejected_count: ProfileCounter::default(),
@@ -382,6 +388,18 @@ impl GiloChunkManager {
             &(self.tree_variant_scale_profile.average_millis()).to_variant(),
         );
         stats.set(
+            "tree_loop_total_average_ms",
+            &(self.tree_loop_total_profile.average_millis()).to_variant(),
+        );
+        stats.set(
+            "tree_hashing_early_reject_average_ms",
+            &(self.tree_hashing_early_reject_profile.average_millis()).to_variant(),
+        );
+        stats.set(
+            "tree_unaccounted_average_ms",
+            &(self.tree_unaccounted_profile.average_millis()).to_variant(),
+        );
+        stats.set(
             "tree_candidates_average",
             &(self.tree_candidates_count.average_value()).to_variant(),
         );
@@ -412,6 +430,30 @@ impl GiloChunkManager {
         stats.set(
             "tree_variant_scale_maximum_ms",
             &(self.tree_variant_scale_profile.maximum_millis()).to_variant(),
+        );
+        stats.set(
+            "tree_loop_total_average_ms",
+            &(self.tree_loop_total_profile.average_millis()).to_variant(),
+        );
+        stats.set(
+            "tree_loop_total_maximum_ms",
+            &(self.tree_loop_total_profile.maximum_millis()).to_variant(),
+        );
+        stats.set(
+            "tree_hashing_early_reject_average_ms",
+            &(self.tree_hashing_early_reject_profile.average_millis()).to_variant(),
+        );
+        stats.set(
+            "tree_hashing_early_reject_maximum_ms",
+            &(self.tree_hashing_early_reject_profile.maximum_millis()).to_variant(),
+        );
+        stats.set(
+            "tree_unaccounted_average_ms",
+            &(self.tree_unaccounted_profile.average_millis()).to_variant(),
+        );
+        stats.set(
+            "tree_unaccounted_maximum_ms",
+            &(self.tree_unaccounted_profile.maximum_millis()).to_variant(),
         );
         stats.set(
             "generation_maximum_ms",

@@ -103,6 +103,9 @@ pub fn generate_with_config(
         let tree_placement_prob_micros = tree_prof.placement_prob_micros.as_micros();
         let tree_terrain_height_micros = tree_prof.terrain_height_micros.as_micros();
         let tree_variant_scale_micros = tree_prof.variant_scale_micros.as_micros();
+        let tree_loop_total_micros = tree_prof.loop_total.as_micros();
+        let tree_hashing_early_reject_micros = tree_prof.hashing_early_reject.as_micros();
+        let tree_unaccounted_micros = tree_prof.unaccounted.as_micros();
         let tree_candidates = tree_prof.candidates;
         let tree_accepted = tree_prof.accepted;
         let tree_underwater_rejected = tree_prof.underwater_rejected;
@@ -245,6 +248,9 @@ pub fn generate_with_config(
             tree_placement_prob_micros,
             tree_terrain_height_micros,
             tree_variant_scale_micros,
+            tree_loop_total_micros,
+            tree_hashing_early_reject_micros,
+            tree_unaccounted_micros,
             tree_candidates,
             tree_accepted,
             tree_underwater_rejected,
@@ -303,6 +309,9 @@ pub fn generate_with_config(
         let tree_placement_prob_micros = tree_prof.placement_prob_micros.as_micros();
         let tree_terrain_height_micros = tree_prof.terrain_height_micros.as_micros();
         let tree_variant_scale_micros = tree_prof.variant_scale_micros.as_micros();
+        let tree_loop_total_micros = tree_prof.loop_total.as_micros();
+        let tree_hashing_early_reject_micros = tree_prof.hashing_early_reject.as_micros();
+        let tree_unaccounted_micros = tree_prof.unaccounted.as_micros();
         let tree_candidates = tree_prof.candidates;
         let tree_accepted = tree_prof.accepted;
         let tree_underwater_rejected = tree_prof.underwater_rejected;
@@ -431,6 +440,9 @@ pub fn generate_with_config(
             tree_placement_prob_micros,
             tree_terrain_height_micros,
             tree_variant_scale_micros,
+            tree_loop_total_micros,
+            tree_hashing_early_reject_micros,
+            tree_unaccounted_micros,
             tree_candidates,
             tree_accepted,
             tree_underwater_rejected,
