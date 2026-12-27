@@ -15,6 +15,7 @@ fn hash_f64(seed: u32, a: i32, b: i32) -> f64 {
 
 #[derive(Default)]
 pub struct TreeTimings {
+    pub patch_noise_micros: Duration,
     pub forest_density_micros: Duration,
     pub biome_field_micros: Duration,
     pub placement_prob_micros: Duration,
@@ -46,19 +47,18 @@ fn patch_smoothstep_value(x: f64, z: f64, fs: &ForestSettings, patch_noise: &Val
     smoothstep(threshold - edge, threshold + edge, patch_value)
 }
 
-/// Forest density at a world position. Returns 0.0 for empty meadow,
-/// higher values for denser forest. Deterministic from forest settings.
+/// Forest density at a world position, given a pre-computed patch smoothstep value.
+/// Returns 0.0 for empty meadow, higher values for denser forest. Deterministic from forest settings.
 fn forest_density(
     x: f64,
     z: f64,
     fs: &ForestSettings,
-    patch_noise: &ValueNoise2,
+    patch_sp: f64,
     clearing_noise: &ValueNoise2,
 ) -> f64 {
-    let patch_size = fs.patch_size.max(1.0);
-    let patch_smoothstep = patch_smoothstep_value(x, z, fs, patch_noise);
-    let mut d = patch_smoothstep;
+    let mut d = patch_sp;
     // Clearings: second noise removes chunks inside forests.
+    let patch_size = fs.patch_size.max(1.0);
     let clearing_value = clearing_noise.fbm(x / (patch_size * 0.35), z / (patch_size * 0.35));
     let clearing = smoothstep(1.0 - fs.clearing_frequency, 1.0, clearing_value);
     d *= 1.0 - clearing * fs.clearing_frequency.clamp(0.0, 1.0);
@@ -170,20 +170,29 @@ pub(super) fn generate_trees(
                 continue;
             }
 
-            // Step 2b: compute patch noise, tighten the bound.
+            // Step 2b: compute patch noise once, tighten the bound.
+            let h_patch = if prof.is_some() {
+                Some(Instant::now())
+            } else {
+                None
+            };
             let patch_sp = patch_smoothstep_value(world_x, world_z, fs, &patch_noise);
+            if let Some(t) = prof.as_mut() {
+                t.patch_noise_micros += h_patch.map(|p| p.elapsed()).unwrap_or_default();
+            }
             let patch_bound = patch_sp * density_mult * max_d;
             if roll > patch_bound {
                 continue;
             }
 
             // Step 2c: compute clearing noise and full density, then reject.
+            // Pass the pre-computed patch_sp to avoid recomputing patch noise.
             let h_fd = if prof.is_some() {
                 Some(Instant::now())
             } else {
                 None
             };
-            let fd = forest_density(world_x, world_z, fs, &patch_noise, &clearing_noise);
+            let fd = forest_density(world_x, world_z, fs, patch_sp, &clearing_noise);
             if let Some(t) = prof.as_mut() {
                 t.forest_density_micros += h_fd.map(|p| p.elapsed()).unwrap_or_default();
             }
@@ -315,7 +324,8 @@ pub(super) fn generate_trees(
 
     if let Some(t) = prof.as_mut() {
         let loop_total = loop_started.map(|p| p.elapsed()).unwrap_or_default();
-        let measured = t.forest_density_micros
+        let measured = t.patch_noise_micros
+            + t.forest_density_micros
             + t.biome_field_micros
             + t.placement_prob_micros
             + t.terrain_height_micros
@@ -331,7 +341,7 @@ pub(super) fn generate_trees(
 
 #[cfg(test)]
 mod tests {
-    use super::{TreeTimings, forest_density, generate_trees, smoothstep};
+    use super::{TreeTimings, forest_density, generate_trees, patch_smoothstep_value, smoothstep};
     use crate::terrain::biomes::biome_settings::TerrainSettings;
     use crate::terrain::generation::sampler::WorldSampler;
     use crate::terrain::noise::ValueNoise2;
@@ -373,7 +383,8 @@ mod tests {
             (4096.0, -4096.0),
             (7.75, -0.125),
         ] {
-            let a = forest_density(x, z, fs, &patch, &clearing);
+            let patch_sp = patch_smoothstep_value(x, z, fs, &patch);
+            let a = forest_density(x, z, fs, patch_sp, &clearing);
             let b = reference_density(x, z, &settings);
             assert_eq!(a, b, "density mismatch at ({x}, {z})");
         }
@@ -732,7 +743,8 @@ mod order_tests {
                 if world_x < min_x || world_x > max_x || world_z < min_z || world_z > max_z {
                     continue;
                 }
-                let fd = super::forest_density(world_x, world_z, fs, &patch, &clearing);
+                let patch_sp = super::patch_smoothstep_value(world_x, world_z, fs, &patch);
+                let fd = super::forest_density(world_x, world_z, fs, patch_sp, &clearing);
                 if fd <= 0.0 {
                     continue;
                 }
@@ -909,7 +921,8 @@ fn generate_trees_reference(
                 continue;
             }
 
-            let fd = forest_density(world_x, world_z, fs, &patch_noise, &clearing_noise);
+            let patch_sp = patch_smoothstep_value(world_x, world_z, fs, &patch_noise);
+            let fd = forest_density(world_x, world_z, fs, patch_sp, &clearing_noise);
             if fd <= 0.0 {
                 continue;
             }

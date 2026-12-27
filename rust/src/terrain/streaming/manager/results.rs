@@ -27,6 +27,7 @@ impl GiloChunkManager {
         let tree_timing = result.mesh.as_ref().map(|m| {
             (
                 m.tree_forest_density_micros,
+                m.tree_patch_noise_micros,
                 m.tree_biome_field_micros,
                 m.tree_placement_prob_micros,
                 m.tree_terrain_height_micros,
@@ -41,6 +42,7 @@ impl GiloChunkManager {
         });
         let (
             tree_forest_density_micros,
+            tree_patch_noise_micros,
             tree_biome_field_micros,
             tree_placement_prob_micros,
             tree_terrain_height_micros,
@@ -51,7 +53,7 @@ impl GiloChunkManager {
             tree_candidates,
             tree_accepted,
             tree_underwater_rejected,
-        ) = tree_timing.unwrap_or((0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0));
+        ) = tree_timing.unwrap_or((0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0));
 
         let coord_x = result.coord.x;
         let coord_z = result.coord.z;
@@ -91,6 +93,8 @@ impl GiloChunkManager {
             }
             self.tree_forest_density_profile
                 .record(tree_forest_density_micros);
+            self.tree_patch_noise_profile
+                .record(tree_patch_noise_micros);
             self.tree_biome_field_profile
                 .record(tree_biome_field_micros);
             self.tree_placement_prob_profile

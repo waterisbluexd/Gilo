@@ -28,6 +28,7 @@ fn make_mesh() -> Arc<MeshData> {
         max_height: 0.0,
         trees: Vec::new(),
         tree_forest_density_micros: 0,
+        tree_patch_noise_micros: 0,
         tree_biome_field_micros: 0,
         tree_placement_prob_micros: 0,
         tree_terrain_height_micros: 0,

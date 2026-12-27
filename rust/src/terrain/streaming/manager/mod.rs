@@ -128,6 +128,7 @@ pub struct GiloChunkManager {
     scene_tree_profile: ProfileCounter,
     update_stream_profile: ProfileCounter,
     tree_forest_density_profile: ProfileCounter,
+    tree_patch_noise_profile: ProfileCounter,
     tree_biome_field_profile: ProfileCounter,
     tree_placement_prob_profile: ProfileCounter,
     tree_terrain_height_profile: ProfileCounter,
@@ -236,6 +237,7 @@ impl INode3D for GiloChunkManager {
             scene_tree_profile: ProfileCounter::default(),
             update_stream_profile: ProfileCounter::default(),
             tree_forest_density_profile: ProfileCounter::default(),
+            tree_patch_noise_profile: ProfileCounter::default(),
             tree_biome_field_profile: ProfileCounter::default(),
             tree_placement_prob_profile: ProfileCounter::default(),
             tree_terrain_height_profile: ProfileCounter::default(),
@@ -372,6 +374,10 @@ impl GiloChunkManager {
             &(self.tree_forest_density_profile.average_millis()).to_variant(),
         );
         stats.set(
+            "tree_patch_noise_average_ms",
+            &(self.tree_patch_noise_profile.average_millis()).to_variant(),
+        );
+        stats.set(
             "tree_biome_field_average_ms",
             &(self.tree_biome_field_profile.average_millis()).to_variant(),
         );
@@ -414,6 +420,10 @@ impl GiloChunkManager {
         stats.set(
             "tree_forest_density_maximum_ms",
             &(self.tree_forest_density_profile.maximum_millis()).to_variant(),
+        );
+        stats.set(
+            "tree_patch_noise_maximum_ms",
+            &(self.tree_patch_noise_profile.maximum_millis()).to_variant(),
         );
         stats.set(
             "tree_biome_field_maximum_ms",

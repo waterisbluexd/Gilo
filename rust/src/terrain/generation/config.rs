@@ -62,6 +62,7 @@ pub struct TerrainData {
     /// Per-stage tree generation timings (micros). Estimated; zero when
     /// trees are disabled or a stage never runs.
     pub tree_forest_density_micros: u128,
+    pub tree_patch_noise_micros: u128,
     pub tree_biome_field_micros: u128,
     pub tree_placement_prob_micros: u128,
     pub tree_terrain_height_micros: u128,
@@ -119,9 +120,6 @@ impl StageTimings {
             + self.curvature_micros
             + self.shadow_grid_micros
             + self.tree_placement_micros
-            + self.tree_loop_total_micros
-            + self.tree_hashing_early_reject_micros
-            + self.tree_unaccounted_micros
             + self.tree_shadow_micros
             + self.surface_appearance_micros
             + self.pond_generation_micros

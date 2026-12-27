@@ -104,6 +104,11 @@ func _advanced_text(stats: Dictionary) -> String:
 	text += _timing_row(stats, "Placement probability + roll", "tree_placement_prob")
 	text += _timing_row(stats, "Terrain height + slope", "tree_terrain_height")
 	text += _timing_row(stats, "Variant + scale selection", "tree_variant_scale")
+	text += "\n[color=#%s][b]Tree placement loop (avg / max ms)[/b][/color]\n" % col_header.to_html(false)
+	text += _timing_row(stats, "Patch noise", "tree_patch_noise")
+	text += _timing_row(stats, "Loop total", "tree_loop_total")
+	text += _timing_row(stats, "Hashing / early reject", "tree_hashing_early_reject")
+	text += _timing_row(stats, "Unaccounted", "tree_unaccounted")
 	text += _pair_row(
 		"Candidates / accepted trees",
 		"%d / %d" % [

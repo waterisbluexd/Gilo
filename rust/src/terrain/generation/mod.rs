@@ -99,6 +99,7 @@ pub fn generate_with_config(
         timings.tree_placement_micros = t_started.elapsed().as_micros();
         let tree_prof = tree_prof.unwrap_or_default();
         let tree_forest_density_micros = tree_prof.forest_density_micros.as_micros();
+        let tree_patch_noise_micros = tree_prof.patch_noise_micros.as_micros();
         let tree_biome_field_micros = tree_prof.biome_field_micros.as_micros();
         let tree_placement_prob_micros = tree_prof.placement_prob_micros.as_micros();
         let tree_terrain_height_micros = tree_prof.terrain_height_micros.as_micros();
@@ -244,6 +245,7 @@ pub fn generate_with_config(
             triangle_count: resolution * resolution * 2,
             generation_micros: timings.total_generation_micros,
             tree_forest_density_micros,
+            tree_patch_noise_micros,
             tree_biome_field_micros,
             tree_placement_prob_micros,
             tree_terrain_height_micros,
@@ -305,6 +307,7 @@ pub fn generate_with_config(
         );
         let tree_prof = TreeTimings::default();
         let tree_forest_density_micros = tree_prof.forest_density_micros.as_micros();
+        let tree_patch_noise_micros = tree_prof.patch_noise_micros.as_micros();
         let tree_biome_field_micros = tree_prof.biome_field_micros.as_micros();
         let tree_placement_prob_micros = tree_prof.placement_prob_micros.as_micros();
         let tree_terrain_height_micros = tree_prof.terrain_height_micros.as_micros();
@@ -436,6 +439,7 @@ pub fn generate_with_config(
             triangle_count: resolution * resolution * 2,
             generation_micros: started.elapsed().as_micros(),
             tree_forest_density_micros,
+            tree_patch_noise_micros,
             tree_biome_field_micros,
             tree_placement_prob_micros,
             tree_terrain_height_micros,
