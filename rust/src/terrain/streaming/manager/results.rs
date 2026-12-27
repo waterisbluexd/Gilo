@@ -106,6 +106,8 @@ impl GiloChunkManager {
                     .record(st.tree_shadow_micros);
                 self.generation_surface_profile
                     .record(st.surface_appearance_micros);
+                self.generation_pond_profile
+                    .record(st.pond_generation_micros);
             }
             self.tree_candidates_count.record(tree_candidates as u128);
             self.tree_rejected_density_bound_count

@@ -132,33 +132,16 @@ func _advanced_text(stats: Dictionary) -> String:
 		"Clearing noise evals", "%.1f" % float(stats.get("tree_clearing_noise_evals_average", 0.0)), col_value
 	)
 
-	text += "\n[color=#%s][b]Tree stages (avg ms)[/b][/color]\n" % col_header.to_html(false)
-	text += _timing_row(stats, "Forest density noise", "tree_forest_density")
-	text += _timing_row(stats, "Biome fields + weights", "tree_biome_field")
-	text += _timing_row(stats, "Placement probability + roll", "tree_placement_prob")
-	text += _timing_row(stats, "Terrain height + slope", "tree_terrain_height")
-	text += _timing_row(stats, "Variant + scale selection", "tree_variant_scale")
-	text += "\n[color=#%s][b]Tree placement loop (avg / max ms)[/b][/color]\n" % col_header.to_html(false)
-	text += _timing_row(stats, "Patch noise", "tree_patch_noise")
-	text += _timing_row(stats, "Loop total", "tree_loop_total")
-	text += _timing_row(stats, "Hashing / early reject", "tree_hashing_early_reject")
-	text += _timing_row(stats, "Unaccounted", "tree_unaccounted")
-	text += _pair_row(
-		"Candidates / accepted trees",
-		"%d / %d" % [
-			int(stats.get("tree_candidates_average", 0)),
-			int(stats.get("tree_accepted_average", 0))
-		], col_value,
-		"Total trees", "%d" % int(stats.get("trees_attached", 0)), col_value
-	)
-	text += _pair_row(
-		"Underwater rejections",
-		"%d" % int(stats.get("tree_underwater_rejected_average", 0)),
-		col_value,
-		"Height evals avoided",
-		"%d" % (int(stats.get("tree_underwater_rejected_average", 0)) * 4),
-		col_value
-	)
+	text += "\n[color=#%s][b]Generation stages (avg / max ms)[/b][/color]\n" % col_header.to_html(false)
+	text += _timing_row(stats, "Height generation", "generation_height")
+	text += _timing_row(stats, "Normals", "generation_normals")
+	text += _timing_row(stats, "Curvature", "generation_curvature")
+	text += _timing_row(stats, "Terrain shadow grid", "generation_shadow")
+	text += _timing_row(stats, "Tree placement", "generation_tree_placement")
+	text += _timing_row(stats, "Tree shadows", "generation_tree_shadow")
+	text += _timing_row(stats, "Surface / appearance", "generation_surface")
+	text += _timing_row(stats, "Pond generation", "generation_pond")
+
 	text += _pair_row(
 		"Generation max / avg",
 		"%.2f / %.2f ms" % [
