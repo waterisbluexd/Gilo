@@ -190,7 +190,7 @@ impl INode3D for GiloChunkManager {
             worker_count: 0,
             max_uploads_per_frame: 2,
             cache_capacity_chunks: 64,
-            tree_cache_capacity_chunks: 128,
+            tree_cache_capacity_chunks: 1536,
             view_margin_chunks: 1,
             max_stream_radius_chunks: 48,
             // Enable LOD resolution based on camera zoom.

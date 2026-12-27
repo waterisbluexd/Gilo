@@ -78,7 +78,7 @@ impl GiloChunkManager {
                     z: coord_z,
                 },
             };
-            let capacity = self.tree_cache_capacity_chunks.clamp(1, 512) as usize;
+            let capacity = self.tree_cache_capacity_chunks.clamp(1, 4096) as usize;
             self.tree_cache.insert(tree_cache_key, trees, capacity);
         }
 
