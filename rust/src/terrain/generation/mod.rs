@@ -97,19 +97,18 @@ pub fn generate_with_config(
             &mut tree_prof,
         );
         timings.tree_placement_micros = t_started.elapsed().as_micros();
+        let tree_placement_micros = timings.tree_placement_micros;
         let tree_prof = tree_prof.unwrap_or_default();
-        let tree_forest_density_micros = tree_prof.forest_density_micros.as_micros();
-        let tree_patch_noise_micros = tree_prof.patch_noise_micros.as_micros();
-        let tree_biome_field_micros = tree_prof.biome_field_micros.as_micros();
-        let tree_placement_prob_micros = tree_prof.placement_prob_micros.as_micros();
-        let tree_terrain_height_micros = tree_prof.terrain_height_micros.as_micros();
-        let tree_variant_scale_micros = tree_prof.variant_scale_micros.as_micros();
-        let tree_loop_total_micros = tree_prof.loop_total.as_micros();
-        let tree_hashing_early_reject_micros = tree_prof.hashing_early_reject.as_micros();
-        let tree_unaccounted_micros = tree_prof.unaccounted.as_micros();
         let tree_candidates = tree_prof.candidates;
+        let tree_rejected_density_bound = tree_prof.rejected_density_bound;
+        let tree_rejected_patch_bound = tree_prof.rejected_patch_bound;
+        let tree_rejected_full_density = tree_prof.rejected_full_density;
+        let tree_rejected_probability = tree_prof.rejected_probability;
+        let tree_rejected_underwater = tree_prof.rejected_underwater;
+        let tree_rejected_slope = tree_prof.rejected_slope;
         let tree_accepted = tree_prof.accepted;
-        let tree_underwater_rejected = tree_prof.underwater_rejected;
+        let tree_patch_noise_evals = tree_prof.patch_noise_evals;
+        let tree_clearing_noise_evals = tree_prof.clearing_noise_evals;
 
         let ts_started = Instant::now();
         let mut tree_shadow = vec![0.0_f32; side * side];
@@ -244,18 +243,17 @@ pub fn generate_with_config(
             max_height,
             triangle_count: resolution * resolution * 2,
             generation_micros: timings.total_generation_micros,
-            tree_forest_density_micros,
-            tree_patch_noise_micros,
-            tree_biome_field_micros,
-            tree_placement_prob_micros,
-            tree_terrain_height_micros,
-            tree_variant_scale_micros,
-            tree_loop_total_micros,
-            tree_hashing_early_reject_micros,
-            tree_unaccounted_micros,
+            tree_placement_micros,
             tree_candidates,
+            tree_rejected_density_bound,
+            tree_rejected_patch_bound,
+            tree_rejected_full_density,
+            tree_rejected_probability,
+            tree_rejected_underwater,
+            tree_rejected_slope,
             tree_accepted,
-            tree_underwater_rejected,
+            tree_patch_noise_evals,
+            tree_clearing_noise_evals,
             trees: shadow_trees
                 .iter()
                 .copied()
@@ -306,18 +304,16 @@ pub fn generate_with_config(
             &mut tree_prof,
         );
         let tree_prof = TreeTimings::default();
-        let tree_forest_density_micros = tree_prof.forest_density_micros.as_micros();
-        let tree_patch_noise_micros = tree_prof.patch_noise_micros.as_micros();
-        let tree_biome_field_micros = tree_prof.biome_field_micros.as_micros();
-        let tree_placement_prob_micros = tree_prof.placement_prob_micros.as_micros();
-        let tree_terrain_height_micros = tree_prof.terrain_height_micros.as_micros();
-        let tree_variant_scale_micros = tree_prof.variant_scale_micros.as_micros();
-        let tree_loop_total_micros = tree_prof.loop_total.as_micros();
-        let tree_hashing_early_reject_micros = tree_prof.hashing_early_reject.as_micros();
-        let tree_unaccounted_micros = tree_prof.unaccounted.as_micros();
         let tree_candidates = tree_prof.candidates;
+        let tree_rejected_density_bound = tree_prof.rejected_density_bound;
+        let tree_rejected_patch_bound = tree_prof.rejected_patch_bound;
+        let tree_rejected_full_density = tree_prof.rejected_full_density;
+        let tree_rejected_probability = tree_prof.rejected_probability;
+        let tree_rejected_underwater = tree_prof.rejected_underwater;
+        let tree_rejected_slope = tree_prof.rejected_slope;
         let tree_accepted = tree_prof.accepted;
-        let tree_underwater_rejected = tree_prof.underwater_rejected;
+        let tree_patch_noise_evals = tree_prof.patch_noise_evals;
+        let tree_clearing_noise_evals = tree_prof.clearing_noise_evals;
         let trees: Vec<TreeInstance> = shadow_trees
             .iter()
             .copied()
@@ -438,18 +434,17 @@ pub fn generate_with_config(
             max_height,
             triangle_count: resolution * resolution * 2,
             generation_micros: started.elapsed().as_micros(),
-            tree_forest_density_micros,
-            tree_patch_noise_micros,
-            tree_biome_field_micros,
-            tree_placement_prob_micros,
-            tree_terrain_height_micros,
-            tree_variant_scale_micros,
-            tree_loop_total_micros,
-            tree_hashing_early_reject_micros,
-            tree_unaccounted_micros,
+            tree_placement_micros: 0,
             tree_candidates,
+            tree_rejected_density_bound,
+            tree_rejected_patch_bound,
+            tree_rejected_full_density,
+            tree_rejected_probability,
+            tree_rejected_underwater,
+            tree_rejected_slope,
             tree_accepted,
-            tree_underwater_rejected,
+            tree_patch_noise_evals,
+            tree_clearing_noise_evals,
             trees,
             stage_timings: StageTimings::default(),
         }

@@ -2,7 +2,6 @@ use crate::terrain::biomes::biome_settings::{ForestSettings, TerrainSettings};
 use crate::terrain::generation::sampler::WorldSampler;
 use crate::terrain::generator::TreeInstance;
 use crate::terrain::noise::ValueNoise2;
-use std::time::{Duration, Instant};
 
 fn hash_f64(seed: u32, a: i32, b: i32) -> f64 {
     let mut value = (seed as i32)
@@ -13,20 +12,21 @@ fn hash_f64(seed: u32, a: i32, b: i32) -> f64 {
     ((value ^ (value >> 16)) as f64) / 4_294_967_296.0
 }
 
-#[derive(Default)]
+/// Counters for tree placement profiling. Every candidate lands in exactly
+/// one `rejected_*` counter or `accepted`. No per-candidate Instant::now()
+/// calls are made; all timing is measured once around the whole call site.
+#[derive(Default, Clone, Copy, Debug)]
 pub struct TreeTimings {
-    pub patch_noise_micros: Duration,
-    pub forest_density_micros: Duration,
-    pub biome_field_micros: Duration,
-    pub placement_prob_micros: Duration,
-    pub terrain_height_micros: Duration,
-    pub variant_scale_micros: Duration,
-    pub loop_total: Duration,
-    pub hashing_early_reject: Duration,
-    pub unaccounted: Duration,
     pub candidates: u64,
+    pub rejected_density_bound: u64,
+    pub rejected_patch_bound: u64,
+    pub rejected_full_density: u64,
+    pub rejected_probability: u64,
+    pub rejected_underwater: u64,
+    pub rejected_slope: u64,
     pub accepted: u64,
-    pub underwater_rejected: u64,
+    pub patch_noise_evals: u64,
+    pub clearing_noise_evals: u64,
 }
 
 fn smoothstep(edge0: f64, edge1: f64, x: f64) -> f64 {
@@ -73,7 +73,7 @@ fn forest_density(
 /// results for the shared region. This lets callers sample trees from a region
 /// slightly larger than a chunk (to catch shadows crossing chunk boundaries)
 /// while rendering only the trees that fall inside the chunk.
-pub(super) fn generate_trees(
+pub(crate) fn generate_trees(
     seed: u32,
     min_x: f64,
     max_x: f64,
@@ -119,13 +119,6 @@ pub(super) fn generate_trees(
     let start_iz = (min_z / spacing).floor() as i64;
     let end_iz = (max_z / spacing).ceil() as i64;
 
-    let loop_started = if prof.is_some() {
-        Some(Instant::now())
-    } else {
-        None
-    };
-    let mut hashing_total = Duration::ZERO;
-
     for ix in start_ix..=end_ix {
         for iz in start_iz..=end_iz {
             // Deterministic random offset within the cell.
@@ -150,78 +143,59 @@ pub(super) fn generate_trees(
             }
 
             // Step 1: compute roll first, before any noise sampling.
-            let h_roll = if prof.is_some() {
-                Some(Instant::now())
-            } else {
-                None
-            };
             let roll = hash_f64(
                 seed,
                 (world_x as i32).wrapping_mul(1000),
                 (world_z as i32).wrapping_mul(1000),
             );
-            if prof.is_some() {
-                hashing_total += h_roll.map(|p| p.elapsed()).unwrap_or_default();
-            }
 
             // Step 2a: early reject using only forest density multiplier
             // (no noise). placement_chance <= fd * max_d <= density_mult * max_d.
             if roll > density_mult * max_d {
+                if let Some(t) = prof.as_mut() {
+                    t.rejected_density_bound += 1;
+                }
                 continue;
             }
 
             // Step 2b: compute patch noise once, tighten the bound.
-            let h_patch = if prof.is_some() {
-                Some(Instant::now())
-            } else {
-                None
-            };
             let patch_sp = patch_smoothstep_value(world_x, world_z, fs, &patch_noise);
             if let Some(t) = prof.as_mut() {
-                t.patch_noise_micros += h_patch.map(|p| p.elapsed()).unwrap_or_default();
+                t.patch_noise_evals += 1;
             }
             let patch_bound = patch_sp * density_mult * max_d;
             if roll > patch_bound {
+                if let Some(t) = prof.as_mut() {
+                    t.rejected_patch_bound += 1;
+                }
                 continue;
             }
 
             // Step 2c: compute clearing noise and full density, then reject.
             // Pass the pre-computed patch_sp to avoid recomputing patch noise.
-            let h_fd = if prof.is_some() {
-                Some(Instant::now())
-            } else {
-                None
-            };
             let fd = forest_density(world_x, world_z, fs, patch_sp, &clearing_noise);
             if let Some(t) = prof.as_mut() {
-                t.forest_density_micros += h_fd.map(|p| p.elapsed()).unwrap_or_default();
+                t.clearing_noise_evals += 1;
             }
             if fd <= 0.0 {
+                if let Some(t) = prof.as_mut() {
+                    t.rejected_full_density += 1;
+                }
                 continue;
             }
             // Tightest bound: roll > fd * max_d.
             if roll > fd * max_d {
+                if let Some(t) = prof.as_mut() {
+                    t.rejected_full_density += 1;
+                }
                 continue;
             }
 
             // Biome field sampling and weight calculation.
-            let _p1 = if prof.is_some() {
-                Some(Instant::now())
-            } else {
-                None
-            };
             let fields = sampler.fields(world_x, world_z, settings);
             sampler.prepare_weights(settings, fields);
-            if let Some(t) = prof.as_mut() {
-                t.biome_field_micros += _p1.map(|p| p.elapsed()).unwrap_or_default();
-            }
 
             // Placement probability calculation.
-            let _p2 = if prof.is_some() {
-                Some(Instant::now())
-            } else {
-                None
-            };
             let mut placement_chance = 0.0_f64;
             for w in variant_weights.iter_mut() {
                 *w = 0.0;
@@ -236,24 +210,18 @@ pub(super) fn generate_trees(
                     variant_weights[i] += bw * v.spawn_weight.max(0.0);
                 }
             }
-            if let Some(t) = prof.as_mut() {
-                t.placement_prob_micros += _p2.map(|p| p.elapsed()).unwrap_or_default();
-            }
             if placement_chance <= 0.0 || roll > placement_chance {
+                if let Some(t) = prof.as_mut() {
+                    t.rejected_probability += 1;
+                }
                 continue;
             }
 
             // Terrain height and slope sampling.
-            let _p3 = if prof.is_some() {
-                Some(Instant::now())
-            } else {
-                None
-            };
             let height = sampler.height(world_x, world_z, settings) as f32;
             if height < water_level as f32 {
                 if let Some(t) = prof.as_mut() {
-                    t.underwater_rejected += 1;
-                    t.terrain_height_micros += _p3.map(|p| p.elapsed()).unwrap_or_default();
+                    t.rejected_underwater += 1;
                 }
                 continue;
             }
@@ -266,19 +234,14 @@ pub(super) fn generate_trees(
             let dx = (h_px - h_mx) / (2.0 * eps);
             let dz = (h_pz - h_mz) / (2.0 * eps);
             let slope_up = 1.0 / (1.0 + dx * dx + dz * dz).sqrt();
-            if let Some(t) = prof.as_mut() {
-                t.terrain_height_micros += _p3.map(|p| p.elapsed()).unwrap_or_default();
-            }
             if slope_up < 0.7 {
+                if let Some(t) = prof.as_mut() {
+                    t.rejected_slope += 1;
+                }
                 continue;
             }
 
             // Variant and scale selection.
-            let _p4 = if prof.is_some() {
-                Some(Instant::now())
-            } else {
-                None
-            };
             let type_roll = hash_f64(
                 seed.wrapping_add(1),
                 (world_x as i32).wrapping_mul(1000),
@@ -307,9 +270,6 @@ pub(super) fn generate_trees(
             let min_s = variant.min_scale as f32;
             let max_s = variant.max_scale as f32;
             let scale = min_s + (max_s - min_s) * scale_roll as f32;
-            if let Some(t) = prof.as_mut() {
-                t.variant_scale_micros += _p4.map(|p| p.elapsed()).unwrap_or_default();
-            }
 
             if let Some(t) = prof.as_mut() {
                 t.accepted += 1;
@@ -322,20 +282,6 @@ pub(super) fn generate_trees(
         }
     }
 
-    if let Some(t) = prof.as_mut() {
-        let loop_total = loop_started.map(|p| p.elapsed()).unwrap_or_default();
-        let measured = t.patch_noise_micros
-            + t.forest_density_micros
-            + t.biome_field_micros
-            + t.placement_prob_micros
-            + t.terrain_height_micros
-            + t.variant_scale_micros
-            + hashing_total;
-        t.loop_total = loop_total;
-        t.hashing_early_reject = hashing_total;
-        t.unaccounted = loop_total.saturating_sub(measured);
-    }
-
     trees
 }
 
@@ -345,7 +291,7 @@ mod tests {
     use crate::terrain::biomes::biome_settings::TerrainSettings;
     use crate::terrain::generation::sampler::WorldSampler;
     use crate::terrain::noise::ValueNoise2;
-    use std::time::Duration;
+    use std::time::Instant;
 
     fn reference_density(x: f64, z: f64, fs: &TerrainSettings) -> f64 {
         let fs = &fs.forest;
@@ -428,13 +374,50 @@ mod tests {
             let tb = prof_b.unwrap();
             assert_eq!(ta.candidates, tb.candidates);
             assert_eq!(ta.accepted, tb.accepted);
+            assert_eq!(ta.rejected_density_bound, tb.rejected_density_bound);
+            assert_eq!(ta.rejected_patch_bound, tb.rejected_patch_bound);
+            assert_eq!(ta.rejected_full_density, tb.rejected_full_density);
+            assert_eq!(ta.rejected_probability, tb.rejected_probability);
+            assert_eq!(ta.rejected_underwater, tb.rejected_underwater);
+            assert_eq!(ta.rejected_slope, tb.rejected_slope);
+            assert_eq!(ta.patch_noise_evals, tb.patch_noise_evals);
+            assert_eq!(ta.clearing_noise_evals, tb.clearing_noise_evals);
         }
     }
 
-    /// Reports the default biome density values and computes the expected
-    /// rejection rate from early rejection. With default settings, every
-    /// biome has tree_density = 0.0, so max placement chance = 0.0 and all
-    /// candidates are rejected at the early-rejection step (roll > 0.0).
+    /// Asserts every candidate lands in exactly one rejected_* counter or
+    /// accepted: candidates == sum(all rejected) + accepted.
+    #[test]
+    fn tree_counters_sum_to_candidates() {
+        for &seed in &[0u32, 1, 42, 999, 12345] {
+            let settings = TerrainSettings::default();
+            let mut sampler = WorldSampler::new(seed, &settings);
+            let mut prof = Some(TreeTimings::default());
+            let _trees = generate_trees(
+                seed,
+                -64.0,
+                64.0,
+                -64.0,
+                64.0,
+                &settings,
+                &mut sampler,
+                &mut prof,
+            );
+            let p = prof.unwrap();
+            let rejected_sum = p.rejected_density_bound
+                + p.rejected_patch_bound
+                + p.rejected_full_density
+                + p.rejected_probability
+                + p.rejected_underwater
+                + p.rejected_slope;
+            assert_eq!(
+                p.candidates,
+                rejected_sum + p.accepted,
+                "counters do not sum to candidates for seed={seed}"
+            );
+        }
+    }
+
     #[test]
     fn default_biome_density_and_rejection_rate() {
         let settings = TerrainSettings::default();
@@ -466,7 +449,7 @@ mod tests {
     /// Verifies that early rejection actually skips expensive biome field
     /// sampling. With default settings (tree_density = 0.0), every candidate
     /// should be rejected at the early-rejection step (roll > fd * 0.0 = 0.0),
-    /// so biome_field_micros should be 0.
+    /// so biome field sampling should never be reached and no trees accepted.
     #[test]
     fn early_rejection_skips_biome_field_sampling() {
         let settings = TerrainSettings::default();
@@ -486,11 +469,14 @@ mod tests {
 
         // With default tree_density = 0.0, max_d = 0.0,
         // so roll > fd * 0.0 = 0.0 for all candidates with roll > 0.
-        // Biome field sampling should never be reached.
+        // Biome field sampling (clearing noise) should never be reached.
         assert_eq!(
-            p.biome_field_micros,
-            Duration::ZERO,
-            "biome field sampling should be skipped by early rejection with default tree_density=0.0"
+            p.rejected_density_bound, p.candidates,
+            "all candidates should be rejected at density bound with tree_density=0.0"
+        );
+        assert_eq!(
+            p.clearing_noise_evals, 0,
+            "no clearing noise evaluations should happen with tree_density=0.0"
         );
         assert_eq!(
             p.accepted, 0,
@@ -565,139 +551,166 @@ mod tests {
     }
 
     /// Benchmark: measure tree placement timing and rejection statistics.
+    /// Loads preset .tres values, compares profiling None vs Some,
+    /// runs at least 20 repeats alternating order, black_boxes results.
     /// Ignored by default; run with `cargo test -- --ignored benchmark_tree_placement`.
     #[test]
     #[ignore]
     fn benchmark_tree_placement() {
-        let seeds: [u32; 5] = [0, 1, 42, 999, 12345];
-        let densities: [f64; 2] = [0.0, 1.0];
+        use std::hint::black_box;
+
+        // Preset values from godot/resources/preset/terrain/*.tres:
+        //   gilo_tree_settings.tres:
+        //     forest_patch_size = 206.0
+        //     forest_edge_softness = 0.1
+        //     forest_min_spacing = 1.5
+        //     forest_size_variation = 0.18
+        //     tree_shadow_radius = 7.0
+        //   gilo_flat_meadow_biome.tres:
+        //     tree_density = 1.0 (default biome)
+        //   gilo_rolling_hills_biome.tres:
+        //     tree_density = 0.0 (non-default biome)
+        let settings_preset = {
+            let mut s = TerrainSettings::default();
+            s.forest.patch_size = 206.0;
+            s.forest.edge_softness = 0.1;
+            s.forest.min_spacing = 1.5;
+            s.forest.density = 1.0;
+            s.forest.shadow_radius = 7.0;
+            s.forest.trees_enabled = true;
+            s.biomes[0].tree_density = 1.0;
+            s
+        };
+
+        let seeds: [u32; 3] = [0, 42, 999];
         let chunks: [(i32, i32); 4] = [(-5, -3), (-5, 7), (5, -3), (5, 7)];
         let size = 64.0;
+        let repeats: usize = 20;
 
-        println!("=== TREE GENERATION BENCHMARK (RELEASE) ===");
+        println!("=== TREE GENERATION BENCHMARK (RELEASE, preset values) ===");
+        println!(
+            "Preset: patch_size=206, edge_softness=0.1, min_spacing=1.5, density=1.0, shadow_radius=7"
+        );
+        println!("Preset biome: tree_density=1.0 (flat meadow)");
         println!("Seeds: {:?}", seeds);
-        println!("Densities: {:?}", densities);
         println!("Chunks: {:?}", chunks);
         println!("Size: {}", size);
+        println!("Repeats: {} (alternating profiling None/Some)", repeats);
         println!();
 
-        for &density in &densities {
-            for &(cx, cz) in &chunks {
-                let mut total_loop = 0u128;
-                let mut max_loop = 0u128;
-                let mut total_hashing = 0u128;
-                let mut max_hashing = 0u128;
-                let mut total_biome_field = 0u128;
-                let mut max_biome_field = 0u128;
-                let mut total_forest_density = 0u128;
-                let mut max_forest_density = 0u128;
-                let mut total_unaccounted = 0u128;
-                let mut max_unaccounted = 0u128;
-                let mut total_candidates = 0u64;
-                let mut total_accepted = 0u64;
-                let mut total_underwater = 0u64;
-                let mut runs = 0u64;
+        let mut any_profiled: Option<TreeTimings> = None;
 
-                for &seed in &seeds {
-                    let mut settings = TerrainSettings::default();
-                    settings.forest.density = density;
-                    if density > 0.0 {
-                        settings.biomes[0].tree_density = 0.5;
-                    }
+        let batch_started = Instant::now();
+        let mut total_profiled_us = 0u128;
+        let mut total_nonprofiled_us = 0u128;
+        let mut profile_runs = 0u64;
+        let mut nonprofile_runs = 0u64;
+
+        for repeat in 0..repeats {
+            for &seed in &seeds {
+                for &(cx, cz) in &chunks {
                     let min_x = cx as f64 * size;
                     let min_z = cz as f64 * size;
-                    let mut sampler = WorldSampler::new(seed, &settings);
-                    let mut prof = Some(TreeTimings::default());
-                    let _trees = generate_trees(
-                        seed,
-                        min_x,
-                        min_x + size,
-                        min_z,
-                        min_z + size,
-                        &settings,
-                        &mut sampler,
-                        &mut prof,
-                    );
-                    let p = prof.unwrap();
-                    runs += 1;
 
-                    let loop_us = p.loop_total.as_micros();
-                    let hashing_us = p.hashing_early_reject.as_micros();
-                    let bf_us = p.biome_field_micros.as_micros();
-                    let fd_us = p.forest_density_micros.as_micros();
-                    let ua_us = p.unaccounted.as_micros();
-
-                    total_loop += loop_us;
-                    max_loop = max_loop.max(loop_us);
-                    total_hashing += hashing_us;
-                    max_hashing = max_hashing.max(hashing_us);
-                    total_biome_field += bf_us;
-                    max_biome_field = max_biome_field.max(bf_us);
-                    total_forest_density += fd_us;
-                    max_forest_density = max_forest_density.max(fd_us);
-                    total_unaccounted += ua_us;
-                    max_unaccounted = max_unaccounted.max(ua_us);
-                    total_candidates += p.candidates;
-                    total_accepted += p.accepted;
-                    total_underwater += p.underwater_rejected;
+                    if repeat % 2 == 0 {
+                        // Profile on
+                        let settings = settings_preset.clone();
+                        let mut sampler = WorldSampler::new(seed, &settings);
+                        let mut prof = Some(TreeTimings::default());
+                        let started = Instant::now();
+                        let trees = generate_trees(
+                            seed,
+                            min_x,
+                            min_x + size,
+                            min_z,
+                            min_z + size,
+                            &settings,
+                            &mut sampler,
+                            &mut prof,
+                        );
+                        let elapsed = started.elapsed().as_micros();
+                        total_profiled_us += elapsed;
+                        profile_runs += 1;
+                        any_profiled = Some(prof.unwrap());
+                        black_box(trees);
+                    } else {
+                        // Profile off
+                        let settings = settings_preset.clone();
+                        let mut sampler = WorldSampler::new(seed, &settings);
+                        let started = Instant::now();
+                        let trees = generate_trees(
+                            seed,
+                            min_x,
+                            min_x + size,
+                            min_z,
+                            min_z + size,
+                            &settings,
+                            &mut sampler,
+                            &mut None,
+                        );
+                        let elapsed = started.elapsed().as_micros();
+                        total_nonprofiled_us += elapsed;
+                        nonprofile_runs += 1;
+                        black_box(trees);
+                    }
                 }
-
-                let n = runs as f64;
-                println!("Density={:.1} Chunk=({},{}):", density, cx, cz);
-                println!("  Runs: {}", runs);
-                println!(
-                    "  Loop total:   avg={:.2}us  max={}us",
-                    total_loop as f64 / n,
-                    max_loop
-                );
-                println!(
-                    "  Hashing:      avg={:.2}us  max={}us",
-                    total_hashing as f64 / n,
-                    max_hashing
-                );
-                println!(
-                    "  Forest density: avg={:.2}us  max={}us",
-                    total_forest_density as f64 / n,
-                    max_forest_density
-                );
-                println!(
-                    "  Biome field:  avg={:.2}us  max={}us",
-                    total_biome_field as f64 / n,
-                    max_biome_field
-                );
-                println!(
-                    "  Unaccounted:  avg={:.2}us  max={}us",
-                    total_unaccounted as f64 / n,
-                    max_unaccounted
-                );
-                println!(
-                    "  Candidates:   avg={:.1}  total={}",
-                    total_candidates as f64 / n,
-                    total_candidates
-                );
-                println!(
-                    "  Accepted:     avg={:.1}  total={}",
-                    total_accepted as f64 / n,
-                    total_accepted
-                );
-                println!(
-                    "  Underwater:   avg={:.1}  total={}",
-                    total_underwater as f64 / n,
-                    total_underwater
-                );
-                let rejection_rate = if total_candidates > 0 {
-                    (1.0 - total_accepted as f64 / total_candidates as f64) * 100.0
-                } else {
-                    0.0
-                };
-                println!("  Rejection rate: {:.2}%", rejection_rate);
-                println!();
             }
+        }
+        let batch_elapsed = batch_started.elapsed();
+
+        let n_prof = profile_runs as f64;
+        let n_nonprof = nonprofile_runs as f64;
+        println!(
+            "Profiled:     avg={:.3} ms/chunk  total={} us  runs={}",
+            total_profiled_us as f64 / n_prof / 1000.0,
+            total_profiled_us,
+            profile_runs
+        );
+        println!(
+            "Non-profiled: avg={:.3} ms/chunk  total={} us  runs={}",
+            total_nonprofiled_us as f64 / n_nonprof / 1000.0,
+            total_nonprofiled_us,
+            nonprofile_runs
+        );
+        println!(
+            "Batch wall time: {} ms for {} chunk-runs",
+            batch_elapsed.as_millis(),
+            profile_runs + nonprofile_runs
+        );
+
+        if let Some(p) = any_profiled {
+            let rejected_sum = p.rejected_density_bound
+                + p.rejected_patch_bound
+                + p.rejected_full_density
+                + p.rejected_probability
+                + p.rejected_underwater
+                + p.rejected_slope;
+            println!("");
+            println!("Counters (last profiled run):");
+            println!("  candidates:           {}", p.candidates);
+            println!("  rejected_density:     {}", p.rejected_density_bound);
+            println!("  rejected_patch:       {}", p.rejected_patch_bound);
+            println!("  rejected_full_density: {}", p.rejected_full_density);
+            println!("  rejected_probability: {}", p.rejected_probability);
+            println!("  rejected_underwater:  {}", p.rejected_underwater);
+            println!("  rejected_slope:       {}", p.rejected_slope);
+            println!("  accepted:             {}", p.accepted);
+            println!("  patch_noise_evals:    {}", p.patch_noise_evals);
+            println!("  clearing_noise_evals: {}", p.clearing_noise_evals);
+            println!(
+                "  counter sum check:    {} == {} + {} => {}",
+                p.candidates,
+                rejected_sum,
+                p.accepted,
+                if p.candidates == rejected_sum + p.accepted {
+                    "PASS"
+                } else {
+                    "FAIL"
+                }
+            );
         }
     }
 }
-
-#[cfg(test)]
 mod order_tests {
     use super::generate_trees;
     use crate::terrain::biomes::biome_settings::TerrainSettings;

@@ -127,18 +127,17 @@ pub struct GiloChunkManager {
     instance_profile: ProfileCounter,
     scene_tree_profile: ProfileCounter,
     update_stream_profile: ProfileCounter,
-    tree_forest_density_profile: ProfileCounter,
-    tree_patch_noise_profile: ProfileCounter,
-    tree_biome_field_profile: ProfileCounter,
-    tree_placement_prob_profile: ProfileCounter,
-    tree_terrain_height_profile: ProfileCounter,
-    tree_variant_scale_profile: ProfileCounter,
-    tree_loop_total_profile: ProfileCounter,
-    tree_hashing_early_reject_profile: ProfileCounter,
-    tree_unaccounted_profile: ProfileCounter,
+    tree_placement_profile: ProfileCounter,
     tree_candidates_count: ProfileCounter,
+    tree_rejected_density_bound_count: ProfileCounter,
+    tree_rejected_patch_bound_count: ProfileCounter,
+    tree_rejected_full_density_count: ProfileCounter,
+    tree_rejected_probability_count: ProfileCounter,
+    tree_rejected_underwater_count: ProfileCounter,
+    tree_rejected_slope_count: ProfileCounter,
     tree_accepted_count: ProfileCounter,
-    tree_underwater_rejected_count: ProfileCounter,
+    tree_patch_noise_evals_count: ProfileCounter,
+    tree_clearing_noise_evals_count: ProfileCounter,
     generation_height_profile: ProfileCounter,
     generation_normals_profile: ProfileCounter,
     generation_curvature_profile: ProfileCounter,
@@ -236,18 +235,17 @@ impl INode3D for GiloChunkManager {
             instance_profile: ProfileCounter::default(),
             scene_tree_profile: ProfileCounter::default(),
             update_stream_profile: ProfileCounter::default(),
-            tree_forest_density_profile: ProfileCounter::default(),
-            tree_patch_noise_profile: ProfileCounter::default(),
-            tree_biome_field_profile: ProfileCounter::default(),
-            tree_placement_prob_profile: ProfileCounter::default(),
-            tree_terrain_height_profile: ProfileCounter::default(),
-            tree_variant_scale_profile: ProfileCounter::default(),
-            tree_loop_total_profile: ProfileCounter::default(),
-            tree_hashing_early_reject_profile: ProfileCounter::default(),
-            tree_unaccounted_profile: ProfileCounter::default(),
+            tree_placement_profile: ProfileCounter::default(),
             tree_candidates_count: ProfileCounter::default(),
+            tree_rejected_density_bound_count: ProfileCounter::default(),
+            tree_rejected_patch_bound_count: ProfileCounter::default(),
+            tree_rejected_full_density_count: ProfileCounter::default(),
+            tree_rejected_probability_count: ProfileCounter::default(),
+            tree_rejected_underwater_count: ProfileCounter::default(),
+            tree_rejected_slope_count: ProfileCounter::default(),
             tree_accepted_count: ProfileCounter::default(),
-            tree_underwater_rejected_count: ProfileCounter::default(),
+            tree_patch_noise_evals_count: ProfileCounter::default(),
+            tree_clearing_noise_evals_count: ProfileCounter::default(),
             generation_height_profile: ProfileCounter::default(),
             generation_normals_profile: ProfileCounter::default(),
             generation_curvature_profile: ProfileCounter::default(),
@@ -370,40 +368,8 @@ impl GiloChunkManager {
         stats.set("trees_visible", &(self.trees_visible as i64).to_variant());
         stats.set("trees_rendered", &(self.trees_rendered as i64).to_variant());
         stats.set(
-            "tree_forest_density_average_ms",
-            &(self.tree_forest_density_profile.average_millis()).to_variant(),
-        );
-        stats.set(
-            "tree_patch_noise_average_ms",
-            &(self.tree_patch_noise_profile.average_millis()).to_variant(),
-        );
-        stats.set(
-            "tree_biome_field_average_ms",
-            &(self.tree_biome_field_profile.average_millis()).to_variant(),
-        );
-        stats.set(
-            "tree_placement_prob_average_ms",
-            &(self.tree_placement_prob_profile.average_millis()).to_variant(),
-        );
-        stats.set(
-            "tree_terrain_height_average_ms",
-            &(self.tree_terrain_height_profile.average_millis()).to_variant(),
-        );
-        stats.set(
-            "tree_variant_scale_average_ms",
-            &(self.tree_variant_scale_profile.average_millis()).to_variant(),
-        );
-        stats.set(
-            "tree_loop_total_average_ms",
-            &(self.tree_loop_total_profile.average_millis()).to_variant(),
-        );
-        stats.set(
-            "tree_hashing_early_reject_average_ms",
-            &(self.tree_hashing_early_reject_profile.average_millis()).to_variant(),
-        );
-        stats.set(
-            "tree_unaccounted_average_ms",
-            &(self.tree_unaccounted_profile.average_millis()).to_variant(),
+            "tree_placement_average_ms",
+            &(self.tree_placement_profile.average_millis()).to_variant(),
         );
         stats.set(
             "tree_candidates_average",
@@ -414,56 +380,44 @@ impl GiloChunkManager {
             &(self.tree_accepted_count.average_value()).to_variant(),
         );
         stats.set(
-            "tree_underwater_rejected_average",
-            &(self.tree_underwater_rejected_count.average_value()).to_variant(),
+            "tree_rejected_density_bound_average",
+            &(self.tree_rejected_density_bound_count.average_value()).to_variant(),
         );
         stats.set(
-            "tree_forest_density_maximum_ms",
-            &(self.tree_forest_density_profile.maximum_millis()).to_variant(),
+            "tree_rejected_patch_bound_average",
+            &(self.tree_rejected_patch_bound_count.average_value()).to_variant(),
         );
         stats.set(
-            "tree_patch_noise_maximum_ms",
-            &(self.tree_patch_noise_profile.maximum_millis()).to_variant(),
+            "tree_rejected_full_density_average",
+            &(self.tree_rejected_full_density_count.average_value()).to_variant(),
         );
         stats.set(
-            "tree_biome_field_maximum_ms",
-            &(self.tree_biome_field_profile.maximum_millis()).to_variant(),
+            "tree_rejected_probability_average",
+            &(self.tree_rejected_probability_count.average_value()).to_variant(),
         );
         stats.set(
-            "tree_placement_prob_maximum_ms",
-            &(self.tree_placement_prob_profile.maximum_millis()).to_variant(),
+            "tree_rejected_underwater_average",
+            &(self.tree_rejected_underwater_count.average_value()).to_variant(),
         );
         stats.set(
-            "tree_terrain_height_maximum_ms",
-            &(self.tree_terrain_height_profile.maximum_millis()).to_variant(),
+            "tree_rejected_slope_average",
+            &(self.tree_rejected_slope_count.average_value()).to_variant(),
         );
         stats.set(
-            "tree_variant_scale_maximum_ms",
-            &(self.tree_variant_scale_profile.maximum_millis()).to_variant(),
+            "tree_patch_noise_evals_average",
+            &(self.tree_patch_noise_evals_count.average_value()).to_variant(),
         );
         stats.set(
-            "tree_loop_total_average_ms",
-            &(self.tree_loop_total_profile.average_millis()).to_variant(),
+            "tree_clearing_noise_evals_average",
+            &(self.tree_clearing_noise_evals_count.average_value()).to_variant(),
         );
         stats.set(
-            "tree_loop_total_maximum_ms",
-            &(self.tree_loop_total_profile.maximum_millis()).to_variant(),
+            "tree_placement_maximum_ms",
+            &(self.tree_placement_profile.maximum_millis()).to_variant(),
         );
         stats.set(
-            "tree_hashing_early_reject_average_ms",
-            &(self.tree_hashing_early_reject_profile.average_millis()).to_variant(),
-        );
-        stats.set(
-            "tree_hashing_early_reject_maximum_ms",
-            &(self.tree_hashing_early_reject_profile.maximum_millis()).to_variant(),
-        );
-        stats.set(
-            "tree_unaccounted_average_ms",
-            &(self.tree_unaccounted_profile.average_millis()).to_variant(),
-        );
-        stats.set(
-            "tree_unaccounted_maximum_ms",
-            &(self.tree_unaccounted_profile.maximum_millis()).to_variant(),
+            "tree_candidates_maximum",
+            &(self.tree_candidates_count.maximum_value()).to_variant(),
         );
         stats.set(
             "generation_maximum_ms",

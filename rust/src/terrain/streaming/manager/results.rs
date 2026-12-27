@@ -26,34 +26,32 @@ impl GiloChunkManager {
         let stage_timings = result.mesh.as_ref().map(|m| m.stage_timings.clone());
         let tree_timing = result.mesh.as_ref().map(|m| {
             (
-                m.tree_forest_density_micros,
-                m.tree_patch_noise_micros,
-                m.tree_biome_field_micros,
-                m.tree_placement_prob_micros,
-                m.tree_terrain_height_micros,
-                m.tree_variant_scale_micros,
-                m.tree_loop_total_micros,
-                m.tree_hashing_early_reject_micros,
-                m.tree_unaccounted_micros,
+                m.tree_placement_micros,
                 m.tree_candidates,
+                m.tree_rejected_density_bound,
+                m.tree_rejected_patch_bound,
+                m.tree_rejected_full_density,
+                m.tree_rejected_probability,
+                m.tree_rejected_underwater,
+                m.tree_rejected_slope,
                 m.tree_accepted,
-                m.tree_underwater_rejected,
+                m.tree_patch_noise_evals,
+                m.tree_clearing_noise_evals,
             )
         });
         let (
-            tree_forest_density_micros,
-            tree_patch_noise_micros,
-            tree_biome_field_micros,
-            tree_placement_prob_micros,
-            tree_terrain_height_micros,
-            tree_variant_scale_micros,
-            tree_loop_total_micros,
-            tree_hashing_early_reject_micros,
-            tree_unaccounted_micros,
+            _tree_placement_micros,
             tree_candidates,
+            tree_rejected_density_bound,
+            tree_rejected_patch_bound,
+            tree_rejected_full_density,
+            tree_rejected_probability,
+            tree_rejected_underwater,
+            tree_rejected_slope,
             tree_accepted,
-            tree_underwater_rejected,
-        ) = tree_timing.unwrap_or((0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0));
+            tree_patch_noise_evals,
+            tree_clearing_noise_evals,
+        ) = tree_timing.unwrap_or((0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0));
 
         let coord_x = result.coord.x;
         let coord_z = result.coord.z;
@@ -91,27 +89,24 @@ impl GiloChunkManager {
                 self.generation_surface_profile
                     .record(st.surface_appearance_micros);
             }
-            self.tree_forest_density_profile
-                .record(tree_forest_density_micros);
-            self.tree_patch_noise_profile
-                .record(tree_patch_noise_micros);
-            self.tree_biome_field_profile
-                .record(tree_biome_field_micros);
-            self.tree_placement_prob_profile
-                .record(tree_placement_prob_micros);
-            self.tree_terrain_height_profile
-                .record(tree_terrain_height_micros);
-            self.tree_variant_scale_profile
-                .record(tree_variant_scale_micros);
-            self.tree_loop_total_profile.record(tree_loop_total_micros);
-            self.tree_hashing_early_reject_profile
-                .record(tree_hashing_early_reject_micros);
-            self.tree_unaccounted_profile
-                .record(tree_unaccounted_micros);
             self.tree_candidates_count.record(tree_candidates as u128);
+            self.tree_rejected_density_bound_count
+                .record(tree_rejected_density_bound as u128);
+            self.tree_rejected_patch_bound_count
+                .record(tree_rejected_patch_bound as u128);
+            self.tree_rejected_full_density_count
+                .record(tree_rejected_full_density as u128);
+            self.tree_rejected_probability_count
+                .record(tree_rejected_probability as u128);
+            self.tree_rejected_underwater_count
+                .record(tree_rejected_underwater as u128);
+            self.tree_rejected_slope_count
+                .record(tree_rejected_slope as u128);
             self.tree_accepted_count.record(tree_accepted as u128);
-            self.tree_underwater_rejected_count
-                .record(tree_underwater_rejected as u128);
+            self.tree_patch_noise_evals_count
+                .record(tree_patch_noise_evals as u128);
+            self.tree_clearing_noise_evals_count
+                .record(tree_clearing_noise_evals as u128);
         }
 
         match outcome {

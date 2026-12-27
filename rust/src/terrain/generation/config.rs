@@ -59,20 +59,19 @@ pub struct TerrainData {
     pub generation_micros: u128,
     /// Deterministic tree instances for this chunk.
     pub trees: Vec<TreeInstance>,
-    /// Per-stage tree generation timings (micros). Estimated; zero when
-    /// trees are disabled or a stage never runs.
-    pub tree_forest_density_micros: u128,
-    pub tree_patch_noise_micros: u128,
-    pub tree_biome_field_micros: u128,
-    pub tree_placement_prob_micros: u128,
-    pub tree_terrain_height_micros: u128,
-    pub tree_variant_scale_micros: u128,
-    pub tree_loop_total_micros: u128,
-    pub tree_hashing_early_reject_micros: u128,
-    pub tree_unaccounted_micros: u128,
+    /// Single timer around generate_trees() call (micros).
+    pub tree_placement_micros: u128,
+    /// Tree placement counters (u64 counts, zero when profiling disabled).
     pub tree_candidates: u64,
+    pub tree_rejected_density_bound: u64,
+    pub tree_rejected_patch_bound: u64,
+    pub tree_rejected_full_density: u64,
+    pub tree_rejected_probability: u64,
+    pub tree_rejected_underwater: u64,
+    pub tree_rejected_slope: u64,
     pub tree_accepted: u64,
-    pub tree_underwater_rejected: u64,
+    pub tree_patch_noise_evals: u64,
+    pub tree_clearing_noise_evals: u64,
     /// Per-stage generation timings (micros). Zero when profiling disabled.
     pub stage_timings: StageTimings,
 }
@@ -102,9 +101,6 @@ pub struct StageTimings {
     pub curvature_micros: u128,
     pub shadow_grid_micros: u128,
     pub tree_placement_micros: u128,
-    pub tree_loop_total_micros: u128,
-    pub tree_hashing_early_reject_micros: u128,
-    pub tree_unaccounted_micros: u128,
     pub tree_shadow_micros: u128,
     pub surface_appearance_micros: u128,
     pub pond_generation_micros: u128,

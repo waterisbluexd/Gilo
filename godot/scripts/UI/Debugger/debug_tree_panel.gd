@@ -88,15 +88,32 @@ func _resize_panel() -> void:
 
 
 func _advanced_text(stats: Dictionary) -> String:
-	var text := "[color=#%s][b]CPU generation stages (avg / max ms)[/b][/color]\n" % col_header.to_html(false)
-	text += _timing_row(stats, "Height generation", "generation_height")
-	text += _timing_row(stats, "Normals", "generation_normals")
-	text += _timing_row(stats, "Curvature", "generation_curvature")
-	text += _timing_row(stats, "Terrain shadows", "generation_shadow")
-	text += _timing_row(stats, "Tree placement", "generation_tree_placement")
-	text += _timing_row(stats, "Tree shadows", "generation_tree_shadow")
-	text += _timing_row(stats, "Surface / appearance", "generation_surface")
-	text += _timing_row(stats, "Pond generation", "generation_pond")
+	var text := "[color=#%s][b]Tree placement (avg / max ms)[/b][/color]\n" % col_header.to_html(false)
+	text += _timing_row(stats, "Tree placement", "tree_placement")
+
+	text += "\n[color=#%s][b]Tree rejection counters (avg per chunk)[/b][/color]\n" % col_header.to_html(false)
+	text += _pair_row(
+		"Candidates", "%.1f" % float(stats.get("tree_candidates_average", 0.0)), col_value,
+		"Accepted", "%.1f" % float(stats.get("tree_accepted_average", 0.0)), col_value
+	)
+	text += _pair_row(
+		"Rejected (density bound)", "%.1f" % float(stats.get("tree_rejected_density_bound_average", 0.0)), col_value,
+		"Rejected (patch bound)", "%.1f" % float(stats.get("tree_rejected_patch_bound_average", 0.0)), col_value
+	)
+	text += _pair_row(
+		"Rejected (full density)", "%.1f" % float(stats.get("tree_rejected_full_density_average", 0.0)), col_value,
+		"Rejected (probability)", "%.1f" % float(stats.get("tree_rejected_probability_average", 0.0)), col_value
+	)
+	text += _pair_row(
+		"Rejected (underwater)", "%.1f" % float(stats.get("tree_rejected_underwater_average", 0.0)), col_value,
+		"Rejected (slope)", "%.1f" % float(stats.get("tree_rejected_slope_average", 0.0)), col_value
+	)
+
+	text += "\n[color=#%s][b]Noise eval counts (avg per chunk)[/b][/color]\n" % col_header.to_html(false)
+	text += _pair_row(
+		"Patch noise evals", "%.1f" % float(stats.get("tree_patch_noise_evals_average", 0.0)), col_value,
+		"Clearing noise evals", "%.1f" % float(stats.get("tree_clearing_noise_evals_average", 0.0)), col_value
+	)
 
 	text += "\n[color=#%s][b]Tree stages (avg ms)[/b][/color]\n" % col_header.to_html(false)
 	text += _timing_row(stats, "Forest density noise", "tree_forest_density")
