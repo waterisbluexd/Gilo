@@ -139,14 +139,6 @@ func _advanced_text(stats: Dictionary) -> String:
 		_bytes(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED)),
 		col_value
 	)
-	text += _pair_row(
-		"Trees (generated / attached)",
-		"%d / %d" % [
-			int(stats.get("trees_generated", 0)),
-			int(stats.get("trees_attached", 0))
-		], col_value,
-		"Pending uploads", _count(float(stats.get("pending_uploads", 0))), col_value
-	)
 	text += "\n[color=#%s][b]Mesh build (avg / max)[/b][/color]\n" % col_header.to_html(false)
 	text += _timing_row(stats, "Mesh data", "mesh_data")
 	text += _timing_row(stats, "Conversion", "mesh_conversion")
@@ -160,16 +152,7 @@ func _advanced_text(stats: Dictionary) -> String:
 	text += _timing_row(stats, "Total attachment", "mesh_upload")
 	text += _timing_row(stats, "Update stream", "update_stream")
 	text += _timing_row(stats, "Generation", "generation")
-	text += "\n[color=#%s][b]CPU generation stages (avg / max ms)[/b][/color]\n" % col_header.to_html(false)
-	text += _timing_row(stats, "Height generation", "generation_height")
-	text += _timing_row(stats, "Normals", "generation_normals")
-	text += _timing_row(stats, "Curvature", "generation_curvature")
-	text += _timing_row(stats, "Terrain shadows", "generation_shadow")
-	text += _timing_row(stats, "Tree placement", "generation_tree_placement")
-	text += _timing_row(stats, "Tree shadows", "generation_tree_shadow")
-	text += _timing_row(stats, "Surface / appearance", "generation_surface")
-	text += _timing_row(stats, "Pond generation", "generation_pond")
-
+	text += "\n[color=#%s][b]Generation summary[/b][/color]\n" % col_header.to_html(false)
 	var gen_total := float(stats.get("generation_maximum_ms", 0.0))
 	var measured_sum := (
 		float(stats.get("generation_height_maximum_ms", 0.0))
@@ -186,20 +169,6 @@ func _advanced_text(stats: Dictionary) -> String:
 		"Generation total", "%.2f ms" % gen_total, col_value,
 		"Unaccounted", "%.2f ms" % unaccounted, col_value
 	)
-	text += "\n[color=#%s][b]Tree stages (avg ms)[/b][/color]\n" % col_header.to_html(false)
-	text += _timing_row(stats, "Forest density noise", "tree_forest_density")
-	text += _timing_row(stats, "Biome fields + weights", "tree_biome_field")
-	text += _timing_row(stats, "Placement probability + roll", "tree_placement_prob")
-	text += _timing_row(stats, "Terrain height + slope", "tree_terrain_height")
-	text += _timing_row(stats, "Variant + scale selection", "tree_variant_scale")
-	text += _pair_row(
-		"Candidates / accepted trees",
-		"%d / %d" % [
-			int(stats.get("tree_candidates_average", 0)),
-			int(stats.get("tree_accepted_average", 0))
-		], col_value,
-		"Total trees", "%d" % int(stats.get("trees_attached", 0)), col_value
-	)
 	text += _pair_row(
 		"Jobs completed / discarded",
 		"%d / %d" % [
@@ -207,14 +176,6 @@ func _advanced_text(stats: Dictionary) -> String:
 			int(stats.get("discarded_jobs", 0))
 		], col_value,
 		"Queued now", "%d" % int(stats.get("queue_samples", 0)), col_value
-	)
-	text += _pair_row(
-		"Underwater rejections",
-		"%d" % int(stats.get("tree_underwater_rejected_average", 0)),
-		col_value,
-		"Height evals avoided",
-		"%d" % (int(stats.get("tree_underwater_rejected_average", 0)) * 4),
-		col_value
 	)
 	text += _pair_row(
 		"Generation max / avg",

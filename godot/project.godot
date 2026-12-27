@@ -24,6 +24,10 @@ window/size/borderless=true
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 
+[gdextensions]
+
+gilo=PackedStringArray("res://gilo.gdextension")
+
 [physics]
 
 3d/physics_engine="Jolt Physics"
@@ -31,7 +35,3 @@ window/stretch/aspect="expand"
 [rendering]
 
 rendering_device/driver.windows="d3d12"
-
-[gdextensions]
-
-gilo = PackedStringArray("res://gilo.gdextension")
