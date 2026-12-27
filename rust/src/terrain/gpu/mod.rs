@@ -512,6 +512,62 @@ impl GpuTerrainTest {
         )
     }
 
+    /// Benchmark CPU terrain generation time across multiple iterations.
+    /// Returns formatted benchmark results as a string.
+    /// biome_type: 0 = FlatMeadow, 1 = RollingHills, 2 = Blended.
+    /// pond_enabled: whether pond carving is active.
+    /// iteration_count: number of timed iterations (after warmup).
+    /// resolution: chunk resolution (e.g. 32, 64, 128).
+    #[func]
+    pub fn benchmark_cpu(
+        &mut self,
+        seed: i32,
+        cx: i32,
+        cz: i32,
+        biome_type: i32,
+        pond_enabled: bool,
+        resolution: i32,
+        iteration_count: i32,
+    ) -> Variant {
+        use crate::terrain::generation::{ChunkConfig, generate_with_config};
+        use std::time::Instant;
+
+        let settings = build_custom_settings(seed as u32, cx, cz, biome_type, pond_enabled);
+        let config = ChunkConfig {
+            resolution: resolution as usize,
+            ..ChunkConfig::default()
+        };
+
+        // Warmup iterations (not timed).
+        let warmup = iteration_count.min(3);
+        for _ in 0..warmup {
+            generate_with_config(seed as u32, cx, cz, &settings, config, false);
+        }
+
+        // Timed iterations.
+        let mut min_time: f64 = f64::INFINITY;
+        let mut max_time: f64 = 0.0;
+        let mut total_time: f64 = 0.0;
+        let count = iteration_count.max(1);
+
+        for _ in 0..count {
+            let start = Instant::now();
+            generate_with_config(seed as u32, cx, cz, &settings, config, false);
+            let elapsed = start.elapsed().as_secs_f64() * 1000.0;
+            min_time = min_time.min(elapsed);
+            max_time = max_time.max(elapsed);
+            total_time += elapsed;
+        }
+
+        let avg_time = total_time / count as f64;
+
+        Variant::from(format!(
+            "CPU Benchmark: iter={} resolution={} seed={} biome={} pond={} \
+             avg={:.3}ms min={:.3}ms max={:.3}ms",
+            count, resolution, seed, biome_type, pond_enabled, avg_time, min_time, max_time
+        ))
+    }
+
     /// No-op init (GPU resources are created from GDScript).
     #[func]
     pub fn init_gpu(&mut self) -> bool {
