@@ -1,7 +1,7 @@
 pub mod compute;
 
-/// Debug-only GodotClass wrapper for GPU terrain height validation.
-/// This is only used for Step 3 validation — not for normal gameplay.
+/// Debug-only GodotClass wrapper for GPU terrain height and curvature validation.
+/// This is only used for Step 3/4 validation — not for normal gameplay.
 ///
 /// NOTE: In godot-rust 0.5.5, RenderingDevice methods are not accessible
 /// from Rust (RenderingDevice is in the special-cases list). All GPU
@@ -12,17 +12,24 @@ pub mod compute;
 /// # GPU Implementation Limitations
 ///
 /// The following limitations apply to the current GPU implementation:
-/// - Only height generation has been validated against the CPU reference.
-/// - Curvature and shadow outputs are NOT yet validated.
+/// - Height and curvature generation have been validated against the CPU reference.
+/// - Shadow output is NOT yet validated.
 /// - Surface data (biome weights, appearance colors) is NOT yet validated.
 /// - Multiple presets of the same biome type are currently limited;
 ///   only one biome of each type is supported per chunk.
-/// - Chunk dimensions are fixed for validation (128×128 resolution,
-///   32.0 chunk size).
 /// - GPU double-precision compatibility on Android needs investigation;
 ///   the shader uses `GL_ARB_gpu_shader_fp64` which may not be available
 ///   on all mobile GPUs.
 /// - GPU performance has not yet been benchmarked against CPU generation.
+///
+/// # Edge Validation
+///
+/// Curvature validation uses padded-grid sampling (side+4 vertices with a
+/// 2-sample margin on each side) matching the CPU generation pipeline.
+/// Edge vertices sample real neighboring chunk world coordinates rather
+/// than clamped edge values, so curvature at chunk boundaries matches CPU.
+///
+/// Supported resolutions: 64×64 (gameplay) and 128×128 (validation).
 ///
 /// The CPU terrain generation pipeline remains unchanged and is the
 /// authoritative reference implementation.
@@ -64,9 +71,10 @@ impl GpuTerrainTest {
     /// Pack terrain settings into std140 layout and return as PackedByteArray.
     /// GDScript calls this to get settings bytes for the GPU uniform buffer.
     #[func]
-    pub fn pack_settings(&mut self, seed: i32, cx: i32, cz: i32) -> Variant {
+    pub fn pack_settings(&mut self, seed: i32, cx: i32, cz: i32, resolution: i32) -> Variant {
         let settings = TerrainSettings::default();
-        let gpu_settings = terrain_settings_to_gpu(&settings, seed as u32, cx, cz);
+        let gpu_settings =
+            terrain_settings_to_gpu(&settings, seed as u32, cx, cz, resolution as usize);
         let bytes = pack_std140_settings(&gpu_settings);
         Variant::from(bytes)
     }
@@ -117,9 +125,11 @@ impl GpuTerrainTest {
         cz: i32,
         biome_type: i32,
         pond_enabled: bool,
+        resolution: i32,
     ) -> Variant {
         let settings = build_custom_settings(seed as u32, cx, cz, biome_type, pond_enabled);
-        let gpu_settings = terrain_settings_to_gpu(&settings, seed as u32, cx, cz);
+        let gpu_settings =
+            terrain_settings_to_gpu(&settings, seed as u32, cx, cz, resolution as usize);
         let bytes = pack_std140_settings(&gpu_settings);
         Variant::from(bytes)
     }
@@ -138,11 +148,15 @@ impl GpuTerrainTest {
         cz: i32,
         biome_type: i32,
         pond_enabled: bool,
+        resolution: i32,
         gpu_bytes: PackedByteArray,
     ) -> String {
         use crate::terrain::generation::{ChunkConfig, generate_with_config};
         let settings = build_custom_settings(seed as u32, cx, cz, biome_type, pond_enabled);
-        let config = ChunkConfig::default();
+        let config = ChunkConfig {
+            resolution: resolution as usize,
+            ..ChunkConfig::default()
+        };
         let data = generate_with_config(seed as u32, cx, cz, &settings, config, false);
         let cpu_heights = data.heights;
         let side = cpu_heights.len().isqrt();
@@ -320,6 +334,177 @@ impl GpuTerrainTest {
         )
     }
 
+    /// Compare GPU curvature bytes against CPU curvature using padded-grid
+    /// sampling (matching actual CPU generation at edges), reporting interior
+    /// and boundary vertices separately.
+    ///
+    /// The CPU reference uses the same padded grid as generation/mod.rs
+    /// (side+4 samples with 2-sample margin), so edge curvature uses real
+    /// neighboring chunk heights rather than clamped edge values.
+    ///
+    /// biome_type: 0 = FlatMeadow, 1 = RollingHills, 2 = Blended (both).
+    /// pond_enabled: whether pond carving is active.
+    #[func]
+    pub fn compare_curvature_edges(
+        &mut self,
+        seed: i32,
+        cx: i32,
+        cz: i32,
+        biome_type: i32,
+        pond_enabled: bool,
+        resolution: i32,
+        gpu_bytes: PackedByteArray,
+    ) -> String {
+        let cpu_curvature = compute_cpu_curvature_padded(
+            seed as u32,
+            cx,
+            cz,
+            biome_type,
+            pond_enabled,
+            resolution as usize,
+        );
+        let side = cpu_curvature.len().isqrt();
+        if side * side != cpu_curvature.len() {
+            return "ERROR: CPU curvature count is not a perfect square".into();
+        }
+
+        let num_floats = gpu_bytes.len() / 4;
+        if num_floats != cpu_curvature.len() {
+            return format!(
+                "FAIL: Curvature size mismatch: CPU={} GPU={} bytes={}",
+                cpu_curvature.len(),
+                num_floats,
+                gpu_bytes.len()
+            );
+        }
+
+        let mut interior_max: f64 = 0.0;
+        let mut interior_mean: f64 = 0.0;
+        let mut interior_rms: f64 = 0.0;
+        let mut interior_mismatches: u64 = 0;
+        let mut interior_count: u64 = 0;
+        let mut worst_interior_cpu = 0.0f32;
+        let mut worst_interior_gpu = 0.0f32;
+        let mut worst_interior_x = 0i32;
+        let mut worst_interior_z = 0i32;
+
+        let mut boundary_max: f64 = 0.0;
+        let mut boundary_mean: f64 = 0.0;
+        let mut boundary_rms: f64 = 0.0;
+        let mut boundary_mismatches: u64 = 0;
+        let mut boundary_count: u64 = 0;
+        let mut worst_boundary_cpu = 0.0f32;
+        let mut worst_boundary_gpu = 0.0f32;
+        let mut worst_boundary_x = 0i32;
+        let mut worst_boundary_z = 0i32;
+
+        for i in 0..cpu_curvature.len() {
+            let row = i / side;
+            let col = i % side;
+            let is_boundary = row == 0 || row == side - 1 || col == 0 || col == side - 1;
+
+            let offset = i * 4;
+            let c_gpu = f32::from_le_bytes([
+                gpu_bytes[offset],
+                gpu_bytes[offset + 1],
+                gpu_bytes[offset + 2],
+                gpu_bytes[offset + 3],
+            ]);
+
+            if c_gpu.is_nan() || c_gpu.is_infinite() {
+                return format!(
+                    "FAIL: GPU curvature at index {} ({}, {}) is NaN or infinity",
+                    i, col, row
+                );
+            }
+
+            let c_cpu = cpu_curvature[i];
+            let error = (c_cpu - c_gpu).abs() as f64;
+
+            if is_boundary {
+                boundary_count += 1;
+                boundary_max = boundary_max.max(error);
+                boundary_mean += error;
+                boundary_rms += error * error;
+                if error > 0.001 {
+                    boundary_mismatches += 1;
+                }
+                if error >= boundary_max {
+                    worst_boundary_cpu = c_cpu;
+                    worst_boundary_gpu = c_gpu;
+                    worst_boundary_x = col as i32;
+                    worst_boundary_z = row as i32;
+                }
+            } else {
+                interior_count += 1;
+                interior_max = interior_max.max(error);
+                interior_mean += error;
+                interior_rms += error * error;
+                if error > 0.001 {
+                    interior_mismatches += 1;
+                }
+                if error >= interior_max {
+                    worst_interior_cpu = c_cpu;
+                    worst_interior_gpu = c_gpu;
+                    worst_interior_x = col as i32;
+                    worst_interior_z = row as i32;
+                }
+            }
+        }
+
+        if interior_count > 0 {
+            interior_mean /= interior_count as f64;
+            interior_rms = (interior_rms / interior_count as f64).sqrt();
+        }
+        if boundary_count > 0 {
+            boundary_mean /= boundary_count as f64;
+            boundary_rms = (boundary_rms / boundary_count as f64).sqrt();
+        }
+
+        let interior_status = if interior_mismatches == 0 {
+            "PASS"
+        } else {
+            "FAIL"
+        };
+        let boundary_status = if boundary_mismatches == 0 {
+            "PASS"
+        } else {
+            "FAIL"
+        };
+        let overall = if interior_status == "PASS" && boundary_status == "PASS" {
+            "PASS"
+        } else {
+            "FAIL"
+        };
+
+        format!(
+            "{}: Curvature EDGES interior={}/{}, max_err={:.6} mean_err={:.6} rms_err={:.6} mismatches={}/{} worst_at=({},{}) cpu={:.6} gpu={:.6} | boundary={}/{}, max_err={:.6} mean_err={:.6} rms_err={:.6} mismatches={}/{} worst_at=({},{}) cpu={:.6} gpu={:.6}",
+            overall,
+            interior_status,
+            boundary_status,
+            interior_max,
+            interior_mean,
+            interior_rms,
+            interior_mismatches,
+            interior_count,
+            worst_interior_x,
+            worst_interior_z,
+            worst_interior_cpu,
+            worst_interior_gpu,
+            boundary_status,
+            boundary_count,
+            boundary_max,
+            boundary_mean,
+            boundary_rms,
+            boundary_mismatches,
+            boundary_count,
+            worst_boundary_x,
+            worst_boundary_z,
+            worst_boundary_cpu,
+            worst_boundary_gpu
+        )
+    }
+
     /// No-op init (GPU resources are created from GDScript).
     #[func]
     pub fn init_gpu(&mut self) -> bool {
@@ -340,6 +525,7 @@ fn terrain_settings_to_gpu(
     seed: u32,
     cx: i32,
     cz: i32,
+    resolution: usize,
 ) -> GpuTerrainSettings {
     use crate::terrain::biomes::biome_settings::BiomeProfile;
 
@@ -388,8 +574,8 @@ fn terrain_settings_to_gpu(
     GpuTerrainSettings {
         seed,
         chunk_size: 32.0,
-        resolution: 128,
-        spacing: 32.0 / 128.0,
+        resolution: resolution as u32,
+        spacing: 32.0 / resolution as f32,
         origin_x: cx as f32 * 32.0 - 16.0,
         origin_z: cz as f32 * 32.0 - 16.0,
         base_elevation: base.elevation as f32,
@@ -454,7 +640,13 @@ fn generate_cpu_heights(seed: u32, cx: i32, cz: i32) -> Vec<f32> {
 
 /// Compute CPU curvature for all vertices using clamped edge handling,
 /// matching the GPU computation approach exactly.
-fn compute_cpu_curvature(_seed: u32, _cx: i32, _cz: i32, biome_type: i32, pond_enabled: bool) -> Vec<f32> {
+fn compute_cpu_curvature(
+    _seed: u32,
+    _cx: i32,
+    _cz: i32,
+    biome_type: i32,
+    pond_enabled: bool,
+) -> Vec<f32> {
     use crate::terrain::generation::{ChunkConfig, generate_with_config};
     let settings = build_custom_settings(_seed, _cx, _cz, biome_type, pond_enabled);
     let config = ChunkConfig::default();
@@ -497,6 +689,62 @@ fn compute_cpu_curvature(_seed: u32, _cx: i32, _cz: i32, biome_type: i32, pond_e
                 + (-next_laplacian * 0.015).clamp(-0.22, 0.22))
                 * 10.0;
 
+            curvature.push(curv);
+        }
+    }
+
+    curvature
+}
+
+/// Compute CPU curvature for all vertices using padded-grid sampling,
+/// matching the actual CPU generation path in generation/mod.rs.
+///
+/// Uses sample_height_grid to build a (side+4)x(side+4) padded grid with
+/// 2-sample margins, then applies edge_curvature_from_grid at each interior
+/// vertex. Edge vertices sample real neighboring chunk world coordinates,
+/// matching the CPU generation pipeline exactly.
+fn compute_cpu_curvature_padded(
+    seed: u32,
+    cx: i32,
+    cz: i32,
+    biome_type: i32,
+    pond_enabled: bool,
+    resolution: usize,
+) -> Vec<f32> {
+    use crate::terrain::generation::{
+        ChunkConfig, WorldSampler, edge_curvature_from_grid, sample_height_grid,
+    };
+
+    let settings = build_custom_settings(seed, cx, cz, biome_type, pond_enabled);
+    let config = ChunkConfig {
+        resolution,
+        ..ChunkConfig::default()
+    };
+
+    let side = resolution + 1;
+    let padded_side = side + 4;
+    let spacing = config.size / resolution as f64;
+    let origin_x = cx as f64 * config.size - config.size * 0.5;
+    let origin_z = cz as f64 * config.size - config.size * 0.5;
+
+    let mut sampler = WorldSampler::new(seed, &settings);
+    let (padded_heights, _vertex_weights) = sample_height_grid(
+        &mut sampler,
+        &settings,
+        origin_x,
+        origin_z,
+        spacing,
+        resolution,
+        padded_side,
+        settings.biomes.len(),
+    );
+
+    let mut curvature = Vec::with_capacity(side * side);
+
+    for row in 0..side {
+        for col in 0..side {
+            let index = (row + 2) * padded_side + col + 2;
+            let curv = edge_curvature_from_grid(&padded_heights, padded_side, index, spacing);
             curvature.push(curv);
         }
     }

@@ -1,6 +1,6 @@
 use super::{TerrainSettings, sampler::WorldSampler};
 
-pub(super) fn sample_height_grid(
+pub(crate) fn sample_height_grid(
     sampler: &mut WorldSampler,
     settings: &TerrainSettings,
     origin_x: f64,

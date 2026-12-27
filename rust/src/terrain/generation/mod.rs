@@ -15,9 +15,9 @@ pub use config::{
 
 use std::time::Instant;
 
-use height::sample_height_grid;
-use normals::edge_curvature_from_grid;
-use sampler::WorldSampler;
+pub(crate) use height::sample_height_grid;
+pub(crate) use normals::edge_curvature_from_grid;
+pub(crate) use sampler::WorldSampler;
 use shadows::{build_shadow_grid, sample_shadow_grid};
 use trees::{TreeTimings, generate_trees};
 

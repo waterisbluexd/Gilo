@@ -8,40 +8,47 @@ extends Node3D
 var gpu_test: GpuTerrainTest
 var rendering_device: RenderingDevice
 
-const RESOLUTION := 128
 const TOLERANCE := 0.001
 
 var height_stats := new_stats()
 var curvature_stats := new_stats()
+var curvature_edge_stats := new_stats()
 
 var TEST_CASES = [
-	["FlatMeadow default (0,0)", 42, 0, 0, 0, true],
-	["FlatMeadow negative (-1,-1)", 42, -1, -1, 0, true],
-	["FlatMeadow far (500,500)", 42, 500, 500, 0, true],
-	["FlatMeadow far neg (-500,-500)", 42, -500, -500, 0, true],
-	["FlatMeadow adjacent (9,0)", 42, 9, 0, 0, true],
-	["FlatMeadow adjacent (10,0)", 42, 10, 0, 0, true],
-	["FlatMeadow adjacent (11,0)", 42, 11, 0, 0, true],
-	["FlatMeadow adjacent (0,9)", 42, 0, 9, 0, true],
-	["FlatMeadow adjacent (0,10)", 42, 0, 10, 0, true],
-	["FlatMeadow adjacent (0,11)", 42, 0, 11, 0, true],
-	["FlatMeadow seed 1 (0,0)", 1, 0, 0, 0, true],
-	["FlatMeadow seed 12345 (0,0)", 12345, 0, 0, 0, true],
-	["FlatMeadow seed 99999 (0,0)", 99999, 0, 0, 0, true],
-	["FlatMeadow seed 1 far (100,100)", 1, 100, 100, 0, true],
-	["FlatMeadow seed 99999 far (-500,500)", 99999, -500, 500, 0, true],
-	["FlatMeadow no ponds (0,0)", 42, 0, 0, 0, false],
-	["FlatMeadow no ponds far (500,500)", 42, 500, 500, 0, false],
-	["RollingHills default (0,0)", 42, 0, 0, 1, true],
-	["RollingHills negative (-1,-1)", 42, -1, -1, 1, true],
-	["RollingHills far (500,500)", 42, 500, 500, 1, true],
-	["RollingHills no ponds (0,0)", 42, 0, 0, 1, false],
-	["RollingHills seed 1 (0,0)", 1, 0, 0, 1, true],
-	["Blended default (0,0)", 42, 0, 0, 2, true],
-	["Blended negative (-1,-1)", 42, -1, -1, 2, true],
-	["Blended far (500,500)", 42, 500, 500, 2, true],
-	["Blended no ponds (0,0)", 42, 0, 0, 2, false],
-	["Blended seed 12345 (0,0)", 12345, 0, 0, 2, true],
+	["FlatMeadow default (0,0)", 42, 0, 0, 0, true, 128],
+	["FlatMeadow negative (-1,-1)", 42, -1, -1, 0, true, 128],
+	["FlatMeadow far (500,500)", 42, 500, 500, 0, true, 128],
+	["FlatMeadow far neg (-500,-500)", 42, -500, -500, 0, true, 128],
+	["FlatMeadow adjacent (9,0)", 42, 9, 0, 0, true, 128],
+	["FlatMeadow adjacent (10,0)", 42, 10, 0, 0, true, 128],
+	["FlatMeadow adjacent (11,0)", 42, 11, 0, 0, true, 128],
+	["FlatMeadow adjacent (0,9)", 42, 0, 9, 0, true, 128],
+	["FlatMeadow adjacent (0,10)", 42, 0, 10, 0, true, 128],
+	["FlatMeadow adjacent (0,11)", 42, 0, 11, 0, true, 128],
+	["FlatMeadow seed 1 (0,0)", 1, 0, 0, 0, true, 128],
+	["FlatMeadow seed 12345 (0,0)", 12345, 0, 0, 0, true, 128],
+	["FlatMeadow seed 99999 (0,0)", 99999, 0, 0, 0, true, 128],
+	["FlatMeadow seed 1 far (100,100)", 1, 100, 100, 0, true, 128],
+	["FlatMeadow seed 99999 far (-500,500)", 99999, -500, 500, 0, true, 128],
+	["FlatMeadow no ponds (0,0)", 42, 0, 0, 0, false, 128],
+	["FlatMeadow no ponds far (500,500)", 42, 500, 500, 0, false, 128],
+	["RollingHills default (0,0)", 42, 0, 0, 1, true, 128],
+	["RollingHills negative (-1,-1)", 42, -1, -1, 1, true, 128],
+	["RollingHills far (500,500)", 42, 500, 500, 1, true, 128],
+	["RollingHills no ponds (0,0)", 42, 0, 0, 1, false, 128],
+	["RollingHills seed 1 (0,0)", 1, 0, 0, 1, true, 128],
+	["Blended default (0,0)", 42, 0, 0, 2, true, 128],
+	["Blended negative (-1,-1)", 42, -1, -1, 2, true, 128],
+	["Blended far (500,500)", 42, 500, 500, 2, true, 128],
+	["Blended no ponds (0,0)", 42, 0, 0, 2, false, 128],
+	["Blended seed 12345 (0,0)", 12345, 0, 0, 2, true, 128],
+	# 64x64 gameplay resolution tests
+	["FlatMeadow 64x64 (0,0)", 42, 0, 0, 0, true, 64],
+	["FlatMeadow 64x64 negative (-1,-1)", 42, -1, -1, 0, true, 64],
+	["FlatMeadow 64x64 far (500,500)", 42, 500, 500, 0, true, 64],
+	["RollingHills 64x64 (0,0)", 42, 0, 0, 1, true, 64],
+	["RollingHills 64x64 far (500,500)", 42, 500, 500, 1, true, 64],
+	["Blended 64x64 (0,0)", 42, 0, 0, 2, true, 64],
 ]
 
 func _ready():
@@ -63,21 +70,23 @@ func _ready():
 		return
 
 	print("=== GPU Terrain Validation ===")
-	var cases = TEST_CASES if run_all_tests else [["Single", seed, chunk_x, chunk_z, 0, true]]
+	var cases = TEST_CASES if run_all_tests else [["Single", seed, chunk_x, chunk_z, 0, true, 128]]
 	for tc in cases:
-		var results = run_gpu_vs_cpu(tc[1], tc[2], tc[3], tc[4], tc[5]).split("\n")
+		var results = run_gpu_vs_cpu(tc[1], tc[2], tc[3], tc[4], tc[5], tc[6]).split("\n")
 		var height_text: String = results[0]
 		var curvature_text: String = results[1] if results.size() > 1 else "ERROR: not run"
 		var h := record(height_stats, height_text)
 		var c := record(curvature_stats, curvature_text)
-		print("Test: %s [H=%s C=%s]" % [tc[0], h, c])
+		var ce := record(curvature_edge_stats, curvature_text)
+		print("Test: %s [H=%s C=%s CE=%s]" % [tc[0], h, c, ce])
 		print("  Height: ", height_text)
 		print("  Curvature: ", curvature_text)
 
 	print_summary("Height", height_stats)
 	print_summary("Curvature", curvature_stats)
+	print_summary("Curvature Edges", curvature_edge_stats)
 
-	var bad: int = height_stats.failed + height_stats.error + curvature_stats.failed + curvature_stats.error
+	var bad: int = height_stats.failed + height_stats.error + curvature_stats.failed + curvature_stats.error + curvature_edge_stats.failed + curvature_edge_stats.error
 	gpu_test.free_gpu()
 	rendering_device.free()
 	get_tree().quit(1 if bad > 0 else 0)
@@ -118,8 +127,8 @@ func print_summary(label: String, stats: Dictionary):
 		print("Mean error: ", stats.mean / compared)
 		print("RMS error:  ", sqrt(stats.rms / compared))
 
-func run_gpu_vs_cpu(seed_val: int, cx: int, cz: int, biome_type: int, pond_enabled: bool) -> String:
-	var settings_bytes: PackedByteArray = gpu_test.pack_settings_custom(seed_val, cx, cz, biome_type, pond_enabled)
+func run_gpu_vs_cpu(seed_val: int, cx: int, cz: int, biome_type: int, pond_enabled: bool, resolution: int) -> String:
+	var settings_bytes: PackedByteArray = gpu_test.pack_settings_custom(seed_val, cx, cz, biome_type, pond_enabled, resolution)
 	if settings_bytes.size() != 480:
 		return "ERROR: Settings buffer size mismatch: " + str(settings_bytes.size())
 
@@ -128,14 +137,14 @@ func run_gpu_vs_cpu(seed_val: int, cx: int, cz: int, biome_type: int, pond_enabl
 		return "ERROR: Permutation buffer size mismatch: " + str(perm_bytes.size())
 
 	var resources: Array[RID] = []
-	var result := dispatch(resources, settings_bytes, perm_bytes, seed_val, cx, cz, biome_type, pond_enabled)
+	var result := dispatch(resources, settings_bytes, perm_bytes, seed_val, cx, cz, biome_type, pond_enabled, resolution)
 	for i in range(resources.size() - 1, -1, -1):
 		if resources[i].is_valid():
 			rendering_device.free_rid(resources[i])
 	return result
 
 func dispatch(resources: Array[RID], settings_bytes: PackedByteArray, perm_bytes: PackedByteArray,
-		seed_val: int, cx: int, cz: int, biome_type: int, pond_enabled: bool) -> String:
+		seed_val: int, cx: int, cz: int, biome_type: int, pond_enabled: bool, resolution: int) -> String:
 	var shaders: Array[RID] = []
 	var pipelines: Array[RID] = []
 	for path in ["res://shaders/compute/terrain_height.glsl", "res://shaders/compute/terrain_curvature.glsl"]:
@@ -162,60 +171,84 @@ func dispatch(resources: Array[RID], settings_bytes: PackedByteArray, perm_bytes
 	var settings_buffer := rendering_device.uniform_buffer_create(settings_bytes.size(), settings_bytes)
 	resources.append_array([perm_buffer, settings_buffer])
 
-	var side := RESOLUTION + 1
-	var format := RDTextureFormat.new()
-	format.format = RenderingDevice.DATA_FORMAT_R32_SFLOAT
-	format.width = side
-	format.height = side
-	format.usage_bits = (RenderingDevice.TEXTURE_USAGE_STORAGE_BIT
+	var side := resolution + 1
+	var padded_side := side + 4
+
+	var height_format := RDTextureFormat.new()
+	height_format.format = RenderingDevice.DATA_FORMAT_R32_SFLOAT
+	height_format.width = padded_side
+	height_format.height = padded_side
+	height_format.usage_bits = (RenderingDevice.TEXTURE_USAGE_STORAGE_BIT
 		| RenderingDevice.TEXTURE_USAGE_CAN_COPY_FROM_BIT)
 
-	var textures: Array[RID] = []
-	for i in 3:
-		var texture := rendering_device.texture_create(format, RDTextureView.new())
-		if not texture.is_valid():
-			return "ERROR: Texture creation failed"
-		resources.append(texture)
-		textures.append(texture)
+	var curvature_format := RDTextureFormat.new()
+	curvature_format.format = RenderingDevice.DATA_FORMAT_R32_SFLOAT
+	curvature_format.width = side
+	curvature_format.height = side
+	curvature_format.usage_bits = (RenderingDevice.TEXTURE_USAGE_STORAGE_BIT
+		| RenderingDevice.TEXTURE_USAGE_CAN_COPY_FROM_BIT)
+
+	var height_texture := rendering_device.texture_create(height_format, RDTextureView.new())
+	if not height_texture.is_valid():
+		return "ERROR: Height texture creation failed"
+	resources.append(height_texture)
+
+	var curvature_texture := rendering_device.texture_create(curvature_format, RDTextureView.new())
+	if not curvature_texture.is_valid():
+		return "ERROR: Curvature texture creation failed"
+	resources.append(curvature_texture)
 
 	var permutation := make_uniform(RenderingDevice.UNIFORM_TYPE_STORAGE_BUFFER, 0, perm_buffer)
 	var settings := make_uniform(RenderingDevice.UNIFORM_TYPE_UNIFORM_BUFFER, 1, settings_buffer)
-	var height := make_uniform(RenderingDevice.UNIFORM_TYPE_IMAGE, 2, textures[0])
-	var curvature := make_uniform(RenderingDevice.UNIFORM_TYPE_IMAGE, 3, textures[1])
-	var shadow := make_uniform(RenderingDevice.UNIFORM_TYPE_IMAGE, 4, textures[2])
+	var height_img := make_uniform(RenderingDevice.UNIFORM_TYPE_IMAGE, 2, height_texture)
+	var curvature_img := make_uniform(RenderingDevice.UNIFORM_TYPE_IMAGE, 3, curvature_texture)
+	var shadow_img := make_uniform(RenderingDevice.UNIFORM_TYPE_IMAGE, 4, curvature_texture)
 
-	# Each shader gets a set containing only the bindings it declares.
 	var height_set := rendering_device.uniform_set_create(
-		[permutation, settings, height, curvature, shadow], shaders[0], 0)
+		[permutation, settings, height_img, curvature_img, shadow_img], shaders[0], 0)
 	if not height_set.is_valid():
 		return "ERROR: Height uniform set failed"
 	resources.append(height_set)
 	var curvature_set := rendering_device.uniform_set_create(
-		[settings, height, curvature], shaders[1], 0)
+		[settings, height_img, curvature_img], shaders[1], 0)
 	if not curvature_set.is_valid():
 		return "ERROR: Curvature uniform set failed"
 	resources.append(curvature_set)
 
-	var groups := ceili(side / 8.0)
+	var height_groups := ceili(padded_side / 8.0)
+	var curv_groups := ceili(side / 8.0)
 	var list := rendering_device.compute_list_begin()
 	rendering_device.compute_list_bind_compute_pipeline(list, pipelines[0])
 	rendering_device.compute_list_bind_uniform_set(list, height_set, 0)
-	rendering_device.compute_list_dispatch(list, groups, groups, 1)
+	rendering_device.compute_list_dispatch(list, height_groups, height_groups, 1)
 	rendering_device.compute_list_add_barrier(list)
 	rendering_device.compute_list_bind_compute_pipeline(list, pipelines[1])
 	rendering_device.compute_list_bind_uniform_set(list, curvature_set, 0)
-	rendering_device.compute_list_dispatch(list, groups, groups, 1)
+	rendering_device.compute_list_dispatch(list, curv_groups, curv_groups, 1)
 	rendering_device.compute_list_end()
 	rendering_device.submit()
 	rendering_device.sync()
 
-	var height_bytes := rendering_device.texture_get_data(textures[0], 0)
-	var curvature_bytes := rendering_device.texture_get_data(textures[1], 0)
-	if height_bytes.size() != side * side * 4 or curvature_bytes.size() != side * side * 4:
-		return "ERROR: Readback size mismatch"
+	var padded_height_bytes := rendering_device.texture_get_data(height_texture, 0)
+	var curvature_bytes := rendering_device.texture_get_data(curvature_texture, 0)
+	if padded_height_bytes.size() != padded_side * padded_side * 4:
+		return "ERROR: Height readback size mismatch: expected %d got %d" % [padded_side * padded_side * 4, padded_height_bytes.size()]
+	if curvature_bytes.size() != side * side * 4:
+		return "ERROR: Curvature readback size mismatch: expected %d got %d" % [side * side * 4, curvature_bytes.size()]
 
-	var height_result: String = gpu_test.compare_heights(seed_val, cx, cz, biome_type, pond_enabled, height_bytes)
-	var curvature_result: String = gpu_test.compare_curvature(seed_val, cx, cz, biome_type, pond_enabled, curvature_bytes)
+	# Extract interior vertices from padded height output.
+	# Padded grid: interior vertex (row,col) is at padded index (row+2, col+2).
+	var interior_height_bytes := PackedByteArray()
+	interior_height_bytes.resize(side * side * 4)
+	for row in range(side):
+		for col in range(side):
+			var src_idx := (row + 2) * padded_side + (col + 2)
+			var dst_idx := row * side + col
+			for b in range(4):
+				interior_height_bytes[dst_idx * 4 + b] = padded_height_bytes[src_idx * 4 + b]
+
+	var height_result: String = gpu_test.compare_heights(seed_val, cx, cz, biome_type, pond_enabled, resolution, interior_height_bytes)
+	var curvature_result: String = gpu_test.compare_curvature_edges(seed_val, cx, cz, biome_type, pond_enabled, resolution, curvature_bytes)
 	return height_result + "\n" + curvature_result
 
 func make_uniform(type: RenderingDevice.UniformType, binding: int, id: RID) -> RDUniform:

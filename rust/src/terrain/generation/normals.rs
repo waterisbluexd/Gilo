@@ -1,6 +1,6 @@
 use super::config::WORLD_SCALE;
 
-pub(super) fn edge_curvature_from_grid(
+pub(crate) fn edge_curvature_from_grid(
     padded_heights: &[f32],
     padded_side: usize,
     index: usize,

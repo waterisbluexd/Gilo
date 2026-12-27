@@ -5,7 +5,7 @@ use crate::terrain::{
     water::apply_water_height,
 };
 
-pub(super) struct WorldSampler {
+pub(crate) struct WorldSampler {
     noise: ValueNoise2,
     pub(super) biome_generators: Vec<Box<dyn biomes::BiomeGenerator>>,
     pub(crate) weights: Vec<f64>,
@@ -17,7 +17,7 @@ pub(super) struct WorldSampler {
 }
 
 impl WorldSampler {
-    pub(super) fn new(seed: u32, settings: &TerrainSettings) -> Self {
+    pub(crate) fn new(seed: u32, settings: &TerrainSettings) -> Self {
         Self {
             noise: ValueNoise2::new(if seed == 0 { 1 } else { seed }),
             biome_generators: settings

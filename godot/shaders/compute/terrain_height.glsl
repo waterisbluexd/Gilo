@@ -167,12 +167,15 @@ float flat_meadow_height(double world_x, double world_z, float base_height,
     return float(lerp_d(terrain_height, stepped_height, double(plateau_influence)) * double(terrain_height_scale));
 }
 
-float rolling_hills_height(double world_x, double world_z, float base_height,
-                           float hill_height, float effective_frequency,
+float rolling_hills_height(double world_x, double world_z,
+                           float base_height, float hill_height,
+                           float effective_frequency,
                            float smoothness, float fine_strength,
                            float terrain_height_scale) {
-    double x = world_x * double(effective_frequency);
-    double z = world_z * double(effective_frequency);
+    // CPU: x = world_x * WORLD_SCALE (10.0), then noise(x * effective_frequency)
+    // => world_x * 10.0 * effective_frequency
+    double x = world_x * 10.0 * double(effective_frequency);
+    double z = world_z * 10.0 * double(effective_frequency);
 
     double broad = value_noise_fbm_d(x, z);
     double broad_smooth = value_noise_fbm_d(x * 0.5, z * 0.5);
@@ -243,13 +246,18 @@ float apply_water_height(float terrain_height, double world_x, double world_z) {
 void main() {
     ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
     int side = int(resolution) + 1;
+    int padded_side = side + 4;
 
-    if (pixel.x >= side || pixel.y >= side) {
+    // Padded grid: pixel (0,0) maps to world origin - 2*spacing on each side,
+    // matching the CPU padded grid in generation/height.rs.
+    if (pixel.x >= padded_side || pixel.y >= padded_side) {
         return;
     }
 
-    double world_x = double(origin_x) + double(pixel.x) * double(spacing);
-    double world_z = double(origin_z) + double(pixel.y) * double(spacing);
+    // World coordinates with 2-sample padding margin, matching CPU:
+    //   world_x = origin_x + (pixel.x - 2.0) * spacing
+    double world_x = double(origin_x) + (double(pixel.x) - 2.0) * double(spacing);
+    double world_z = double(origin_z) + (double(pixel.y) - 2.0) * double(spacing);
 
     double elevation = value_noise_fbm_d(world_x * double(base_noise_scale), world_z * double(base_noise_scale));
 
@@ -287,7 +295,7 @@ void main() {
                 fm_terrain_height_scale));
         } else if (biome_profile[i] == 1) {
             h = double(rolling_hills_height(world_x, world_z,
-                rh_base_height, rh_hill_height, rh_hill_frequency / rh_base_width * 10.0,
+                rh_base_height, rh_hill_height, rh_effective_frequency,
                 rh_smoothness, rh_fine_variation_strength,
                 rh_terrain_height_scale));
         }

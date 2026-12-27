@@ -64,32 +64,32 @@ double smoothstep_edge_d(double edge0, double edge1, double value) {
 void main() {
     ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
     int side = int(resolution) + 1;
+    int padded_side = side + 4;
 
     if (pixel.x < 0 || pixel.x >= side ||
         pixel.y < 0 || pixel.y >= side) {
         return;
     }
 
-    float h_center = imageLoad(height_in, pixel).r;
+    // Output pixel (px,py) corresponds to padded texture coordinate (px+2, py+2),
+    // matching the CPU padded grid where interior vertex (row,col) is at
+    // padded index (row+2, col+2).
+    int cx = pixel.x + 2;
+    int cy = pixel.y + 2;
 
-    int xm1 = max(0, pixel.x - 1);
-    int xp1 = min(side - 1, pixel.x + 1);
-    int xm2 = max(0, pixel.x - 2);
-    int xp2 = min(side - 1, pixel.x + 2);
-    int zm1 = max(0, pixel.y - 1);
-    int zp1 = min(side - 1, pixel.y + 1);
-    int zm2 = max(0, pixel.y - 2);
-    int zp2 = min(side - 1, pixel.y + 2);
+    float h_center = imageLoad(height_in, ivec2(cx, cy)).r;
 
-    float h_xm1 = imageLoad(height_in, ivec2(xm1, pixel.y)).r;
-    float h_xp1 = imageLoad(height_in, ivec2(xp1, pixel.y)).r;
-    float h_zm1 = imageLoad(height_in, ivec2(pixel.x, zm1)).r;
-    float h_zp1 = imageLoad(height_in, ivec2(pixel.x, zp1)).r;
+    // Neighbors in the padded grid — no clamping needed since interior vertices
+    // always have valid neighbors within the padded region.
+    float h_xm1 = imageLoad(height_in, ivec2(cx - 1, cy)).r;
+    float h_xp1 = imageLoad(height_in, ivec2(cx + 1, cy)).r;
+    float h_zm1 = imageLoad(height_in, ivec2(cx, cy - 1)).r;
+    float h_zp1 = imageLoad(height_in, ivec2(cx, cy + 1)).r;
 
-    float h_xm2 = imageLoad(height_in, ivec2(xm2, pixel.y)).r;
-    float h_xp2 = imageLoad(height_in, ivec2(xp2, pixel.y)).r;
-    float h_zm2 = imageLoad(height_in, ivec2(pixel.x, zm2)).r;
-    float h_zp2 = imageLoad(height_in, ivec2(pixel.x, zp2)).r;
+    float h_xm2 = imageLoad(height_in, ivec2(cx - 2, cy)).r;
+    float h_xp2 = imageLoad(height_in, ivec2(cx + 2, cy)).r;
+    float h_zm2 = imageLoad(height_in, ivec2(cx, cy - 2)).r;
+    float h_zp2 = imageLoad(height_in, ivec2(cx, cy + 2)).r;
 
     float laplacian =
         h_xm1 + h_xp1 + h_zm1 + h_zp1 - 4.0 * h_center;
