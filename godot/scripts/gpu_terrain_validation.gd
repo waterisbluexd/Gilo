@@ -94,14 +94,20 @@ func _ready():
 func new_stats() -> Dictionary:
 	return {"passed": 0, "failed": 0, "error": 0, "max": 0.0, "mean": 0.0, "rms": 0.0}
 
-func record(stats: Dictionary, text: String) -> String:
+func record(stats: Dictionary, text: String, is_interior: bool) -> String:
+	# Split on "|" to separate interior from boundary stats.
+	var sections := text.split("|")
+	var section := sections[0]  # interior is always first
+	if not is_interior and sections.size() > 1:
+		section = sections[1]   # boundary is second
+
 	var values := {}
-	for part in text.split(" "):
+	for part in section.split(" "):
 		var pair = part.split("=")
 		if pair.size() == 2:
 			values[pair[0]] = pair[1]
 
-	var compared := text.begins_with("PASS:") or text.begins_with("FAIL:")
+	var compared := section.begins_with("PASS:") or section.begins_with("FAIL:")
 	if not compared or not values.has("max_err") or not values.has("mismatches"):
 		stats.error += 1
 		return "ERROR"
@@ -112,7 +118,7 @@ func record(stats: Dictionary, text: String) -> String:
 	stats.rms += pow(float(values.get("rms_err", "0")), 2)
 
 	var mismatches := int(values["mismatches"].split("/")[0])
-	if text.begins_with("FAIL:") or max_err >= TOLERANCE or mismatches > 0:
+	if section.begins_with("FAIL:") or max_err >= TOLERANCE or mismatches > 0:
 		stats.failed += 1
 		return "FAIL"
 	stats.passed += 1
@@ -168,7 +174,11 @@ func dispatch(resources: Array[RID], settings_bytes: PackedByteArray, perm_bytes
 		pipelines.append(pipeline)
 
 	var perm_buffer := rendering_device.storage_buffer_create(perm_bytes.size(), perm_bytes)
+	if not perm_buffer.is_valid():
+		return "ERROR: Permutation buffer creation failed"
 	var settings_buffer := rendering_device.uniform_buffer_create(settings_bytes.size(), settings_bytes)
+	if not settings_buffer.is_valid():
+		return "ERROR: Settings buffer creation failed"
 	resources.append_array([perm_buffer, settings_buffer])
 
 	var side := resolution + 1
@@ -248,8 +258,10 @@ func dispatch(resources: Array[RID], settings_bytes: PackedByteArray, perm_bytes
 				interior_height_bytes[dst_idx * 4 + b] = padded_height_bytes[src_idx * 4 + b]
 
 	var height_result: String = gpu_test.compare_heights(seed_val, cx, cz, biome_type, pond_enabled, resolution, interior_height_bytes)
-	var curvature_result: String = gpu_test.compare_curvature_edges(seed_val, cx, cz, biome_type, pond_enabled, resolution, curvature_bytes)
-	return height_result + "\n" + curvature_result
+	var curvature_text: String = gpu_test.compare_curvature_edges(seed_val, cx, cz, biome_type, pond_enabled, resolution, curvature_bytes)
+	var c := record(curvature_stats, curvature_text, true)
+	var ce := record(curvature_edge_stats, curvature_text, false)
+	return height_result + "\n" + curvature_text
 
 func make_uniform(type: RenderingDevice.UniformType, binding: int, id: RID) -> RDUniform:
 	var uniform := RDUniform.new()
