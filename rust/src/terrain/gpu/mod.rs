@@ -229,6 +229,97 @@ impl GpuTerrainTest {
         )
     }
 
+    /// Compare GPU curvature bytes against CPU curvature.
+    /// biome_type: 0 = FlatMeadow, 1 = RollingHills, 2 = Blended.
+    /// pond_enabled: whether pond carving is active.
+    #[func]
+    pub fn compare_curvature(
+        &mut self,
+        seed: i32,
+        cx: i32,
+        cz: i32,
+        biome_type: i32,
+        pond_enabled: bool,
+        gpu_bytes: PackedByteArray,
+    ) -> String {
+        let cpu_curvature = compute_cpu_curvature(seed as u32, cx, cz, biome_type, pond_enabled);
+        let side = cpu_curvature.len().isqrt();
+        if side * side != cpu_curvature.len() {
+            return "ERROR: CPU curvature count is not a perfect square".into();
+        }
+
+        let num_floats = gpu_bytes.len() / 4;
+        if num_floats != cpu_curvature.len() {
+            return format!(
+                "FAIL: Curvature size mismatch: CPU={} GPU={} bytes={}",
+                cpu_curvature.len(),
+                num_floats,
+                gpu_bytes.len()
+            );
+        }
+
+        let mut max_error: f64 = 0.0;
+        let mut mean_error: f64 = 0.0;
+        let mut rms_error: f64 = 0.0;
+        let mut mismatch_count: u64 = 0;
+        let mut worst_cpu = 0.0f32;
+        let mut worst_gpu = 0.0f32;
+        let mut worst_x = 0i32;
+        let mut worst_z = 0i32;
+
+        for i in 0..cpu_curvature.len() {
+            let offset = i * 4;
+            let h_gpu = f32::from_le_bytes([
+                gpu_bytes[offset],
+                gpu_bytes[offset + 1],
+                gpu_bytes[offset + 2],
+                gpu_bytes[offset + 3],
+            ]);
+
+            if h_gpu.is_nan() || h_gpu.is_infinite() {
+                return format!(
+                    "FAIL: GPU curvature at index {} ({}, {}) is NaN or infinity",
+                    i,
+                    i % side,
+                    i / side
+                );
+            }
+
+            let h_cpu = cpu_curvature[i];
+            let error = (h_cpu - h_gpu).abs() as f64;
+            max_error = max_error.max(error);
+            mean_error += error;
+            rms_error += error * error;
+            if error > 0.001 {
+                mismatch_count += 1;
+            }
+            if error >= max_error {
+                worst_cpu = h_cpu;
+                worst_gpu = h_gpu;
+                worst_x = (i % side) as i32;
+                worst_z = (i / side) as i32;
+            }
+        }
+
+        mean_error /= cpu_curvature.len() as f64;
+        rms_error = (rms_error / cpu_curvature.len() as f64).sqrt();
+
+        let status = if mismatch_count == 0 { "PASS" } else { "FAIL" };
+        format!(
+            "{}: Curvature CPU vs GPU: max_err={:.6} mean_err={:.6} rms_err={:.6} mismatches={}/{} worst_at=({},{}) cpu={:.6} gpu={:.6}",
+            status,
+            max_error,
+            mean_error,
+            rms_error,
+            mismatch_count,
+            cpu_curvature.len(),
+            worst_x,
+            worst_z,
+            worst_cpu,
+            worst_gpu
+        )
+    }
+
     /// No-op init (GPU resources are created from GDScript).
     #[func]
     pub fn init_gpu(&mut self) -> bool {
@@ -359,6 +450,58 @@ fn generate_cpu_heights(seed: u32, cx: i32, cz: i32) -> Vec<f32> {
     let data = generate_with_config(seed, cx, cz, &settings, config, false);
 
     data.heights
+}
+
+/// Compute CPU curvature for all vertices using clamped edge handling,
+/// matching the GPU computation approach exactly.
+fn compute_cpu_curvature(_seed: u32, _cx: i32, _cz: i32, biome_type: i32, pond_enabled: bool) -> Vec<f32> {
+    use crate::terrain::generation::{ChunkConfig, generate_with_config};
+    let settings = build_custom_settings(_seed, _cx, _cz, biome_type, pond_enabled);
+    let config = ChunkConfig::default();
+    let data = generate_with_config(_seed, _cx, _cz, &settings, config, false);
+
+    let resolution = config.resolution;
+    let side = resolution + 1;
+    let heights = &data.heights;
+
+    let mut curvature = Vec::with_capacity(side * side);
+
+    for row in 0..side {
+        for col in 0..side {
+            let index = row * side + col;
+            let h = heights[index];
+
+            // Get neighbors with edge clamping (same as GPU shader).
+            let xm1 = col.max(1) - 1;
+            let xp1 = (col + 1).min(side - 1);
+            let xm2 = col.max(2) - 2;
+            let xp2 = (col + 2).min(side - 1);
+            let zm1 = row.max(1) - 1;
+            let zp1 = (row + 1).min(side - 1);
+            let zm2 = row.max(2) - 2;
+            let zp2 = (row + 2).min(side - 1);
+
+            let h_xm1 = heights[row * side + xm1];
+            let h_xp1 = heights[row * side + xp1];
+            let h_zm1 = heights[zm1 * side + col];
+            let h_zp1 = heights[zp1 * side + col];
+            let h_xm2 = heights[row * side + xm2];
+            let h_xp2 = heights[row * side + xp2];
+            let h_zm2 = heights[zm2 * side + col];
+            let h_zp2 = heights[zp2 * side + col];
+
+            let laplacian = h_xm1 + h_xp1 + h_zm1 + h_zp1 - 4.0 * h;
+            let next_laplacian = h_xm2 + h_xp2 + h_zm2 + h_zp2 - 4.0 * h;
+
+            let curv = ((-laplacian * 0.1).clamp(-0.2, 0.2)
+                + (-next_laplacian * 0.015).clamp(-0.22, 0.22))
+                * 10.0;
+
+            curvature.push(curv);
+        }
+    }
+
+    curvature
 }
 
 /// Build custom TerrainSettings for GPU validation.
