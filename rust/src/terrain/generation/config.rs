@@ -86,27 +86,55 @@ pub struct TreeInstance {
 
 /// Per-stage terrain generation timings in microseconds. All fields are zero
 /// when profiling is disabled (profile=false).
+///
+/// Normals and curvature are measured separately to avoid double-counting.
+/// Surface/appearance is measured separately from normals/curvature.
+/// The sum of all measured stages approximates total_generation_micros;
+/// any remainder is unaccounted overhead.
 #[derive(Clone, Debug, Default)]
 pub struct StageTimings {
     pub height_micros: u128,
+    pub normals_micros: u128,
+    pub curvature_micros: u128,
     pub shadow_grid_micros: u128,
     pub tree_placement_micros: u128,
     pub tree_shadow_micros: u128,
-    pub normal_curvature_micros: u128,
     pub surface_appearance_micros: u128,
+    pub pond_generation_micros: u128,
     pub mesh_packing_micros: u128,
     pub total_generation_micros: u128,
 }
 
 impl StageTimings {
+    /// Sum of all individually measured stage timings (micros).
+    pub fn measured_sum_micros(&self) -> u128 {
+        self.height_micros
+            + self.normals_micros
+            + self.curvature_micros
+            + self.shadow_grid_micros
+            + self.tree_placement_micros
+            + self.tree_shadow_micros
+            + self.surface_appearance_micros
+            + self.pond_generation_micros
+            + self.mesh_packing_micros
+    }
+
+    /// Unaccounted time: total minus the sum of measured stages (micros).
+    pub fn unaccounted_micros(&self) -> u128 {
+        self.total_generation_micros
+            .saturating_sub(self.measured_sum_micros())
+    }
+
     /// Percentage of total generation time spent on height + surface
-    /// generation (height + normal_curvature + surface_appearance).
+    /// generation (height + normals + curvature + surface_appearance).
     pub fn height_surface_percentage(&self) -> f64 {
         if self.total_generation_micros == 0 {
             return 0.0;
         }
-        let height_surface =
-            self.height_micros + self.normal_curvature_micros + self.surface_appearance_micros;
+        let height_surface = self.height_micros
+            + self.normals_micros
+            + self.curvature_micros
+            + self.surface_appearance_micros;
         height_surface as f64 / self.total_generation_micros as f64 * 100.0
     }
 }

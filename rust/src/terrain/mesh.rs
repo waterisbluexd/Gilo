@@ -6,7 +6,7 @@ use godot::classes::{
 use godot::obj::{EngineBitfield, EngineEnum};
 use godot::prelude::*;
 
-use super::generator::{TerrainData, TreeInstance};
+use super::generator::{StageTimings, TerrainData, TreeInstance};
 
 #[derive(Clone, Debug)]
 pub struct MeshData {
@@ -29,6 +29,8 @@ pub struct MeshData {
     pub tree_underwater_rejected: u64,
     /// Mesh packing time in microseconds, set by the caller after build_mesh_data.
     pub mesh_packing_micros: u128,
+    /// Per-stage generation timings from TerrainData (zero when profiling disabled).
+    pub stage_timings: StageTimings,
 }
 
 pub fn build_mesh_data(data: &TerrainData, skirt_depth: f32) -> MeshData {
@@ -192,6 +194,7 @@ pub fn build_mesh_data(data: &TerrainData, skirt_depth: f32) -> MeshData {
         tree_accepted: data.tree_accepted,
         tree_underwater_rejected: data.tree_underwater_rejected,
         mesh_packing_micros: 0,
+        stage_timings: data.stage_timings.clone(),
     }
 }
 

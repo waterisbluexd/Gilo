@@ -20,7 +20,9 @@ impl GiloChunkManager {
         // Copy timing data before result is moved into apply_result
         let generation_micros = result.generation_micros;
         let mesh_data_micros = result.mesh_data_micros;
+        let pond_micros = result.pond_micros;
         let profiled = result.profiled;
+        let stage_timings = result.mesh.as_ref().map(|m| m.stage_timings.clone());
         let tree_timing = result.mesh.as_ref().map(|m| {
             (
                 m.tree_forest_density_micros,
@@ -59,11 +61,26 @@ impl GiloChunkManager {
         crate::terrain::streaming::manager::results_free::record_worker_timing(
             &mut self.generation_profile,
             &mut self.mesh_data_profile,
+            &mut self.generation_pond_profile,
             generation_micros,
             mesh_data_micros,
+            pond_micros,
             profiled,
         );
         if profiled {
+            if let Some(st) = &stage_timings {
+                self.generation_height_profile.record(st.height_micros);
+                self.generation_normals_profile.record(st.normals_micros);
+                self.generation_curvature_profile
+                    .record(st.curvature_micros);
+                self.generation_shadow_profile.record(st.shadow_grid_micros);
+                self.generation_tree_placement_profile
+                    .record(st.tree_placement_micros);
+                self.generation_tree_shadow_profile
+                    .record(st.tree_shadow_micros);
+                self.generation_surface_profile
+                    .record(st.surface_appearance_micros);
+            }
             self.tree_forest_density_profile
                 .record(tree_forest_density_micros);
             self.tree_biome_field_profile

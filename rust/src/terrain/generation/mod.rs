@@ -155,7 +155,10 @@ pub fn generate_with_config(
         let mut min_height = f32::INFINITY;
         let mut max_height = f32::NEG_INFINITY;
 
-        let nc_started = Instant::now();
+        let mut normals_total = 0u128;
+        let mut curvature_total = 0u128;
+        let mut surface_total = 0u128;
+
         for row in 0..side {
             let world_z = origin_z + row as f64 * spacing;
             for column in 0..side {
@@ -163,6 +166,7 @@ pub fn generate_with_config(
                 let index = (row + 2) * padded_side + column + 2;
                 let height = padded_heights[index];
 
+                let n_started = Instant::now();
                 let epsilon = spacing * 0.25;
                 let h_dx = (sampler.height(world_x + epsilon, world_z, &settings)
                     - sampler.height(world_x - epsilon, world_z, &settings))
@@ -176,8 +180,12 @@ pub fn generate_with_config(
                     inverse_length as f32,
                     (-h_dz as f32) * (inverse_length as f32),
                 ];
+                normals_total += n_started.elapsed().as_micros();
+
+                let c_started = Instant::now();
                 let curvature =
                     edge_curvature_from_grid(&padded_heights, padded_side, index, spacing);
+                curvature_total += c_started.elapsed().as_micros();
 
                 min_height = min_height.min(height);
                 max_height = max_height.max(height);
@@ -194,21 +202,21 @@ pub fn generate_with_config(
                 let shadow = (terrain_shadow + tree_shadow[vertex_index]).clamp(0.0, 1.0);
                 let weight_start = (row * side + column) * biome_count;
                 let weights = &vertex_weights[weight_start..weight_start + biome_count];
+                let s_started = Instant::now();
                 let mut material = sampler.surface_data(world_x, world_z, &settings, weights);
                 material[3] = curvature;
                 let app = sampler.appearance(
                     &settings, weights, material, normal, shadow, height, curvature,
                 );
+                surface_total += s_started.elapsed().as_micros();
                 surface_data.push(material);
                 surface_aux.push([shadow, curvature]);
                 appearance.push(app);
             }
         }
-        timings.normal_curvature_micros = nc_started.elapsed().as_micros();
-
-        // Surface/appearance is measured within normal_curvature above to
-        // avoid double-counting shared per-vertex work.
-        timings.surface_appearance_micros = 0;
+        timings.normals_micros = normals_total;
+        timings.curvature_micros = curvature_total;
+        timings.surface_appearance_micros = surface_total;
 
         // Total generation time before mesh packing.
         timings.total_generation_micros = started.elapsed().as_micros();

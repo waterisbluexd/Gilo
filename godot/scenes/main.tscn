@@ -164,7 +164,7 @@ mouse_filter = 2
 
 [node name="debug_output_panel" type="Panel" parent="UI/CanvasLayer/Control" unique_id=709629028]
 top_level = true
-custom_minimum_size = Vector2(460, 0)
+custom_minimum_size = Vector2(658.245, 0)
 layout_mode = 0
 offset_left = 16.0
 offset_top = 16.0

@@ -41,6 +41,8 @@ pub struct GenerationResult {
     #[allow(dead_code)]
     pub mesh_data_micros: u128,
     #[allow(dead_code)]
+    pub pond_micros: u128,
+    #[allow(dead_code)]
     pub profiled: bool,
     pub pond_only: bool,
     pub resolution: usize,
@@ -263,6 +265,7 @@ fn worker_loop(queue: Arc<SharedQueue>, results: mpsc::Sender<GenerationResult>)
         let generated = run_job_and_release(&queue, identity, || {
             if job.pond_only {
                 // Pond-only job: skip terrain generation, compute only pond mesh data.
+                let pond_started = job.profile.then(Instant::now);
                 let noise = ValueNoise2::new(job.seed);
                 let pond_data = pond_mesh::build_pond_mesh_data(
                     job.coord.x,
@@ -274,7 +277,10 @@ fn worker_loop(queue: Arc<SharedQueue>, results: mpsc::Sender<GenerationResult>)
                     &job.settings.water,
                     &|_, _| job.settings.water.water_level as f32,
                 );
-                (0, 0, None, Some(pond_data))
+                let pond_micros = pond_started
+                    .map(|started| started.elapsed().as_micros())
+                    .unwrap_or_default();
+                (0, 0, pond_micros, None, Some(pond_data))
             } else {
                 let data = generator::generate_with_config(
                     job.seed,
@@ -291,6 +297,7 @@ fn worker_loop(queue: Arc<SharedQueue>, results: mpsc::Sender<GenerationResult>)
                     .unwrap_or_default();
                 mesh.mesh_packing_micros = mesh_data_micros;
                 let mesh = Arc::new(mesh);
+                let pond_started = job.profile.then(Instant::now);
                 let noise = ValueNoise2::new(job.seed);
                 let pond_data = pond_mesh::build_pond_mesh_data(
                     job.coord.x,
@@ -310,20 +317,29 @@ fn worker_loop(queue: Arc<SharedQueue>, results: mpsc::Sender<GenerationResult>)
                         data.heights[(row as usize) * data.resolution + (col as usize)]
                     },
                 );
+                let pond_micros = pond_started
+                    .map(|started| started.elapsed().as_micros())
+                    .unwrap_or_default();
                 (
                     data.generation_micros,
                     mesh_data_micros,
+                    pond_micros,
                     Some(mesh),
                     Some(pond_data),
                 )
             }
         });
-        let (generation_micros, mesh_data_micros, mesh, pond_mesh_data) = match generated {
-            Some((generation_micros, mesh_data_micros, mesh, pond_mesh_data)) => {
-                (generation_micros, mesh_data_micros, mesh, pond_mesh_data)
-            }
-            None => (0, 0, None, None),
-        };
+        let (generation_micros, mesh_data_micros, pond_micros, mesh, pond_mesh_data) =
+            match generated {
+                Some((generation_micros, mesh_data_micros, pond_micros, mesh, pond_mesh_data)) => (
+                    generation_micros,
+                    mesh_data_micros,
+                    pond_micros,
+                    mesh,
+                    pond_mesh_data,
+                ),
+                None => (0, 0, 0, None, None),
+            };
         if results
             .send(GenerationResult {
                 seed: job.seed,
@@ -331,6 +347,7 @@ fn worker_loop(queue: Arc<SharedQueue>, results: mpsc::Sender<GenerationResult>)
                 revision: job.revision,
                 generation_micros,
                 mesh_data_micros,
+                pond_micros,
                 profiled: job.profile,
                 pond_only: job.pond_only,
                 resolution: job.chunk_config.resolution,

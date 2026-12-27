@@ -157,12 +157,15 @@ pub fn apply_result(
 pub fn record_worker_timing(
     generation_profile: &mut ProfileCounter,
     mesh_data_profile: &mut ProfileCounter,
+    pond_profile: &mut ProfileCounter,
     generation_micros: u128,
     mesh_data_micros: u128,
+    pond_micros: u128,
     profiled: bool,
 ) {
     if profiled {
         generation_profile.record(generation_micros);
         mesh_data_profile.record(mesh_data_micros);
+        pond_profile.record(pond_micros);
     }
 }

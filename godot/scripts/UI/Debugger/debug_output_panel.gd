@@ -160,6 +160,32 @@ func _advanced_text(stats: Dictionary) -> String:
 	text += _timing_row(stats, "Total attachment", "mesh_upload")
 	text += _timing_row(stats, "Update stream", "update_stream")
 	text += _timing_row(stats, "Generation", "generation")
+	text += "\n[color=#%s][b]CPU generation stages (avg / max ms)[/b][/color]\n" % col_header.to_html(false)
+	text += _timing_row(stats, "Height generation", "generation_height")
+	text += _timing_row(stats, "Normals", "generation_normals")
+	text += _timing_row(stats, "Curvature", "generation_curvature")
+	text += _timing_row(stats, "Terrain shadows", "generation_shadow")
+	text += _timing_row(stats, "Tree placement", "generation_tree_placement")
+	text += _timing_row(stats, "Tree shadows", "generation_tree_shadow")
+	text += _timing_row(stats, "Surface / appearance", "generation_surface")
+	text += _timing_row(stats, "Pond generation", "generation_pond")
+
+	var gen_total := float(stats.get("generation_maximum_ms", 0.0))
+	var measured_sum := (
+		float(stats.get("generation_height_maximum_ms", 0.0))
+		+ float(stats.get("generation_normals_maximum_ms", 0.0))
+		+ float(stats.get("generation_curvature_maximum_ms", 0.0))
+		+ float(stats.get("generation_shadow_maximum_ms", 0.0))
+		+ float(stats.get("generation_tree_placement_maximum_ms", 0.0))
+		+ float(stats.get("generation_tree_shadow_maximum_ms", 0.0))
+		+ float(stats.get("generation_surface_maximum_ms", 0.0))
+		+ float(stats.get("generation_pond_maximum_ms", 0.0))
+	)
+	var unaccounted := maxf(gen_total - measured_sum, 0.0)
+	text += _pair_row(
+		"Generation total", "%.2f ms" % gen_total, col_value,
+		"Unaccounted", "%.2f ms" % unaccounted, col_value
+	)
 	text += "\n[color=#%s][b]Tree stages (avg ms)[/b][/color]\n" % col_header.to_html(false)
 	text += _timing_row(stats, "Forest density noise", "tree_forest_density")
 	text += _timing_row(stats, "Biome fields + weights", "tree_biome_field")

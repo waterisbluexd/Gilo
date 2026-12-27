@@ -1,3 +1,4 @@
+use crate::terrain::generation::StageTimings;
 use crate::terrain::mesh::MeshData;
 use crate::terrain::streaming::cache::{ChunkCoordKey, ChunkKey, MeshCache, cache_completed_mesh};
 use std::sync::Arc;
@@ -53,6 +54,7 @@ fn completed_mesh_is_cached_even_when_no_longer_required() {
         tree_accepted: 0,
         tree_underwater_rejected: 0,
         mesh_packing_micros: 0,
+        stage_timings: StageTimings::default(),
     });
     let mut cache = MeshCache::default();
 
@@ -108,6 +110,7 @@ fn cache_eviction_removes_oldest() {
         tree_accepted: 0,
         tree_underwater_rejected: 0,
         mesh_packing_micros: 0,
+        stage_timings: StageTimings::default(),
     });
 
     let (_, _) = cache_completed_mesh(&mut cache, k1, Arc::clone(&mesh), true, 2);

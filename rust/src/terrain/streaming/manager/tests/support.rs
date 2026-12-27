@@ -4,6 +4,7 @@ use std::sync::{Arc, Mutex};
 use crate::terrain::streaming::manager::jobs::ChunkWorkers;
 use crate::terrain::water::pond_mesh::PondMeshData;
 use crate::terrain::workers::{ChunkCoord, GenerationJob, GenerationResult};
+use crate::terrain::generation::StageTimings;
 
 /// A stub worker pool for testing.
 ///
@@ -76,6 +77,7 @@ pub fn full_result(
         revision,
         generation_micros: 0,
         mesh_data_micros: 0,
+        pond_micros: 0,
         profiled: false,
         pond_only: false,
         resolution: 128,
@@ -98,6 +100,7 @@ pub fn pond_only_result(
         revision,
         generation_micros: 0,
         mesh_data_micros: 0,
+        pond_micros: 0,
         profiled: false,
         pond_only: true,
         resolution: 128,
@@ -114,6 +117,7 @@ pub fn failed_result(seed: u32, x: i32, z: i32, revision: u64) -> GenerationResu
         revision,
         generation_micros: 0,
         mesh_data_micros: 0,
+        pond_micros: 0,
         profiled: false,
         pond_only: false,
         resolution: 128,
@@ -142,6 +146,7 @@ fn test_mesh() -> crate::terrain::mesh::MeshData {
         tree_accepted: 0,
         tree_underwater_rejected: 0,
         mesh_packing_micros: 0,
+        stage_timings: StageTimings::default(),
     }
 }
 

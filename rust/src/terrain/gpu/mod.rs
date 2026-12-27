@@ -40,9 +40,10 @@ pub mod compute;
 ///
 /// The CPU terrain generation pipeline remains unchanged and is the
 /// authoritative reference implementation.
-use godot::builtin::{PackedByteArray, VarDictionary};
+use godot::builtin::PackedByteArray;
 use godot::classes::Node3D;
 use godot::prelude::*;
+use std::time::Instant;
 
 use crate::TerrainSettings;
 use crate::terrain::biomes::biome_settings::{
@@ -512,75 +513,6 @@ impl GpuTerrainTest {
         )
     }
 
-    /// Benchmark CPU padded-height and curvature generation.
-    /// Returns structured timing results in milliseconds.
-    /// biome_type: 0 = FlatMeadow, 1 = RollingHills, 2 = Blended.
-    /// pond_enabled: whether pond carving is active.
-    /// iteration_count: number of timed iterations (after warmup).
-    /// resolution: chunk resolution (e.g. 32, 64, 128).
-    #[func]
-    pub fn benchmark_cpu(
-        &mut self,
-        seed: i32,
-        cx: i32,
-        cz: i32,
-        biome_type: i32,
-        pond_enabled: bool,
-        resolution: i32,
-        iteration_count: i32,
-    ) -> VarDictionary {
-        use crate::terrain::generation::ChunkConfig;
-        use std::hint::black_box;
-        use std::time::Instant;
-
-        let settings = build_custom_settings(seed as u32, cx, cz, biome_type, pond_enabled);
-        let config = ChunkConfig {
-            resolution: resolution as usize,
-            ..ChunkConfig::default()
-        };
-
-        // Warmup iterations (not timed).
-        for _ in 0..5 {
-            black_box(generate_cpu_height_curvature(
-                seed as u32,
-                cx,
-                cz,
-                &settings,
-                config,
-            ));
-        }
-
-        // Timed iterations.
-        let mut min_time: f64 = f64::INFINITY;
-        let mut max_time: f64 = 0.0;
-        let mut total_time: f64 = 0.0;
-        let count = iteration_count.max(1);
-
-        for _ in 0..count {
-            let start = Instant::now();
-            black_box(generate_cpu_height_curvature(
-                seed as u32,
-                cx,
-                cz,
-                &settings,
-                config,
-            ));
-            let elapsed = start.elapsed().as_secs_f64() * 1000.0;
-            min_time = min_time.min(elapsed);
-            max_time = max_time.max(elapsed);
-            total_time += elapsed;
-        }
-
-        let avg_time = total_time / count as f64;
-        let mut result = VarDictionary::new();
-        result.set("iterations", count as i64);
-        result.set("warmup_iterations", 5_i64);
-        result.set("avg_ms", avg_time);
-        result.set("min_ms", min_time);
-        result.set("max_ms", max_time);
-        result
-    }
-
     /// No-op init (GPU resources are created from GDScript).
     #[func]
     pub fn init_gpu(&mut self) -> bool {
@@ -591,50 +523,44 @@ impl GpuTerrainTest {
     /// No-op free (GPU resources are freed from GDScript).
     #[func]
     pub fn free_gpu(&mut self) {}
-}
 
-fn generate_cpu_height_curvature(
-    seed: u32,
-    cx: i32,
-    cz: i32,
-    settings: &TerrainSettings,
-    config: crate::terrain::generation::ChunkConfig,
-) -> (Vec<f32>, Vec<f32>) {
-    use crate::terrain::generation::{WorldSampler, edge_curvature_from_grid};
-
-    let config = config.sanitized();
-    let resolution = config.resolution;
-    let side = resolution + 1;
-    let padded_side = side + 4;
-    let spacing = config.size / resolution as f64;
-    let origin_x = cx as f64 * config.size - config.size * 0.5;
-    let origin_z = cz as f64 * config.size - config.size * 0.5;
-    let settings = settings.clone().sanitized();
-    let mut sampler = WorldSampler::new(seed, &settings);
-    let mut padded_heights = vec![0.0_f32; padded_side * padded_side];
-    for row in 0..padded_side {
-        let world_z = origin_z + (row as f64 - 2.0) * spacing;
-        for column in 0..padded_side {
-            let world_x = origin_x + (column as f64 - 2.0) * spacing;
-            padded_heights[row * padded_side + column] =
-                sampler.height(world_x, world_z, &settings) as f32;
+    /// Benchmark CPU height + curvature generation for one chunk.
+    /// Returns a Dictionary with avg_us, min_us, max_us over `iterations` runs.
+    /// Timing uses std::time::Instant with microsecond resolution.
+    #[func]
+    pub fn benchmark_cpu_full(
+        &mut self,
+        seed: i32,
+        cx: i32,
+        cz: i32,
+        biome_type: i32,
+        pond_enabled: bool,
+        resolution: i32,
+        iterations: i32,
+    ) -> Variant {
+        use crate::terrain::generation::{ChunkConfig, generate_with_config};
+        let count = iterations.max(1) as usize;
+        let mut times_us: Vec<u128> = Vec::with_capacity(count);
+        for _ in 0..count {
+            let start = Instant::now();
+            let settings = build_custom_settings(seed as u32, cx, cz, biome_type, pond_enabled);
+            let config = ChunkConfig {
+                resolution: resolution as usize,
+                ..ChunkConfig::default()
+            };
+            let _data = generate_with_config(seed as u32, cx, cz, &settings, config, false);
+            let _curvature = compute_cpu_curvature_padded(
+                seed as u32,
+                cx,
+                cz,
+                biome_type,
+                pond_enabled,
+                resolution as usize,
+            );
+            times_us.push(start.elapsed().as_micros());
         }
+        cpu_stats_dict(&times_us)
     }
-
-    let mut curvature = Vec::with_capacity(side * side);
-    for row in 0..side {
-        for column in 0..side {
-            let index = (row + 2) * padded_side + column + 2;
-            curvature.push(edge_curvature_from_grid(
-                &padded_heights,
-                padded_side,
-                index,
-                spacing,
-            ));
-        }
-    }
-
-    (padded_heights, curvature)
 }
 
 /// Convert TerrainSettings to GpuTerrainSettings for a specific chunk.
@@ -956,6 +882,26 @@ fn build_custom_settings(
         water,
         forest: Default::default(),
     }
+}
+
+/// Compute average/min/max microsecond statistics from a list of timings.
+fn cpu_stats_dict(times_us: &[u128]) -> Variant {
+    use godot::builtin::{Dictionary, Variant};
+    let n = times_us.len().max(1);
+    let mut sorted = times_us.to_vec();
+    sorted.sort();
+    let sum: u128 = times_us.iter().sum();
+    let mut dict: Dictionary<Variant, Variant> = Dictionary::new();
+    let _ = dict.insert(
+        &Variant::from("avg_us"),
+        &Variant::from((sum / n as u128) as i64),
+    );
+    let _ = dict.insert(&Variant::from("min_us"), &Variant::from(sorted[0] as i64));
+    let _ = dict.insert(
+        &Variant::from("max_us"),
+        &Variant::from(sorted[n - 1] as i64),
+    );
+    Variant::from(dict)
 }
 
 /// Verify that curvature discrepancies at far coordinates come from

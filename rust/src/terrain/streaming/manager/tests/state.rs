@@ -1,3 +1,4 @@
+use crate::terrain::generation::StageTimings;
 use crate::terrain::mesh::MeshData;
 use crate::terrain::streaming::cache::ChunkKey;
 use crate::terrain::streaming::manager::state::StreamState;
@@ -35,6 +36,7 @@ fn make_mesh() -> Arc<MeshData> {
         tree_accepted: 0,
         tree_underwater_rejected: 0,
         mesh_packing_micros: 0,
+        stage_timings: StageTimings::default(),
     })
 }
 

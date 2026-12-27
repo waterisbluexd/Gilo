@@ -135,6 +135,14 @@ pub struct GiloChunkManager {
     tree_candidates_count: ProfileCounter,
     tree_accepted_count: ProfileCounter,
     tree_underwater_rejected_count: ProfileCounter,
+    generation_height_profile: ProfileCounter,
+    generation_normals_profile: ProfileCounter,
+    generation_curvature_profile: ProfileCounter,
+    generation_shadow_profile: ProfileCounter,
+    generation_tree_placement_profile: ProfileCounter,
+    generation_tree_shadow_profile: ProfileCounter,
+    generation_surface_profile: ProfileCounter,
+    generation_pond_profile: ProfileCounter,
     attached_count_profile: ProfileCounter,
     attached_chunks_this_frame: usize,
     fill_started: Option<Instant>,
@@ -232,6 +240,14 @@ impl INode3D for GiloChunkManager {
             tree_candidates_count: ProfileCounter::default(),
             tree_accepted_count: ProfileCounter::default(),
             tree_underwater_rejected_count: ProfileCounter::default(),
+            generation_height_profile: ProfileCounter::default(),
+            generation_normals_profile: ProfileCounter::default(),
+            generation_curvature_profile: ProfileCounter::default(),
+            generation_shadow_profile: ProfileCounter::default(),
+            generation_tree_placement_profile: ProfileCounter::default(),
+            generation_tree_shadow_profile: ProfileCounter::default(),
+            generation_surface_profile: ProfileCounter::default(),
+            generation_pond_profile: ProfileCounter::default(),
             attached_count_profile: ProfileCounter::default(),
             attached_chunks_this_frame: 0,
             fill_started: None,
@@ -449,6 +465,100 @@ impl GiloChunkManager {
         stats.set(
             "mesh_data_maximum_ms",
             &self.mesh_data_profile.maximum_millis().to_variant(),
+        );
+        stats.set(
+            "generation_height_average_ms",
+            &self.generation_height_profile.average_millis().to_variant(),
+        );
+        stats.set(
+            "generation_height_maximum_ms",
+            &self.generation_height_profile.maximum_millis().to_variant(),
+        );
+        stats.set(
+            "generation_normals_average_ms",
+            &self
+                .generation_normals_profile
+                .average_millis()
+                .to_variant(),
+        );
+        stats.set(
+            "generation_normals_maximum_ms",
+            &self
+                .generation_normals_profile
+                .maximum_millis()
+                .to_variant(),
+        );
+        stats.set(
+            "generation_curvature_average_ms",
+            &self
+                .generation_curvature_profile
+                .average_millis()
+                .to_variant(),
+        );
+        stats.set(
+            "generation_curvature_maximum_ms",
+            &self
+                .generation_curvature_profile
+                .maximum_millis()
+                .to_variant(),
+        );
+        stats.set(
+            "generation_shadow_average_ms",
+            &self.generation_shadow_profile.average_millis().to_variant(),
+        );
+        stats.set(
+            "generation_shadow_maximum_ms",
+            &self.generation_shadow_profile.maximum_millis().to_variant(),
+        );
+        stats.set(
+            "generation_tree_placement_average_ms",
+            &self
+                .generation_tree_placement_profile
+                .average_millis()
+                .to_variant(),
+        );
+        stats.set(
+            "generation_tree_placement_maximum_ms",
+            &self
+                .generation_tree_placement_profile
+                .maximum_millis()
+                .to_variant(),
+        );
+        stats.set(
+            "generation_tree_shadow_average_ms",
+            &self
+                .generation_tree_shadow_profile
+                .average_millis()
+                .to_variant(),
+        );
+        stats.set(
+            "generation_tree_shadow_maximum_ms",
+            &self
+                .generation_tree_shadow_profile
+                .maximum_millis()
+                .to_variant(),
+        );
+        stats.set(
+            "generation_surface_average_ms",
+            &self
+                .generation_surface_profile
+                .average_millis()
+                .to_variant(),
+        );
+        stats.set(
+            "generation_surface_maximum_ms",
+            &self
+                .generation_surface_profile
+                .maximum_millis()
+                .to_variant(),
+        );
+        stats.set(
+            "generation_pond_average_ms",
+            &self.generation_pond_profile.average_millis().to_variant(),
+        );
+        stats.set(
+            "generation_pond_maximum_ms",
+            &self.generation_pond_profile.maximum_millis().to_variant(),
         );
         stats.set(
             "mesh_upload_average_ms",

@@ -429,7 +429,8 @@ fn terrain_generation_stage_timings_benchmark() {
 
     let mut total_times: Vec<u128> = Vec::with_capacity(coords.len());
     let mut height_times: Vec<u128> = Vec::with_capacity(coords.len());
-    let mut normal_curvature_times: Vec<u128> = Vec::with_capacity(coords.len());
+    let mut normals_times: Vec<u128> = Vec::with_capacity(coords.len());
+    let mut curvature_times: Vec<u128> = Vec::with_capacity(coords.len());
     let mut surface_times: Vec<u128> = Vec::with_capacity(coords.len());
     let mut tree_placement_times: Vec<u128> = Vec::with_capacity(coords.len());
     let mut tree_shadow_times: Vec<u128> = Vec::with_capacity(coords.len());
@@ -441,7 +442,8 @@ fn terrain_generation_stage_timings_benchmark() {
         let st = data.stage_timings;
         total_times.push(st.total_generation_micros);
         height_times.push(st.height_micros);
-        normal_curvature_times.push(st.normal_curvature_micros);
+        normals_times.push(st.normals_micros);
+        curvature_times.push(st.curvature_micros);
         surface_times.push(st.surface_appearance_micros);
         tree_placement_times.push(st.tree_placement_micros);
         tree_shadow_times.push(st.tree_shadow_micros);
@@ -449,10 +451,11 @@ fn terrain_generation_stage_timings_benchmark() {
         // Mesh packing is measured separately in workers.rs; here we estimate
         // it as total minus the measured stages.
         let measured = st.height_micros
+            + st.normals_micros
+            + st.curvature_micros
             + st.shadow_grid_micros
             + st.tree_placement_micros
             + st.tree_shadow_micros
-            + st.normal_curvature_micros
             + st.surface_appearance_micros;
         mesh_packing_times.push(st.total_generation_micros.saturating_sub(measured));
     }
@@ -470,7 +473,8 @@ fn terrain_generation_stage_timings_benchmark() {
 
     let (total_avg, total_p95, total_max) = stats(&total_times);
     let (height_avg, height_p95, height_max) = stats(&height_times);
-    let (nc_avg, nc_p95, nc_max) = stats(&normal_curvature_times);
+    let (normals_avg, normals_p95, normals_max) = stats(&normals_times);
+    let (curv_avg, curv_p95, curv_max) = stats(&curvature_times);
     let (surf_avg, surf_p95, surf_max) = stats(&surface_times);
     let (tree_avg, tree_p95, tree_max) = stats(&tree_placement_times);
     let (ts_avg, ts_p95, ts_max) = stats(&tree_shadow_times);
@@ -479,9 +483,10 @@ fn terrain_generation_stage_timings_benchmark() {
 
     let height_surface_total: u128 = height_times
         .iter()
-        .zip(normal_curvature_times.iter())
+        .zip(normals_times.iter())
+        .zip(curvature_times.iter())
         .zip(surface_times.iter())
-        .map(|((h, nc), s)| h + nc + s)
+        .map(|(((h, n), c), s)| h + n + c + s)
         .sum();
     let total_sum: u128 = total_times.iter().sum();
     let height_surface_pct = if total_sum > 0 {
@@ -516,8 +521,12 @@ fn terrain_generation_stage_timings_benchmark() {
         ts_avg, ts_p95, ts_max
     );
     eprintln!(
-        "Normal + curvature       {:>8} {:>9} {:>8}",
-        nc_avg, nc_p95, nc_max
+        "Normals                  {:>8} {:>9} {:>8}",
+        normals_avg, normals_p95, normals_max
+    );
+    eprintln!(
+        "Curvature                {:>8} {:>9} {:>8}",
+        curv_avg, curv_p95, curv_max
     );
     eprintln!(
         "Surface + appearance     {:>8} {:>9} {:>8}",
@@ -552,7 +561,11 @@ fn terrain_generation_stage_timings_benchmark() {
         "height stage should not exceed total"
     );
     assert!(
-        nc_avg <= total_avg,
-        "normal+curvature should not exceed total"
+        normals_avg <= total_avg,
+        "normals stage should not exceed total"
+    );
+    assert!(
+        curv_avg <= total_avg,
+        "curvature stage should not exceed total"
     );
 }

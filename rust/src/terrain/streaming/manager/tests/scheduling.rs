@@ -1,4 +1,5 @@
 use crate::terrain::biomes::biome_settings::TerrainSettings;
+use crate::terrain::generation::StageTimings;
 use crate::terrain::streaming::cache::{ChunkKey, MeshCache};
 use crate::terrain::streaming::manager::jobs::ChunkWorkers;
 use crate::terrain::streaming::manager::results_free::{ResultContext, apply_result};
@@ -400,5 +401,6 @@ fn test_mesh() -> crate::terrain::mesh::MeshData {
         tree_accepted: 0,
         tree_underwater_rejected: 0,
         mesh_packing_micros: 0,
+        stage_timings: StageTimings::default(),
     }
 }

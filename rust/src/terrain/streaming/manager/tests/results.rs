@@ -1,3 +1,4 @@
+use crate::terrain::generation::StageTimings;
 use crate::terrain::streaming::cache::{ChunkKey, MeshCache};
 use crate::terrain::streaming::manager::results_free::{
     ApplyOutcome, ResultContext, apply_result, record_worker_timing,
@@ -184,6 +185,7 @@ fn test_mesh() -> crate::terrain::mesh::MeshData {
         tree_accepted: 0,
         tree_underwater_rejected: 0,
         mesh_packing_micros: 0,
+        stage_timings: StageTimings::default(),
     }
 }
 
@@ -191,19 +193,47 @@ fn test_mesh() -> crate::terrain::mesh::MeshData {
 fn record_worker_timing_records_profiled_results() {
     let mut gen_profile = ProfileCounter::default();
     let mut mesh_profile = ProfileCounter::default();
+    let mut pond_profile = ProfileCounter::default();
 
     // Non-profiled result: nothing recorded
-    record_worker_timing(&mut gen_profile, &mut mesh_profile, 1500, 300, false);
+    record_worker_timing(
+        &mut gen_profile,
+        &mut mesh_profile,
+        &mut pond_profile,
+        1500,
+        300,
+        0,
+        false,
+    );
     assert_eq!(gen_profile.average_millis(), 0.0);
     assert_eq!(mesh_profile.average_millis(), 0.0);
+    assert_eq!(pond_profile.average_millis(), 0.0);
 
     // Profiled result: recorded
-    record_worker_timing(&mut gen_profile, &mut mesh_profile, 1500, 300, true);
+    record_worker_timing(
+        &mut gen_profile,
+        &mut mesh_profile,
+        &mut pond_profile,
+        1500,
+        300,
+        50,
+        true,
+    );
     assert!((gen_profile.average_millis() - 1.5).abs() < f64::EPSILON);
     assert!((mesh_profile.average_millis() - 0.3).abs() < f64::EPSILON);
+    assert!((pond_profile.average_millis() - 0.05).abs() < f64::EPSILON);
 
     // Another profiled result: average accumulates
-    record_worker_timing(&mut gen_profile, &mut mesh_profile, 500, 100, true);
+    record_worker_timing(
+        &mut gen_profile,
+        &mut mesh_profile,
+        &mut pond_profile,
+        500,
+        100,
+        25,
+        true,
+    );
     assert!((gen_profile.average_millis() - 1.0).abs() < f64::EPSILON); // (1500+500)/2 = 1000ms = 1.0s
     assert!((mesh_profile.average_millis() - 0.2).abs() < f64::EPSILON); // (300+100)/2 = 200ms = 0.2s
+    assert!((pond_profile.average_millis() - 0.0375).abs() < f64::EPSILON); // (50+25)/2 = 37.5us = 0.0375ms
 }
