@@ -14,7 +14,6 @@ const TOLERANCE := 0.001
 var height_stats := new_stats()
 var curvature_stats := new_stats()
 
-# [name, seed, cx, cz, biome (0 meadow, 1 hills, 2 blended), ponds]
 var TEST_CASES = [
 	["FlatMeadow default (0,0)", 42, 0, 0, 0, true],
 	["FlatMeadow negative (-1,-1)", 42, -1, -1, 0, true],
