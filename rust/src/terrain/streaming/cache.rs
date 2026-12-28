@@ -117,10 +117,6 @@ impl TreeCache {
     pub(super) fn len(&self) -> usize {
         self.trees.len()
     }
-
-    pub(super) fn is_empty(&self) -> bool {
-        self.trees.is_empty()
-    }
 }
 
 pub(super) fn cache_completed_mesh(

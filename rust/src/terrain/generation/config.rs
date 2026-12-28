@@ -98,8 +98,6 @@ pub struct TreeInstance {
 /// Normals and curvature are combined into a single vertex-pass timing to
 /// avoid double-counting shared per-vertex work. Surface/appearance is
 /// measured separately from normals/curvature.
-/// The sum of all measured stages approximates total_generation_micros;
-/// any remainder is unaccounted overhead.
 #[derive(Clone, Debug, Default)]
 pub struct StageTimings {
     pub height_micros: u128,
@@ -108,38 +106,5 @@ pub struct StageTimings {
     pub tree_placement_micros: u128,
     pub tree_shadow_micros: u128,
     pub surface_appearance_micros: u128,
-    pub pond_generation_micros: u128,
-    pub mesh_packing_micros: u128,
     pub total_generation_micros: u128,
-}
-
-impl StageTimings {
-    /// Sum of all individually measured stage timings (micros).
-    pub fn measured_sum_micros(&self) -> u128 {
-        self.height_micros
-            + self.vertex_pass_micros
-            + self.shadow_grid_micros
-            + self.tree_placement_micros
-            + self.tree_shadow_micros
-            + self.surface_appearance_micros
-            + self.pond_generation_micros
-            + self.mesh_packing_micros
-    }
-
-    /// Unaccounted time: total minus the sum of measured stages (micros).
-    pub fn unaccounted_micros(&self) -> u128 {
-        self.total_generation_micros
-            .saturating_sub(self.measured_sum_micros())
-    }
-
-    /// Percentage of total generation time spent on height + vertex pass
-    /// generation (height + vertex_pass + surface_appearance).
-    pub fn height_surface_percentage(&self) -> f64 {
-        if self.total_generation_micros == 0 {
-            return 0.0;
-        }
-        let height_surface =
-            self.height_micros + self.vertex_pass_micros + self.surface_appearance_micros;
-        height_surface as f64 / self.total_generation_micros as f64 * 100.0
-    }
 }

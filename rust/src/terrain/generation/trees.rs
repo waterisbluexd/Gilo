@@ -711,6 +711,7 @@ mod tests {
         }
     }
 }
+#[cfg(test)]
 mod order_tests {
     #[allow(unused_imports)]
     use super::generate_trees;
