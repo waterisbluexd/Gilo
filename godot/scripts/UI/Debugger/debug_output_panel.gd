@@ -218,16 +218,29 @@ func _pair_row(
 
 
 func _bottleneck(fps: float, frame_time: float, stats: Dictionary) -> String:
+	var queued := int(stats.get("queued_jobs", 0))
+	var generating := int(stats.get("generating_chunks", 0))
 	var candidates := [
 		["Frame time", frame_time, frame_ms_warn, frame_ms_crit, true],
 		["FPS", fps, fps_warn, fps_crit, false],
-		["Generation", float(stats.get("generation_maximum_ms", 0.0)),
-			gen_ms_warn, gen_ms_crit, true],
-		["Mesh build", float(stats.get("mesh_data_maximum_ms", 0.0)),
-			gen_ms_warn, gen_ms_crit, true],
-		["Mesh attachment", float(stats.get("mesh_upload_maximum_ms", 0.0)),
-			upload_ms_warn, upload_ms_crit, true]
 	]
+	var gen_candidate := []
+	if queued > 0 || generating > 0:
+		gen_candidate = [
+			"Generation", float(stats.get("generation_maximum_ms", 0.0)),
+			gen_ms_warn, gen_ms_crit, true
+		]
+		candidates.push_back(gen_candidate)
+	var mesh_candidate := [
+		"Mesh build", float(stats.get("mesh_data_maximum_ms", 0.0)),
+		gen_ms_warn, gen_ms_crit, true
+	]
+	candidates.push_back(mesh_candidate)
+	var attach_candidate := [
+		"Mesh attachment", float(stats.get("mesh_upload_maximum_ms", 0.0)),
+		upload_ms_warn, upload_ms_crit, true
+	]
+	candidates.push_back(attach_candidate)
 	var slowest: Array = []
 	var severity := 0.0
 	for candidate in candidates:

@@ -68,7 +68,7 @@ func _update_stats() -> void:
 	)
 	main += _pair_row(
 		"Underwater rejected", "%d" % int(terrain_stats.get("tree_underwater_rejected_average", 0)), col_value,
-		"Pond jobs", "%d" % int(terrain_stats.get("pond_samples", 0)), col_value
+		"Generation avg", "%.2f ms" % float(terrain_stats.get("generation_average_ms", 0.0)), col_value
 	)
 	main_stats.text = main
 	advanced_stats.text = _advanced_text(terrain_stats)

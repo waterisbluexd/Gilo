@@ -309,7 +309,7 @@ fn worker_loop(queue: Arc<SharedQueue>, results: mpsc::Sender<GenerationResult>)
                 let _shadow_trees = if job.cached_trees.is_some() {
                     None
                 } else {
-                    Some(Arc::new(data.trees.clone()))
+                    Some(data.shadow_trees.clone())
                 };
                 let pond_started = job.profile.then(Instant::now);
                 let noise = ValueNoise2::new(job.seed);
@@ -328,7 +328,7 @@ fn worker_loop(queue: Arc<SharedQueue>, results: mpsc::Sender<GenerationResult>)
                         let row = ((world_z + half) / spacing).round() as i64;
                         let col = col.clamp(0, data.resolution as i64 - 1);
                         let row = row.clamp(0, data.resolution as i64 - 1);
-                        data.heights[(row as usize) * data.resolution + (col as usize)]
+                        data.heights[(row as usize) * (data.resolution + 1) + (col as usize)]
                     },
                 );
                 let pond_micros = pond_started

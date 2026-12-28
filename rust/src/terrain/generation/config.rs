@@ -1,5 +1,7 @@
 pub use crate::terrain::biomes::biome_settings::TerrainSettings;
 
+use std::sync::Arc;
+
 pub const DEFAULT_CHUNK_RESOLUTION: usize = 128;
 pub const DEFAULT_CHUNK_SIZE: f64 = 32.0;
 pub const MIN_CHUNK_RESOLUTION: usize = 1;
@@ -57,8 +59,11 @@ pub struct TerrainData {
     pub max_height: f32,
     pub triangle_count: usize,
     pub generation_micros: u128,
-    /// Deterministic tree instances for this chunk.
+    /// Deterministic tree instances for this chunk (filtered to chunk bounds).
     pub trees: Vec<TreeInstance>,
+    /// Full expanded tree list including shadow-margin trees, for cross-LOD
+    /// cache reuse. Kept as an Arc to avoid cloning when caching.
+    pub shadow_trees: Arc<Vec<TreeInstance>>,
     /// Single timer around generate_trees() call (micros).
     pub tree_placement_micros: u128,
     /// Tree placement counters (u64 counts, zero when profiling disabled).
