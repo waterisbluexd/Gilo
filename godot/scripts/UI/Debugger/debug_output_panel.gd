@@ -153,20 +153,20 @@ func _advanced_text(stats: Dictionary) -> String:
 	text += _timing_row(stats, "Update stream", "update_stream")
 	text += _timing_row(stats, "Generation", "generation")
 	text += "\n[color=#%s][b]Generation summary[/b][/color]\n" % col_header.to_html(false)
-	var gen_total := float(stats.get("generation_maximum_ms", 0.0))
+	var gen_total := float(stats.get("generation_average_ms", 0.0))
 	var measured_sum := (
-		float(stats.get("generation_height_maximum_ms", 0.0))
-		+ float(stats.get("generation_normals_maximum_ms", 0.0))
-		+ float(stats.get("generation_curvature_maximum_ms", 0.0))
-		+ float(stats.get("generation_shadow_maximum_ms", 0.0))
-		+ float(stats.get("generation_tree_placement_maximum_ms", 0.0))
-		+ float(stats.get("generation_tree_shadow_maximum_ms", 0.0))
-		+ float(stats.get("generation_surface_maximum_ms", 0.0))
-		+ float(stats.get("generation_pond_maximum_ms", 0.0))
+		float(stats.get("generation_height_average_ms", 0.0))
+		+ float(stats.get("generation_vertex_pass_average_ms", 0.0))
+		+ float(stats.get("generation_curvature_average_ms", 0.0))
+		+ float(stats.get("generation_shadow_average_ms", 0.0))
+		+ float(stats.get("generation_tree_placement_average_ms", 0.0))
+		+ float(stats.get("generation_tree_shadow_average_ms", 0.0))
+		+ float(stats.get("generation_surface_average_ms", 0.0))
+		+ float(stats.get("generation_pond_average_ms", 0.0))
 	)
 	var unaccounted := maxf(gen_total - measured_sum, 0.0)
 	text += _pair_row(
-		"Generation total", "%.2f ms" % gen_total, col_value,
+		"Average total", "%.2f ms" % gen_total, col_value,
 		"Unaccounted", "%.2f ms" % unaccounted, col_value
 	)
 	text += _pair_row(

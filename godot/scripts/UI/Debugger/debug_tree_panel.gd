@@ -134,12 +134,10 @@ func _advanced_text(stats: Dictionary) -> String:
 
 	text += "\n[color=#%s][b]Generation stages (avg / max ms)[/b][/color]\n" % col_header.to_html(false)
 	text += _timing_row(stats, "Height generation", "generation_height")
-	text += _timing_row(stats, "Normals", "generation_normals")
-	text += _timing_row(stats, "Curvature", "generation_curvature")
+	text += _timing_row(stats, "Vertex pass", "generation_vertex_pass")
 	text += _timing_row(stats, "Terrain shadow grid", "generation_shadow")
 	text += _timing_row(stats, "Tree placement", "generation_tree_placement")
 	text += _timing_row(stats, "Tree shadows", "generation_tree_shadow")
-	text += _timing_row(stats, "Surface / appearance", "generation_surface")
 	text += _timing_row(stats, "Pond generation", "generation_pond")
 
 	text += _pair_row(
