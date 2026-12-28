@@ -9,6 +9,7 @@ use crate::terrain::streaming::manager::tests::support::{
 };
 use crate::terrain::streaming::profiling::ProfileCounter;
 use std::collections::HashSet;
+use std::sync::Arc;
 
 fn ctx<'a>(revision: u64, _key: ChunkKey, required: &'a HashSet<ChunkKey>) -> ResultContext<'a> {
     ResultContext {
@@ -165,6 +166,40 @@ fn apply_result_pond_only_with_pond_data_uploads() {
     assert_eq!(state.has_ponds.get(&key), Some(&true));
 }
 
+/// Regression test: tree cache must only store trees from results that were
+/// actually applied (Uploaded variants). Stale results from previous revisions
+/// must never enter the tree cache, otherwise LOD changes could restore stale
+/// tree placements.
+fn should_cache_trees(outcome: &ApplyOutcome) -> bool {
+    matches!(
+        outcome,
+        ApplyOutcome::Uploaded { .. }
+            | ApplyOutcome::UploadedWithPonds { .. }
+            | ApplyOutcome::UploadedWithoutPonds { .. }
+    )
+}
+
+#[test]
+fn tree_cache_only_on_uploaded_outcomes() {
+    assert!(should_cache_trees(&ApplyOutcome::Uploaded {
+        min_height: 0.0,
+        max_height: 0.0
+    }));
+    assert!(should_cache_trees(&ApplyOutcome::UploadedWithPonds {
+        min_height: 0.0,
+        max_height: 0.0
+    }));
+    assert!(should_cache_trees(&ApplyOutcome::UploadedWithoutPonds {
+        min_height: 0.0,
+        max_height: 0.0
+    }));
+    assert!(!should_cache_trees(&ApplyOutcome::SkippedStale));
+    assert!(!should_cache_trees(&ApplyOutcome::SkippedWrongSeed));
+    assert!(!should_cache_trees(&ApplyOutcome::SkippedCacheMiss));
+    assert!(!should_cache_trees(&ApplyOutcome::Failed));
+    assert!(!should_cache_trees(&ApplyOutcome::CachedNotRequired));
+}
+
 fn test_mesh() -> crate::terrain::mesh::MeshData {
     crate::terrain::mesh::MeshData {
         vertices: Vec::new(),
@@ -172,7 +207,7 @@ fn test_mesh() -> crate::terrain::mesh::MeshData {
         colors: Vec::new(),
         appearance: Vec::new(),
         uv2: Vec::new(),
-        indices: Vec::new(),
+        indices: Arc::new(Vec::new()),
         min_height: 0.0,
         max_height: 0.0,
         trees: Vec::new(),

@@ -390,8 +390,8 @@ mod tests {
     use std::collections::HashSet;
 
     use super::{
-        ChunkCoord, GenerationJob, JobIdentity, QueueState, SharedQueue, priority_from_center,
-        reserve_job_identity, run_job_and_release,
+        ChunkCoord, GenerationJob, JobIdentity, QueueState, SharedQueue, WorkerPool,
+        priority_from_center, reserve_job_identity, run_job_and_release,
     };
     use crate::terrain::generator::{ChunkConfig, TerrainSettings};
     use std::sync::{Condvar, Mutex};
@@ -475,5 +475,85 @@ mod tests {
     #[test]
     fn resolve_worker_count_negative_returns_auto() {
         assert_eq!(super::resolve_worker_count(-1, 16), 8);
+    }
+
+    /// Benchmark: compare generation throughput across different worker counts.
+    /// Submits the same set of jobs to pools of different sizes and measures
+    /// total completion time. Ignored by default; run with
+    /// `cargo test --release -- --ignored benchmark_worker_count --nocapture`.
+    #[test]
+    #[ignore]
+    fn benchmark_worker_count() {
+        use std::time::Instant;
+
+        let worker_counts: [usize; 4] = [1, 2, 4, 8];
+        let seed: u32 = 42;
+        let revision: u64 = 1;
+        let config = ChunkConfig::default();
+        let settings = TerrainSettings::default();
+        let n_jobs = 20;
+
+        eprintln!("=== Worker Count Benchmark ===");
+        eprintln!("Jobs: {}", n_jobs);
+        eprintln!("Resolution: {}, Size: {}", config.resolution, config.size);
+        eprintln!();
+
+        let mut results: Vec<(usize, f64)> = Vec::new();
+
+        for &worker_count in &worker_counts {
+            let pool = WorkerPool::new(worker_count);
+
+            // Submit all jobs
+            let mut submitted = 0;
+            for i in 0..n_jobs {
+                let cx = (i / 5) as i32 - 2;
+                let cz = (i % 5) as i32 - 2;
+                let job = GenerationJob {
+                    seed,
+                    coord: ChunkCoord { x: cx, z: cz },
+                    settings: settings.clone(),
+                    chunk_config: config,
+                    revision,
+                    priority: 0,
+                    profile: false,
+                    pond_only: false,
+                    cached_trees: None,
+                };
+                if pool.try_submit(job) {
+                    submitted += 1;
+                }
+            }
+
+            // Drain all results
+            let started = Instant::now();
+            let mut drained = 0;
+            while drained < submitted {
+                for _ in pool.drain_results() {
+                    drained += 1;
+                }
+                if drained < submitted {
+                    std::thread::sleep(std::time::Duration::from_millis(1));
+                }
+            }
+            let elapsed = started.elapsed();
+
+            let ms_per_chunk = elapsed.as_micros() as f64 / submitted as f64 / 1000.0;
+            results.push((worker_count, ms_per_chunk));
+
+            eprintln!(
+                "Workers: {:>2}  Submitted: {:>3}  Drained: {:>3}  Total: {:>6} ms  Per chunk: {:.3} ms",
+                worker_count,
+                submitted,
+                drained,
+                elapsed.as_millis(),
+                ms_per_chunk
+            );
+        }
+
+        eprintln!();
+        eprintln!("Summary (ms per chunk):");
+        for (wc, mpc) in &results {
+            eprintln!("  {} workers: {:.3} ms", wc, mpc);
+        }
     }
 }

@@ -214,8 +214,7 @@ pub fn generate_with_config(
             appearance.push(app);
         }
     }
-    timings.normals_micros = ncs_started.map(|t| t.elapsed().as_micros()).unwrap_or(0);
-    timings.curvature_micros = 0;
+    timings.vertex_pass_micros = ncs_started.map(|t| t.elapsed().as_micros()).unwrap_or(0);
     timings.surface_appearance_micros = 0;
 
     // Total generation time before mesh packing.

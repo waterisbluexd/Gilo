@@ -59,6 +59,7 @@ impl GiloChunkManager {
 
         // Extract freshly generated shadow trees for caching before result is moved.
         let shadow_trees = result.shadow_trees.take();
+        let trees_were_fresh = shadow_trees.is_some();
 
         let outcome = crate::terrain::streaming::manager::results_free::apply_result(
             &mut self.state,
@@ -67,19 +68,26 @@ impl GiloChunkManager {
             &ctx,
         );
 
-        // Insert freshly generated trees into the tree cache for reuse across LODs.
-        // Ignore stale revisions: if the result was skipped (stale/wrong seed/cache miss),
-        // the trees are not cached. Only cache when a full mesh was produced.
-        if let Some(trees) = shadow_trees {
-            let tree_cache_key = crate::terrain::streaming::cache::TreeCacheKey {
-                seed: result_seed,
-                coord: crate::terrain::streaming::cache::ChunkCoordKey {
-                    x: coord_x,
-                    z: coord_z,
-                },
-            };
-            let capacity = self.tree_cache_capacity_chunks.clamp(1, 4096) as usize;
-            self.tree_cache.insert(tree_cache_key, trees, capacity);
+        // Only cache trees when the result was actually applied (fresh, not stale).
+        // Cached trees are only valid for the current revision; stale results
+        // from previous revisions must never enter the tree cache.
+        if matches!(
+            outcome,
+            ApplyOutcome::Uploaded { .. }
+                | ApplyOutcome::UploadedWithPonds { .. }
+                | ApplyOutcome::UploadedWithoutPonds { .. }
+        ) {
+            if let Some(trees) = shadow_trees {
+                let tree_cache_key = crate::terrain::streaming::cache::TreeCacheKey {
+                    seed: result_seed,
+                    coord: crate::terrain::streaming::cache::ChunkCoordKey {
+                        x: coord_x,
+                        z: coord_z,
+                    },
+                };
+                let capacity = self.tree_cache_capacity_chunks.clamp(1, 4096) as usize;
+                self.tree_cache.insert(tree_cache_key, trees, capacity);
+            }
         }
 
         // Record worker timing for profiled results. Skip pond-only jobs:
@@ -96,9 +104,8 @@ impl GiloChunkManager {
             );
             if let Some(st) = &stage_timings {
                 self.generation_height_profile.record(st.height_micros);
-                self.generation_normals_profile.record(st.normals_micros);
-                self.generation_curvature_profile
-                    .record(st.curvature_micros);
+                self.generation_vertex_pass_profile
+                    .record(st.vertex_pass_micros);
                 self.generation_shadow_profile.record(st.shadow_grid_micros);
                 self.generation_tree_placement_profile
                     .record(st.tree_placement_micros);
@@ -106,27 +113,33 @@ impl GiloChunkManager {
                     .record(st.tree_shadow_micros);
                 self.generation_surface_profile
                     .record(st.surface_appearance_micros);
-                self.generation_pond_profile
-                    .record(st.pond_generation_micros);
+                // pond_generation_micros is intentionally not recorded here;
+                // pond timing comes from record_worker_timing (pond_micros) to
+                // avoid double-counting.
             }
-            self.tree_candidates_count.record(tree_candidates as u128);
-            self.tree_rejected_density_bound_count
-                .record(tree_rejected_density_bound as u128);
-            self.tree_rejected_patch_bound_count
-                .record(tree_rejected_patch_bound as u128);
-            self.tree_rejected_full_density_count
-                .record(tree_rejected_full_density as u128);
-            self.tree_rejected_probability_count
-                .record(tree_rejected_probability as u128);
-            self.tree_rejected_underwater_count
-                .record(tree_rejected_underwater as u128);
-            self.tree_rejected_slope_count
-                .record(tree_rejected_slope as u128);
-            self.tree_accepted_count.record(tree_accepted as u128);
-            self.tree_patch_noise_evals_count
-                .record(tree_patch_noise_evals as u128);
-            self.tree_clearing_noise_evals_count
-                .record(tree_clearing_noise_evals as u128);
+            // Only record tree counters when trees were freshly generated,
+            // not when they came from the cross-LOD cache (shadow_trees == None
+            // means trees came from cache).
+            if trees_were_fresh {
+                self.tree_candidates_count.record(tree_candidates as u128);
+                self.tree_rejected_density_bound_count
+                    .record(tree_rejected_density_bound as u128);
+                self.tree_rejected_patch_bound_count
+                    .record(tree_rejected_patch_bound as u128);
+                self.tree_rejected_full_density_count
+                    .record(tree_rejected_full_density as u128);
+                self.tree_rejected_probability_count
+                    .record(tree_rejected_probability as u128);
+                self.tree_rejected_underwater_count
+                    .record(tree_rejected_underwater as u128);
+                self.tree_rejected_slope_count
+                    .record(tree_rejected_slope as u128);
+                self.tree_accepted_count.record(tree_accepted as u128);
+                self.tree_patch_noise_evals_count
+                    .record(tree_patch_noise_evals as u128);
+                self.tree_clearing_noise_evals_count
+                    .record(tree_clearing_noise_evals as u128);
+            }
         }
 
         match outcome {

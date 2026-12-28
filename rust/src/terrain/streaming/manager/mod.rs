@@ -142,8 +142,7 @@ pub struct GiloChunkManager {
     tree_patch_noise_evals_count: ProfileCounter,
     tree_clearing_noise_evals_count: ProfileCounter,
     generation_height_profile: ProfileCounter,
-    generation_normals_profile: ProfileCounter,
-    generation_curvature_profile: ProfileCounter,
+    generation_vertex_pass_profile: ProfileCounter,
     generation_shadow_profile: ProfileCounter,
     generation_tree_placement_profile: ProfileCounter,
     generation_tree_shadow_profile: ProfileCounter,
@@ -252,8 +251,7 @@ impl INode3D for GiloChunkManager {
             tree_patch_noise_evals_count: ProfileCounter::default(),
             tree_clearing_noise_evals_count: ProfileCounter::default(),
             generation_height_profile: ProfileCounter::default(),
-            generation_normals_profile: ProfileCounter::default(),
-            generation_curvature_profile: ProfileCounter::default(),
+            generation_vertex_pass_profile: ProfileCounter::default(),
             generation_shadow_profile: ProfileCounter::default(),
             generation_tree_placement_profile: ProfileCounter::default(),
             generation_tree_shadow_profile: ProfileCounter::default(),
@@ -498,30 +496,16 @@ impl GiloChunkManager {
             &self.generation_height_profile.maximum_millis().to_variant(),
         );
         stats.set(
-            "generation_normals_average_ms",
+            "generation_vertex_pass_average_ms",
             &self
-                .generation_normals_profile
+                .generation_vertex_pass_profile
                 .average_millis()
                 .to_variant(),
         );
         stats.set(
-            "generation_normals_maximum_ms",
+            "generation_vertex_pass_maximum_ms",
             &self
-                .generation_normals_profile
-                .maximum_millis()
-                .to_variant(),
-        );
-        stats.set(
-            "generation_curvature_average_ms",
-            &self
-                .generation_curvature_profile
-                .average_millis()
-                .to_variant(),
-        );
-        stats.set(
-            "generation_curvature_maximum_ms",
-            &self
-                .generation_curvature_profile
+                .generation_vertex_pass_profile
                 .maximum_millis()
                 .to_variant(),
         );

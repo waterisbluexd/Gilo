@@ -7,6 +7,95 @@ use godot::obj::{EngineBitfield, EngineEnum};
 use godot::prelude::*;
 
 use super::generator::{StageTimings, TerrainData, TreeInstance};
+use std::collections::HashMap;
+use std::sync::{Arc, LazyLock, Mutex};
+
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+struct IndexCacheKey {
+    resolution: usize,
+    skirt_depth_bits: u32,
+}
+
+/// Shared index buffer cache. Index buffers are identical for all chunks
+/// with the same resolution and skirt depth, so they can be stored once
+/// and shared via Arc across all chunks of that configuration.
+static INDEX_CACHE: LazyLock<Mutex<HashMap<IndexCacheKey, Arc<Vec<i32>>>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+fn get_shared_indices(resolution: usize, skirt_depth: f32) -> Arc<Vec<i32>> {
+    let key = IndexCacheKey {
+        resolution,
+        skirt_depth_bits: skirt_depth.to_bits(),
+    };
+    {
+        let cache = INDEX_CACHE.lock().unwrap();
+        if let Some(indices) = cache.get(&key) {
+            return Arc::clone(indices);
+        }
+    }
+    // Build indices outside the lock to avoid holding it during allocation.
+    let side = resolution + 1;
+    let mut indices = Vec::with_capacity(resolution * resolution * 6);
+
+    for row in 0..resolution {
+        for column in 0..resolution {
+            let a = (row * side + column) as i32;
+            let b = a + 1;
+            let d = a + side as i32;
+            let c = d + 1;
+            if (row + column) & 1 == 0 {
+                indices.extend_from_slice(&[a, c, d, a, b, c]);
+            } else {
+                indices.extend_from_slice(&[a, b, d, b, c, d]);
+            }
+        }
+    }
+
+    // Add skirt geometry along all four edges.
+    if skirt_depth > 0.0 {
+        // Skirt indices reference vertices starting at side*side.
+        let base = (side * side) as i32;
+        for col in 0..resolution {
+            let a = col as i32;
+            let b = a + 1;
+            let a_skirt = base + col as i32;
+            let b_skirt = a_skirt + 1;
+            indices.extend_from_slice(&[a, a_skirt, b_skirt, a, b_skirt, b]);
+        }
+
+        // Bottom edge (row = resolution): outward is +Z.
+        for col in 0..resolution {
+            let a = (resolution * side + col) as i32;
+            let b = a + 1;
+            let a_skirt = base + side as i32 + col as i32;
+            let b_skirt = a_skirt + 1;
+            indices.extend_from_slice(&[a, b_skirt, a_skirt, a, b, b_skirt]);
+        }
+
+        // Left edge (col = 0): outward is -X.
+        for row in 0..resolution {
+            let a = (row * side) as i32;
+            let b = ((row + 1) * side) as i32;
+            let a_skirt = base + 2 * side as i32 + row as i32;
+            let b_skirt = a_skirt + 1;
+            indices.extend_from_slice(&[a, b_skirt, a_skirt, a, b, b_skirt]);
+        }
+
+        // Right edge (col = resolution): outward is +X.
+        for row in 0..resolution {
+            let a = (row * side + resolution) as i32;
+            let b = ((row + 1) * side + resolution) as i32;
+            let a_skirt = base + 3 * side as i32 + row as i32;
+            let b_skirt = a_skirt + 1;
+            indices.extend_from_slice(&[a, b_skirt, a_skirt, a, b_skirt, b]);
+        }
+    }
+
+    let shared = Arc::new(indices);
+    let mut cache = INDEX_CACHE.lock().unwrap();
+    cache.insert(key, Arc::clone(&shared));
+    shared
+}
 
 #[derive(Clone, Debug)]
 pub struct MeshData {
@@ -15,7 +104,7 @@ pub struct MeshData {
     pub colors: Vec<[f32; 4]>,
     pub appearance: Vec<[f32; 4]>,
     pub uv2: Vec<[f32; 2]>,
-    pub indices: Vec<i32>,
+    pub indices: Arc<Vec<i32>>,
     pub min_height: f32,
     pub max_height: f32,
     pub trees: Vec<TreeInstance>,
@@ -48,7 +137,6 @@ pub fn build_mesh_data(data: &TerrainData, skirt_depth: f32) -> MeshData {
     let mut colors = Vec::with_capacity(side * side);
     let mut appearance = Vec::with_capacity(side * side);
     let mut uv2 = Vec::with_capacity(side * side);
-    let mut indices = Vec::with_capacity(resolution * resolution * 6);
 
     for row in 0..side {
         let z = row as f32 * spacing - half_size;
@@ -66,24 +154,8 @@ pub fn build_mesh_data(data: &TerrainData, skirt_depth: f32) -> MeshData {
         }
     }
 
-    for row in 0..resolution {
-        for column in 0..resolution {
-            let a = (row * side + column) as i32;
-            let b = a + 1;
-            let d = a + side as i32;
-            let c = d + 1;
-            if (row + column) & 1 == 0 {
-                indices.extend_from_slice(&[a, c, d, a, b, c]);
-            } else {
-                indices.extend_from_slice(&[a, b, d, b, c, d]);
-            }
-        }
-    }
-
     // Add skirt geometry along all four edges.
     if skirt_depth > 0.0 {
-        let skirt_start = vertices.len() as i32;
-
         // Top edge (row = 0): outward is -Z.
         for col in 0..side {
             let idx = col;
@@ -99,7 +171,6 @@ pub fn build_mesh_data(data: &TerrainData, skirt_depth: f32) -> MeshData {
         }
 
         // Bottom edge (row = resolution): outward is +Z.
-        let bottom_skirt_start = skirt_start + side as i32;
         for col in 0..side {
             let idx = resolution * side + col;
             vertices.push([
@@ -114,7 +185,6 @@ pub fn build_mesh_data(data: &TerrainData, skirt_depth: f32) -> MeshData {
         }
 
         // Left edge (col = 0): outward is -X.
-        let left_skirt_start = skirt_start + 2 * side as i32;
         for row in 0..side {
             let idx = row * side;
             vertices.push([
@@ -129,7 +199,6 @@ pub fn build_mesh_data(data: &TerrainData, skirt_depth: f32) -> MeshData {
         }
 
         // Right edge (col = resolution): outward is +X.
-        let right_skirt_start = skirt_start + 3 * side as i32;
         for row in 0..side {
             let idx = row * side + resolution;
             vertices.push([
@@ -142,43 +211,10 @@ pub fn build_mesh_data(data: &TerrainData, skirt_depth: f32) -> MeshData {
             appearance.push(appearance[idx]);
             uv2.push(uv2[idx]);
         }
-
-        // Top edge quads (outward -Z): a -> a_skirt -> b_skirt, a -> b_skirt -> b
-        for col in 0..resolution {
-            let a = col as i32;
-            let b = a + 1;
-            let a_skirt = skirt_start + col as i32;
-            let b_skirt = a_skirt + 1;
-            indices.extend_from_slice(&[a, a_skirt, b_skirt, a, b_skirt, b]);
-        }
-
-        // Bottom edge quads (outward +Z): a -> b_skirt -> a_skirt, a -> b -> b_skirt
-        for col in 0..resolution {
-            let a = (resolution * side + col) as i32;
-            let b = a + 1;
-            let a_skirt = bottom_skirt_start + col as i32;
-            let b_skirt = a_skirt + 1;
-            indices.extend_from_slice(&[a, b_skirt, a_skirt, a, b, b_skirt]);
-        }
-
-        // Left edge quads (outward -X): a -> b_skirt -> a_skirt, a -> b -> b_skirt
-        for row in 0..resolution {
-            let a = (row * side) as i32;
-            let b = ((row + 1) * side) as i32;
-            let a_skirt = left_skirt_start + row as i32;
-            let b_skirt = a_skirt + 1;
-            indices.extend_from_slice(&[a, b_skirt, a_skirt, a, b, b_skirt]);
-        }
-
-        // Right edge quads (outward +X): a -> b_skirt -> a_skirt, a -> b_skirt -> b
-        for row in 0..resolution {
-            let a = (row * side + resolution) as i32;
-            let b = ((row + 1) * side + resolution) as i32;
-            let a_skirt = right_skirt_start + row as i32;
-            let b_skirt = a_skirt + 1;
-            indices.extend_from_slice(&[a, b_skirt, a_skirt, a, b_skirt, b]);
-        }
     }
+
+    // Use shared index buffer for this resolution/skirt configuration.
+    let indices = get_shared_indices(resolution, skirt_depth);
 
     MeshData {
         vertices,
@@ -225,7 +261,7 @@ pub fn pack_mesh_arrays(data: &MeshData) -> Array<Variant> {
             .map(|color| Color::from_rgba(color[0], color[1], color[2], color[3]))
             .collect::<Vec<_>>(),
     );
-    let packed_indices = PackedInt32Array::from(data.indices.clone());
+    let packed_indices = PackedInt32Array::from(data.indices.as_slice().to_vec());
     let packed_uv2 = PackedVector2Array::from(
         data.uv2
             .iter()
@@ -350,7 +386,7 @@ mod tests {
                 "index count for resolution {resolution}"
             );
             // All indices must be valid
-            for &idx in &mesh.indices {
+            for &idx in mesh.indices.iter() {
                 assert!(
                     (idx as usize) < mesh.vertices.len(),
                     "index {idx} out of bounds for resolution {resolution}"
