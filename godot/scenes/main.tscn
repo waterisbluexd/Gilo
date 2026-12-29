@@ -43,11 +43,11 @@ shader_parameter/dither_influence = 0.18
 shader_parameter/color_ground = Vector3(0.506, 0.557, 0.196)
 shader_parameter/color_grass_variation = Vector3(0.565, 0.592, 0.137)
 shader_parameter/color_shade = Vector3(0.647, 0.639, 0.106)
-shader_parameter/color_patch_scale = 0.04
-shader_parameter/patch_coverage = 0.5
-shader_parameter/patch_distortion = 0.5
-shader_parameter/edge_breakup_scale = 2.0
-shader_parameter/edge_breakup_strength = 0.1
+shader_parameter/patch_coverage = 0.22999999485904
+shader_parameter/patch_distortion = 2.0
+shader_parameter/edge_breakup_scale = 5.0
+shader_parameter/edge_breakup_strength = 0.499999988824
+shader_parameter/color_patch_scale = 0.0010000000475
 shader_parameter/convert_srgb_to_linear = true
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_tefeu"]
