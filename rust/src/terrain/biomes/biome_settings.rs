@@ -6,30 +6,52 @@ use super::{
 
 #[derive(Clone, Copy, Debug)]
 pub struct BiomeAppearance {
-    pub base: [f32; 4],
-    pub secondary: [f32; 4],
-    pub highlight: [f32; 4],
-    pub shadow: [f32; 4],
+    pub ground: [f32; 4],
+    pub grass_variation: [f32; 4],
+    pub sunlit: [f32; 4],
+    pub shade: [f32; 4],
+    pub ground_strength: f32,
+    pub grass_variation_strength: f32,
+    pub sunlit_strength: f32,
+    pub shade_strength: f32,
+    pub color_band_scale: f32,
+    pub color_contrast: f32,
 }
 
 impl Default for BiomeAppearance {
     fn default() -> Self {
         Self {
-            base: [0.3451, 0.6314, 0.1804, 1.0],
-            secondary: [0.8314, 0.7216, 0.2431, 1.0],
-            highlight: [0.9412, 0.8627, 0.4471, 1.0],
-            shadow: [0.0941, 0.2392, 0.1098, 1.0],
+            ground: [0.420, 0.500, 0.320, 1.0],
+            grass_variation: [0.550, 0.600, 0.400, 1.0],
+            sunlit: [0.680, 0.700, 0.480, 1.0],
+            shade: [0.200, 0.300, 0.220, 1.0],
+            ground_strength: 1.0,
+            grass_variation_strength: 1.0,
+            sunlit_strength: 1.0,
+            shade_strength: 1.0,
+            color_band_scale: 0.05,
+            color_contrast: 1.5,
         }
     }
 }
 
 impl BiomeAppearance {
     pub fn hash<H: Hasher>(self, state: &mut H) {
-        for color in [self.base, self.secondary, self.highlight, self.shadow] {
+        for color in [self.ground, self.grass_variation, self.sunlit, self.shade] {
             for channel in color {
                 channel.to_bits().hash(state);
             }
         }
+        for strength in [
+            self.ground_strength,
+            self.grass_variation_strength,
+            self.sunlit_strength,
+            self.shade_strength,
+        ] {
+            strength.to_bits().hash(state);
+        }
+        self.color_band_scale.to_bits().hash(state);
+        self.color_contrast.to_bits().hash(state);
     }
 }
 
@@ -185,6 +207,8 @@ pub struct BiomeSettings {
     /// pine and the third tree type.
     pub tree_oak_ratio: f64,
     pub appearance: BiomeAppearance,
+    pub color_band_scale: f64,
+    pub color_contrast: f64,
     pub profile: BiomeProfile,
 }
 
@@ -200,6 +224,8 @@ impl Default for BiomeSettings {
             tree_density: 0.0,
             tree_oak_ratio: 0.6,
             appearance: BiomeAppearance::default(),
+            color_band_scale: 0.05,
+            color_contrast: 1.5,
             profile: BiomeProfile::FlatMeadow(FlatMeadowSettings::default()),
         }
     }
@@ -214,6 +240,8 @@ impl BiomeSettings {
         self.surface_variation_influence = self.surface_variation_influence.clamp(0.0, 4.0);
         self.tree_density = self.tree_density.clamp(0.0, 1.0);
         self.tree_oak_ratio = self.tree_oak_ratio.clamp(0.0, 1.0);
+        self.color_band_scale = self.color_band_scale.clamp(0.001, 1.0);
+        self.color_contrast = self.color_contrast.clamp(0.1, 4.0);
         self.profile = match self.profile {
             BiomeProfile::FlatMeadow(settings) => BiomeProfile::FlatMeadow(settings.sanitized()),
             BiomeProfile::RollingHills(settings) => {
@@ -233,6 +261,8 @@ impl BiomeSettings {
             self.surface_variation_influence,
             self.tree_density,
             self.tree_oak_ratio,
+            self.color_band_scale,
+            self.color_contrast,
         ] {
             value.to_bits().hash(state);
         }

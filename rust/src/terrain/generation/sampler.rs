@@ -6,7 +6,7 @@ use crate::terrain::{
 };
 
 pub(crate) struct WorldSampler {
-    noise: ValueNoise2,
+    pub(crate) noise: ValueNoise2,
     pub(super) biome_generators: Vec<Box<dyn biomes::BiomeGenerator>>,
     pub(crate) weights: Vec<f64>,
     last_weight_fields: Option<BiomeFields>,

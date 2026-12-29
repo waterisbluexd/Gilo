@@ -30,13 +30,25 @@ pub struct GiloBiomeSettings {
     #[export(range = (0.0, 1.0, 0.01))]
     pub tree_oak_ratio: f64,
     #[export]
-    pub base_color: Color,
+    pub ground_color: Color,
+    #[export(range = (0.0, 1.0, 0.01))]
+    pub ground_strength: f64,
     #[export]
-    pub secondary_color: Color,
+    pub grass_variation_color: Color,
+    #[export(range = (0.0, 1.0, 0.01))]
+    pub grass_variation_strength: f64,
     #[export]
-    pub highlight_color: Color,
+    pub sunlit_color: Color,
+    #[export(range = (0.0, 1.0, 0.01))]
+    pub sunlit_strength: f64,
     #[export]
-    pub shadow_color: Color,
+    pub shade_color: Color,
+    #[export(range = (0.0, 1.0, 0.01))]
+    pub shade_strength: f64,
+    #[export(range = (0.001, 1.0, 0.001))]
+    pub color_band_scale: f64,
+    #[export(range = (0.1, 4.0, 0.01))]
+    pub color_contrast: f64,
 }
 
 #[godot_api]
@@ -52,10 +64,16 @@ impl IResource for GiloBiomeSettings {
             surface_variation_influence: 1.0,
             tree_density: 0.0,
             tree_oak_ratio: 0.6,
-            base_color: Color::from_rgba(0.3451, 0.6314, 0.1804, 1.0),
-            secondary_color: Color::from_rgba(0.8314, 0.7216, 0.2431, 1.0),
-            highlight_color: Color::from_rgba(0.9412, 0.8627, 0.4471, 1.0),
-            shadow_color: Color::from_rgba(0.0941, 0.2392, 0.1098, 1.0),
+            ground_color: Color::from_rgba(0.420, 0.500, 0.320, 1.0),
+            ground_strength: 1.0,
+            grass_variation_color: Color::from_rgba(0.550, 0.600, 0.400, 1.0),
+            grass_variation_strength: 1.0,
+            sunlit_color: Color::from_rgba(0.680, 0.700, 0.480, 1.0),
+            sunlit_strength: 1.0,
+            shade_color: Color::from_rgba(0.200, 0.300, 0.220, 1.0),
+            shade_strength: 1.0,
+            color_band_scale: 0.05,
+            color_contrast: 1.5,
         }
     }
 }
@@ -72,11 +90,19 @@ impl GiloBiomeSettings {
             tree_density: self.tree_density,
             tree_oak_ratio: self.tree_oak_ratio,
             appearance: BiomeAppearance {
-                base: color_array(self.base_color),
-                secondary: color_array(self.secondary_color),
-                highlight: color_array(self.highlight_color),
-                shadow: color_array(self.shadow_color),
+                ground: color_array(self.ground_color),
+                grass_variation: color_array(self.grass_variation_color),
+                sunlit: color_array(self.sunlit_color),
+                shade: color_array(self.shade_color),
+                ground_strength: self.ground_strength as f32,
+                grass_variation_strength: self.grass_variation_strength as f32,
+                sunlit_strength: self.sunlit_strength as f32,
+                shade_strength: self.shade_strength as f32,
+                color_band_scale: self.color_band_scale as f32,
+                color_contrast: self.color_contrast as f32,
             },
+            color_band_scale: self.color_band_scale,
+            color_contrast: self.color_contrast,
             profile,
         }
         .sanitized()

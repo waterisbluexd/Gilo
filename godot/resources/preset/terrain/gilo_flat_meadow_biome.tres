@@ -1,15 +1,22 @@
 [gd_resource type="GiloFlatMeadowBiome" format=3 uid="uid://bdto71atm1an5"]
 
 [sub_resource type="GiloBiomeSettings" id="GiloBiomeSettings_tefeu"]
+threshold_min = 0.0
 threshold_max = 0.5
-blend_width = 0.5
+blend_width = 0.15
 surface_variation_influence = 0.0
-tree_density = 1.0
-tree_oak_ratio = 0.51
-base_color = Color(0.6117647, 0.6666667, 0.03137255, 1)
-secondary_color = Color(0.8509804, 0.7294118, 0.03137255, 1)
-highlight_color = Color(0.8509804, 0.7294118, 0.03137255, 1)
-shadow_color = Color(0.09411765, 0.23921569, 0.10980392, 1)
+tree_density = 0.5
+tree_oak_ratio = 0.6
+ground_color = Color(0.420, 0.500, 0.320, 1)
+ground_strength = 1
+grass_variation_color = Color(0.550, 0.600, 0.400, 1)
+grass_variation_strength = 1
+sunlit_color = Color(0.680, 0.700, 0.480, 1)
+sunlit_strength = 1
+shade_color = Color(0.200, 0.300, 0.220, 1)
+shade_strength = 1
+color_band_scale = 0.05
+color_contrast = 1.5
 
 [sub_resource type="GiloFlatMeadowSettings" id="GiloFlatMeadowSettings_o6xl0"]
 base_height = 6.5

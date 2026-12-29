@@ -142,7 +142,10 @@ fn biome_settings_are_deterministic_and_affect_generation_signature() {
     assert_ne!(baseline.signature(), changed_threshold.signature());
 
     let mut changed_appearance = baseline.clone();
-    changed_appearance.biomes[0].appearance.base = [0.3, 0.8, 0.2, 1.0];
+    changed_appearance.biomes[0].appearance.ground = [0.3, 0.8, 0.2, 1.0];
+    changed_appearance.biomes[0].appearance.grass_variation = [0.3, 0.8, 0.2, 1.0];
+    changed_appearance.biomes[0].appearance.sunlit = [0.3, 0.8, 0.2, 1.0];
+    changed_appearance.biomes[0].appearance.shade = [0.3, 0.8, 0.2, 1.0];
     assert_ne!(
         baseline_terrain.appearance,
         generate(11, 0, 0, &changed_appearance).appearance
@@ -271,19 +274,21 @@ fn biome_appearance_colors_blend_at_region_boundaries() {
     let mut low = settings.biomes[0].clone();
     low.threshold_max = 0.5;
     low.appearance = BiomeAppearance {
-        base: [0.2, 0.3, 0.4, 1.0],
-        secondary: [0.2, 0.3, 0.4, 1.0],
-        highlight: [0.2, 0.3, 0.4, 1.0],
-        shadow: [0.2, 0.3, 0.4, 1.0],
+        ground: [0.2, 0.3, 0.4, 1.0],
+        grass_variation: [0.2, 0.3, 0.4, 1.0],
+        sunlit: [0.2, 0.3, 0.4, 1.0],
+        shade: [0.2, 0.3, 0.4, 1.0],
+        ..Default::default()
     };
     let mut high = low.clone();
     high.threshold_min = 0.5;
     high.threshold_max = 1.0;
     high.appearance = BiomeAppearance {
-        base: [0.8, 0.7, 0.6, 1.0],
-        secondary: [0.8, 0.7, 0.6, 1.0],
-        highlight: [0.8, 0.7, 0.6, 1.0],
-        shadow: [0.8, 0.7, 0.6, 1.0],
+        ground: [0.8, 0.7, 0.6, 1.0],
+        grass_variation: [0.8, 0.7, 0.6, 1.0],
+        sunlit: [0.8, 0.7, 0.6, 1.0],
+        shade: [0.8, 0.7, 0.6, 1.0],
+        ..Default::default()
     };
     settings.biomes = vec![low, high];
     let fields = BiomeFields {
@@ -303,6 +308,8 @@ fn biome_appearance_colors_blend_at_region_boundaries() {
         [0.0, 1.0, 0.0],
         0.0,
         0.35,
+        0.0,
+        0.0,
         0.0,
     );
 
@@ -332,6 +339,8 @@ fn steep_surfaces_use_the_biome_owned_rock_palette() {
         [1.0, 0.0, 0.0],
         0.0,
         0.35,
+        0.0,
+        0.0,
         0.0,
     );
 

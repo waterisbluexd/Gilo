@@ -824,6 +824,8 @@ fn build_custom_settings(
                 tree_density: 0.0,
                 tree_oak_ratio: 0.6,
                 appearance: Default::default(),
+                color_band_scale: 0.05,
+                color_contrast: 1.5,
                 profile: BiomeProfile::FlatMeadow(FlatMeadowSettings::default()),
             }]
         }
@@ -839,6 +841,8 @@ fn build_custom_settings(
                 tree_density: 0.0,
                 tree_oak_ratio: 0.6,
                 appearance: Default::default(),
+                color_band_scale: 0.05,
+                color_contrast: 1.5,
                 profile: BiomeProfile::RollingHills(RollingHillSettings::default()),
             }]
         }
@@ -855,6 +859,8 @@ fn build_custom_settings(
                     tree_density: 0.0,
                     tree_oak_ratio: 0.6,
                     appearance: Default::default(),
+                    color_band_scale: 0.05,
+                    color_contrast: 1.5,
                     profile: BiomeProfile::FlatMeadow(FlatMeadowSettings::default()),
                 },
                 BiomeSettings {
@@ -867,6 +873,8 @@ fn build_custom_settings(
                     tree_density: 0.0,
                     tree_oak_ratio: 0.6,
                     appearance: Default::default(),
+                    color_band_scale: 0.05,
+                    color_contrast: 1.5,
                     profile: BiomeProfile::RollingHills(RollingHillSettings::default()),
                 },
             ]

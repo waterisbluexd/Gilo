@@ -207,7 +207,7 @@ pub fn generate_with_config(
             let mut material = sampler.surface_data(world_x, world_z, &settings, weights);
             material[3] = curvature;
             let app = sampler.appearance(
-                &settings, weights, material, normal, shadow, height, curvature,
+                &settings, weights, material, normal, shadow, height, curvature, world_x, world_z,
             );
             surface_data.push(material);
             surface_aux.push([shadow, curvature]);

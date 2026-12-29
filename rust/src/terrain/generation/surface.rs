@@ -42,38 +42,69 @@ impl WorldSampler {
         normal: [f32; 3],
         shadow: f32,
         height: f32,
-        edge_curvature: f32,
+        _edge_curvature: f32,
+        world_x: f64,
+        world_z: f64,
     ) -> [f32; 4] {
         let mut color = [0.0_f32; 3];
         let mut rock_weight = 0.0_f32;
         let mut total_weight = 0.0_f32;
+
+        // Large, irregular organic band noise shared by all biomes at the same
+        // world position — guarantees chunk-border continuity.
+        let band_noise = self.noise.fbm(world_x * 0.05, world_z * 0.05) as f32;
+        let quarter = band_noise * 4.0;
+
         for (biome, biome_weight) in settings.biomes.iter().zip(weights.iter().copied()) {
             let biome_weight = biome_weight as f32;
             if biome_weight <= 0.0 {
                 continue;
             }
             let appearance = biome.appearance;
-            let variation = biome.surface_variation_influence as f32;
-            let gold_signal = (surface[0] - 0.5) * 1.1 * variation
-                + ((height - 0.35) * 0.6).clamp(-0.3, 0.3)
-                + edge_curvature.clamp(-0.2, 0.2);
-            let golden_coverage = match &biome.profile {
-                BiomeProfile::FlatMeadow(profile) => profile.golden_coverage as f32,
-                BiomeProfile::RollingHills(_) => 0.0,
-            };
-            let gold_threshold = 0.35 - golden_coverage * 0.7;
-            let gold_weight =
-                smoothstep(gold_threshold - 0.045, gold_threshold + 0.045, gold_signal);
-            let ground = mix_color(appearance.base, appearance.secondary, gold_weight);
-            let green_shadow =
-                (1.0 - gold_weight) * (1.0 - smoothstep(-0.18, -0.10, edge_curvature)) * 0.8;
-            let shadow_weight = (shadow * 0.35 + green_shadow).clamp(0.0, 0.85);
-            let lit_ground = mix_color(ground, appearance.shadow, shadow_weight);
-            let highlight_weight = smoothstep(0.975, 0.995, surface[1])
-                * normal[1].clamp(0.0, 1.0)
-                * (1.0 - shadow * 0.5);
-            let ground_color = mix_color(lit_ground, appearance.highlight, highlight_weight);
+            let contrast = appearance.color_contrast.clamp(0.1, 4.0);
 
+            // Smoothstep edges narrow as contrast increases — sharper bands.
+            let edge_w = 0.18 / contrast;
+            let r0 = smoothstep(0.0 - edge_w, 0.0 + edge_w, quarter);
+            let r1 = smoothstep(1.0 - edge_w, 1.0 + edge_w, quarter);
+            let r2 = smoothstep(2.0 - edge_w, 2.0 + edge_w, quarter);
+            let r3 = smoothstep(3.0 - edge_w, 3.0 + edge_w, quarter);
+
+            // Four organic color bands mapped across the noise range.
+            let ground_w = (1.0 - r1) * (1.0 - r0) * appearance.ground_strength;
+            let grass_w = (r1 - r2) * appearance.grass_variation_strength;
+            let sunlit_w = (r2 - r3) * appearance.sunlit_strength;
+            let shade_w = r3 * appearance.shade_strength;
+
+            let total_w = ground_w + grass_w + sunlit_w + shade_w;
+            let base_color = if total_w > 0.0 {
+                [
+                    (appearance.ground[0] * ground_w
+                        + appearance.grass_variation[0] * grass_w
+                        + appearance.sunlit[0] * sunlit_w
+                        + appearance.shade[0] * shade_w)
+                        / total_w,
+                    (appearance.ground[1] * ground_w
+                        + appearance.grass_variation[1] * grass_w
+                        + appearance.sunlit[1] * sunlit_w
+                        + appearance.shade[1] * shade_w)
+                        / total_w,
+                    (appearance.ground[2] * ground_w
+                        + appearance.grass_variation[2] * grass_w
+                        + appearance.sunlit[2] * sunlit_w
+                        + appearance.shade[2] * shade_w)
+                        / total_w,
+                    1.0,
+                ]
+            } else {
+                appearance.ground
+            };
+
+            // Shadow darkening — keeps soothing separation without neon shifts.
+            let shadow_weight = (shadow * 0.35).clamp(0.0, 0.85);
+            let lit_color = mix_color(base_color, appearance.shade, shadow_weight);
+
+            // Rock mixing — unchanged behavior, preserves rock/sand/water.
             let (rock_base, rock_secondary) = match &biome.profile {
                 BiomeProfile::FlatMeadow(profile) => {
                     (profile.rock_base_color, profile.rock_secondary_color)
@@ -90,7 +121,8 @@ impl WorldSampler {
             let rock_threshold = 0.84 + (surface[1] - 0.5) * 0.06;
             let rock_mix =
                 1.0 - smoothstep(rock_threshold - 0.035, rock_threshold + 0.035, normal[1]);
-            let biome_color = mix_color(ground_color, rock_color, rock_mix);
+            let biome_color = mix_color(lit_color, rock_color, rock_mix);
+
             for channel in 0..3 {
                 color[channel] += biome_color[channel] * biome_weight;
             }
@@ -101,7 +133,7 @@ impl WorldSampler {
             let fallback = settings
                 .biomes
                 .first()
-                .map(|biome| biome.appearance.base)
+                .map(|biome| biome.appearance.ground)
                 .unwrap_or([0.3451, 0.6314, 0.1804, 1.0]);
             for channel in 0..3 {
                 color[channel] += fallback[channel] * (1.0 - total_weight);
