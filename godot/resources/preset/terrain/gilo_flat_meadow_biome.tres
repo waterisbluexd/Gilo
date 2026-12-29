@@ -5,14 +5,8 @@ threshold_max = 0.5
 blend_width = 0.15
 surface_variation_influence = 0.0
 tree_density = 0.5
-ground_color = Color(0.522, 0.549, 0.176, 1)
-ground_strength = 1
-grass_variation_color = Color(0.651, 0.671, 0.161, 1)
-grass_variation_strength = 1
-sunlit_color = Color(0.757, 0.733, 0.208, 1)
-sunlit_strength = 0
-shade_color = Color(0.345, 0.420, 0.157, 1)
-shade_strength = 1
+shade_color = Color(0.75686276, 0.73333335, 0.20784314, 1)
+shade_strength = 0.0
 color_band_scale = 0.04
 
 [sub_resource type="GiloFlatMeadowSettings" id="GiloFlatMeadowSettings_o6xl0"]

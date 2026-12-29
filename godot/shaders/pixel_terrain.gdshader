@@ -224,16 +224,25 @@ void fragment() {
     }
     // Fragment-level hard color region evaluation using world-space coordinates.
     // Produces sharp, pixelated patch boundaries regardless of vertex interpolation.
-    float patch_noise = vn(vec3(
-        world_position.xz * color_patch_scale,
-        seed_off.x + 99.7
-    ));
+    float patch_noise;
     vec3 patch_color = color_ground;
-    if (patch_noise >= 0.65) {
-        patch_color = color_grass_variation;
-    }
-    if (patch_noise >= 0.90) {
-        patch_color = color_shade;
+    {
+        vec2 right = vec2(0.7071, -0.7071);
+        vec2 down = vec2(-right.y, right.x);
+        vec2 w = vec2(dot(world_position.xz, right), dot(world_position.xz, down));
+
+        vec2 f = floor(w / 0.9) * 0.9 * color_patch_scale;
+        f.y += (vn(vec3(f * 0.8, 5.0)) - 0.5) * 0.4;
+        patch_noise = vn(vec3(f.x * 0.55, f.y * 1.9, seed_off.x + 99.7)) * 0.78
+            + vn(vec3(f.x * 1.5, f.y * 4.5, seed_off.y + 7.3)) * 0.22;
+        patch_noise += (bay - 0.5) * 0.025;
+
+        if (patch_noise >= 0.55) {
+            patch_color = color_grass_variation;
+        }
+        if (patch_noise >= 0.70) {
+            patch_color = color_shade;
+        }
     }
 
     // Detect biome blend zones: if the vertex color doesn't closely match any
@@ -250,7 +259,6 @@ void fragment() {
     vec3 base_color = mix(patch_color, rock_color, rock_weight);
 
     // In biome blend zones, fall back to Rust's vertex-computed color.
-    base_color = mix(base_color, terrain_appearance.rgb, 1.0 - use_patch);
 
     if (convert_srgb_to_linear) {
         base_color = srgb_to_linear(base_color);
