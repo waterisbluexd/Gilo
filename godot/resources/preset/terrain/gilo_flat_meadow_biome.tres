@@ -1,19 +1,17 @@
 [gd_resource type="GiloFlatMeadowBiome" format=3 uid="uid://bdto71atm1an5"]
 
 [sub_resource type="GiloBiomeSettings" id="GiloBiomeSettings_tefeu"]
-threshold_min = 0.0
 threshold_max = 0.5
 blend_width = 0.15
 surface_variation_influence = 0.0
 tree_density = 0.5
-tree_oak_ratio = 0.6
-ground_color = Color(0.450, 0.530, 0.340, 1)
+ground_color = Color(0.522, 0.549, 0.176, 1)
 ground_strength = 1
-grass_variation_color = Color(0.580, 0.640, 0.440, 1)
+grass_variation_color = Color(0.651, 0.671, 0.161, 1)
 grass_variation_strength = 1
-sunlit_color = Color(0.720, 0.740, 0.520, 1)
+sunlit_color = Color(0.757, 0.733, 0.208, 1)
 sunlit_strength = 1
-shade_color = Color(0.220, 0.320, 0.240, 1)
+shade_color = Color(0.345, 0.420, 0.157, 1)
 shade_strength = 1
 color_band_scale = 0.04
 color_contrast = 1.3

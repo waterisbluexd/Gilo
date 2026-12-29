@@ -14,7 +14,6 @@
 [ext_resource type="Script" uid="uid://pjelo7ct1iwh" path="res://scripts/Camera_controller/camera_pivot.gd" id="9_tefeu"]
 [ext_resource type="GiloFlatMeadowBiome" uid="uid://bdto71atm1an5" path="res://resources/preset/terrain/gilo_flat_meadow_biome.tres" id="11_ya4ey"]
 [ext_resource type="GiloWaterSettings" uid="uid://d14whrfoif6oy" path="res://resources/preset/terrain/gilo_water_settings.tres" id="12_eb6dy"]
-[ext_resource type="Texture2D" uid="uid://6tovoqvkcqs4" path="res://resources/models/farm/WindMill_endesga-32-8x.png" id="12_gqmmt"]
 [ext_resource type="PackedScene" uid="uid://y4dr6565u6lg" path="res://scenes/models_scenes/farn/wind_mill.tscn" id="13_trceg"]
 [ext_resource type="GiloRollingHillBiome" uid="uid://d2ucoq2gphuh8" path="res://resources/preset/terrain/gilo_rolling_hills_biome.tres" id="14_tefeu"]
 [ext_resource type="PackedScene" uid="uid://ja58b1xxfqtm" path="res://scenes/models_scenes/houses/hovels/hovel_type_small_1.tscn" id="18_yc10j"]
@@ -69,29 +68,6 @@ height = 10.74325
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_jhqji"]
 shading_mode = 0
 albedo_color = Color(0.8114762, 0.2916806, 0.25116506, 1)
-
-[sub_resource type="ShaderMaterial" id="ShaderMaterial_o6xl0"]
-render_priority = 0
-shader = ExtResource("2_o6xl0")
-shader_parameter/palette_tex = ExtResource("12_gqmmt")
-shader_parameter/seed_off = Vector3(32.885, 44.055, 75.665)
-shader_parameter/pixel_world = 0.03
-shader_parameter/light_dir = Vector3(-0.45, 0.62, -0.55)
-shader_parameter/edge_light = 0.0
-shader_parameter/shadows_enabled = true
-shader_parameter/shadow_darkness = 0.72999998368304
-shader_parameter/shadow_strength = 1.47999996691904
-shader_parameter/shadow_bands = 7.0
-shader_parameter/grass_broad_scale = 0.14
-shader_parameter/grass_broad_strength = 0.0
-shader_parameter/grass_medium_scale = 0.05000000074506
-shader_parameter/grass_medium_strength = 0.10499999765304
-shader_parameter/grass_fine_scale = 2.4
-shader_parameter/grass_fine_strength = 0.025
-shader_parameter/grass_domain_warp = 2.0
-shader_parameter/grass_contrast = 0.95000001415614
-shader_parameter/dither_influence = 0.0
-shader_parameter/convert_srgb_to_linear = false
 
 [sub_resource type="GiloTerrainConfig" id="GiloTerrainConfig_tefeu"]
 biomes = Array[Resource]([ExtResource("11_ya4ey"), ExtResource("14_tefeu")])

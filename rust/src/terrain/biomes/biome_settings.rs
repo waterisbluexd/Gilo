@@ -21,10 +21,10 @@ pub struct BiomeAppearance {
 impl Default for BiomeAppearance {
     fn default() -> Self {
         Self {
-            ground: [0.420, 0.500, 0.320, 1.0],
-            grass_variation: [0.550, 0.600, 0.400, 1.0],
-            sunlit: [0.680, 0.700, 0.480, 1.0],
-            shade: [0.200, 0.300, 0.220, 1.0],
+            ground: [0.522, 0.549, 0.176, 1.0],
+            grass_variation: [0.651, 0.671, 0.161, 1.0],
+            sunlit: [0.757, 0.733, 0.208, 1.0],
+            shade: [0.345, 0.420, 0.157, 1.0],
             ground_strength: 1.0,
             grass_variation_strength: 1.0,
             sunlit_strength: 1.0,

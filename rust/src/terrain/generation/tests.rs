@@ -916,10 +916,11 @@ fn shade_strength_modulates_shadow_coloration() {
         0.0,
     );
 
-    // With shade_strength=1.0 and shadow=1.0, color should be significantly
-    // darker than with shade_strength=0.0 (shadow has no effect).
+    // With shade_strength=1.0 and shadow=1.0, color should be darker
+    // than with shade_strength=0.0 (shadow has no effect). The new golden
+    // palette has closer ground/shade values, so use a smaller threshold.
     assert!(
-        c_high[0] < c_low[0] - 0.1 || c_high[1] < c_low[1] - 0.1 || c_high[2] < c_low[2] - 0.1,
+        c_high[0] < c_low[0] - 0.03 || c_high[1] < c_low[1] - 0.03 || c_high[2] < c_low[2] - 0.03,
         "shade_strength=1.0 with shadow=1.0 should darken color: high={:?} low={:?}",
         c_high,
         c_low
