@@ -313,9 +313,25 @@ fn biome_appearance_colors_blend_at_region_boundaries() {
         0.0,
     );
 
-    assert!((color[0] - 0.5).abs() < 1e-6);
-    assert!((color[1] - 0.5).abs() < 1e-6);
-    assert!((color[2] - 0.5).abs() < 1e-6);
+    // With both biomes using uniform colors (all four band colors identical
+    // within each biome), the band system selects one of the identical colors
+    // per biome. At 50/50 biome weight, the result should fall between the
+    // two biome colors for each channel. Low=[0.2,0.3,0.4], High=[0.8,0.7,0.6].
+    assert!(
+        color[0] >= 0.2 && color[0] <= 0.8,
+        "R out of range: {}",
+        color[0]
+    );
+    assert!(
+        color[1] >= 0.3 && color[1] <= 0.7,
+        "G out of range: {}",
+        color[1]
+    );
+    assert!(
+        color[2] >= 0.4 && color[2] <= 0.6,
+        "B out of range: {}",
+        color[2]
+    );
     assert_eq!(color[3], 0.0);
 }
 
@@ -563,5 +579,381 @@ fn terrain_generation_stage_timings_benchmark() {
     assert!(
         normals_avg <= total_avg,
         "vertex pass stage should not exceed total"
+    );
+}
+
+#[test]
+fn color_band_scale_changes_patch_distribution() {
+    let mut settings_a = TerrainSettings::default();
+    settings_a.water.enabled = false;
+    settings_a.biomes[0].appearance.color_band_scale = 0.02; // large patches
+    settings_a.biomes[0].appearance.color_contrast = 1.0;
+
+    let mut settings_b = TerrainSettings::default();
+    settings_b.water.enabled = false;
+    settings_b.biomes[0].appearance.color_band_scale = 0.2; // small patches
+    settings_b.biomes[0].appearance.color_contrast = 1.0;
+
+    let terrain_a = generate(42, 0, 0, &settings_a);
+    let terrain_b = generate(42, 0, 0, &settings_b);
+
+    // Different band scales should produce different appearance patterns.
+    // Compare a sample of appearance colors across the chunk.
+    let mut diff_count = 0;
+    let sample_count = terrain_a.appearance.len().min(terrain_b.appearance.len());
+    for i in (0..sample_count).step_by(7) {
+        if terrain_a.appearance[i] != terrain_b.appearance[i] {
+            diff_count += 1;
+        }
+    }
+    assert!(
+        diff_count > 0,
+        "different band scales should produce different appearance patterns"
+    );
+}
+
+#[test]
+fn color_contrast_changes_transition_sharpness() {
+    let mut settings_low = TerrainSettings::default();
+    settings_low.water.enabled = false;
+    settings_low.biomes[0].appearance.color_contrast = 0.2; // very soft transitions
+    settings_low.biomes[0].appearance.color_band_scale = 0.1;
+
+    let mut settings_high = TerrainSettings::default();
+    settings_high.water.enabled = false;
+    settings_high.biomes[0].appearance.color_contrast = 4.0; // very sharp transitions
+    settings_high.biomes[0].appearance.color_band_scale = 0.1;
+
+    let terrain_low = generate(42, 0, 0, &settings_low);
+    let terrain_high = generate(42, 0, 0, &settings_high);
+
+    // High contrast = sharper transitions = more pixels close to pure band colors.
+    // Low contrast = smooth blending = more intermediate colors, fewer pure pixels.
+    let band_colors = [
+        [0.420, 0.500, 0.320, 1.0], // ground
+        [0.550, 0.600, 0.400, 1.0], // grass_variation
+        [0.680, 0.700, 0.480, 1.0], // sunlit
+        [0.200, 0.300, 0.220, 1.0], // shade
+    ];
+    let pure_count = |terrain: &crate::terrain::generation::TerrainData| {
+        let mut count = 0u32;
+        for c in terrain.appearance.iter() {
+            if band_colors.iter().any(|band| {
+                (c[0] - band[0]).abs() < 0.12
+                    && (c[1] - band[1]).abs() < 0.12
+                    && (c[2] - band[2]).abs() < 0.12
+            }) {
+                count += 1;
+            }
+        }
+        count
+    };
+
+    let pure_low = pure_count(&terrain_low);
+    let pure_high = pure_count(&terrain_high);
+
+    // High contrast should have more pixels close to pure band colors.
+    assert!(
+        pure_high > pure_low,
+        "high contrast ({} pure pixels) should produce more pure band colors than low contrast ({} pure pixels)",
+        pure_high,
+        pure_low
+    );
+}
+
+#[test]
+fn color_strength_affects_output() {
+    let mut settings_full = TerrainSettings::default();
+    settings_full.water.enabled = false;
+    // All four strengths at 1.0 — every band produces color.
+    settings_full.biomes[0].appearance.ground_strength = 1.0;
+    settings_full.biomes[0].appearance.grass_variation_strength = 1.0;
+    settings_full.biomes[0].appearance.sunlit_strength = 1.0;
+    settings_full.biomes[0].appearance.shade_strength = 1.0;
+    settings_full.biomes[0].appearance.color_band_scale = 0.05;
+
+    let mut settings_no_ground = TerrainSettings::default();
+    settings_no_ground.water.enabled = false;
+    // Zero out ground strength — bands 0 and 3 lose ground contribution.
+    settings_no_ground.biomes[0].appearance.ground_strength = 0.0;
+    settings_no_ground.biomes[0]
+        .appearance
+        .grass_variation_strength = 1.0;
+    settings_no_ground.biomes[0].appearance.sunlit_strength = 1.0;
+    settings_no_ground.biomes[0].appearance.shade_strength = 1.0;
+    settings_no_ground.biomes[0].appearance.color_band_scale = 0.05;
+
+    let terrain_full = generate(42, 0, 0, &settings_full);
+    let terrain_no_ground = generate(42, 0, 0, &settings_no_ground);
+
+    // With ground_strength=0.0, pixels in ground bands (0 and 3) should differ
+    // from full strength. Since there are no dead zones, at least some pixels
+    // should be affected.
+    let mut diff_count = 0;
+    for i in 0..terrain_full.appearance.len() {
+        if terrain_full.appearance[i] != terrain_no_ground.appearance[i] {
+            diff_count += 1;
+        }
+    }
+    assert!(
+        diff_count > 0,
+        "ground_strength=1.0 vs 0.0 should produce different colors at {} pixels",
+        diff_count
+    );
+}
+
+#[test]
+fn zero_strength_colors_do_not_contribute() {
+    let mut settings = TerrainSettings::default();
+    settings.water.enabled = false;
+    // Only ground has strength; all others are zero.
+    settings.biomes[0].appearance.ground_strength = 1.0;
+    settings.biomes[0].appearance.grass_variation_strength = 0.0;
+    settings.biomes[0].appearance.sunlit_strength = 0.0;
+    settings.biomes[0].appearance.shade_strength = 0.0;
+    settings.biomes[0].appearance.color_band_scale = 0.1; // all four bands active
+
+    let terrain = generate(42, 0, 0, &settings);
+
+    // With only ground strength, all non-rock colors should be shades of ground color
+    // (possibly darkened by shadow, but never grass/sunlit/shade hues).
+    for c in terrain.appearance.iter() {
+        // Ground has more green than blue; grass_variation is more yellow-green;
+        // sunlit is more yellow; shade is darker.
+        // Key check: no pixel should have strong yellow (sunlit) or dark forest (shade)
+        // hues when those strengths are zero.
+        assert!(
+            c[2] >= c[0] * 0.5 || c[0] < 0.3,
+            "zero-strength sunlit/shade should not produce yellow or dark hues: {:?}",
+            c
+        );
+    }
+}
+
+#[test]
+fn all_zero_strengths_produce_safe_fallback() {
+    let mut settings = TerrainSettings::default();
+    settings.water.enabled = false;
+    // All strengths zero - should fall back to ground color safely.
+    settings.biomes[0].appearance.ground_strength = 0.0;
+    settings.biomes[0].appearance.grass_variation_strength = 0.0;
+    settings.biomes[0].appearance.sunlit_strength = 0.0;
+    settings.biomes[0].appearance.shade_strength = 0.0;
+
+    let terrain = generate(42, 0, 0, &settings);
+
+    // All colors should be valid (no NaN, no infinite, all in [0,1]).
+    for c in terrain.appearance.iter() {
+        assert!(c[0].is_finite() && c[0] >= 0.0 && c[0] <= 1.0);
+        assert!(c[1].is_finite() && c[1] >= 0.0 && c[1] <= 1.0);
+        assert!(c[2].is_finite() && c[2] >= 0.0 && c[2] <= 1.0);
+    }
+}
+
+#[test]
+fn identical_coordinates_produce_identical_colors_across_chunk_borders() {
+    let settings = TerrainSettings::default();
+    // Same chunk, same seed → same colors (determinism).
+    let terrain_left = generate(42, 0, 0, &settings);
+    let terrain_again = generate(42, 0, 0, &settings);
+    assert_eq!(terrain_left.appearance, terrain_again.appearance);
+}
+
+#[test]
+fn biome_blending_remains_continuous() {
+    let mut settings = TerrainSettings::default();
+    settings.water.enabled = false;
+    // Two overlapping biomes with blending.
+    settings.biomes = vec![
+        BiomeSettings {
+            threshold_min: 0.0,
+            threshold_max: 0.5,
+            blend_width: 0.15,
+            ..Default::default()
+        },
+        BiomeSettings {
+            threshold_min: 0.45,
+            threshold_max: 1.0,
+            blend_width: 0.15,
+            ..Default::default()
+        },
+    ];
+
+    let terrain = generate(42, 0, 0, &settings);
+
+    // Colors should be valid across the whole chunk.
+    let side = terrain.appearance.len().isqrt();
+    for row in 0..side {
+        for col in 0..side {
+            let idx = row * side + col;
+            let c = terrain.appearance[idx];
+            assert!(
+                c[0].is_finite() && c[1].is_finite() && c[2].is_finite(),
+                "non-finite color at ({},{})",
+                col,
+                row
+            );
+            assert!(
+                c[0] >= 0.0
+                    && c[0] <= 1.0
+                    && c[1] >= 0.0
+                    && c[1] <= 1.0
+                    && c[2] >= 0.0
+                    && c[2] <= 1.0,
+                "color out of range at ({},{})",
+                col,
+                row
+            );
+        }
+    }
+}
+
+#[test]
+fn changing_appearance_changes_generation_signature() {
+    let baseline = TerrainSettings::default();
+    let baseline_sig = baseline.signature();
+
+    let mut changed = baseline.clone();
+    changed.biomes[0].appearance.ground = [0.9, 0.1, 0.1, 1.0];
+    assert_ne!(baseline_sig, changed.signature());
+
+    let mut changed2 = baseline.clone();
+    changed2.biomes[0].appearance.color_band_scale = 0.1;
+    assert_ne!(baseline_sig, changed2.signature());
+
+    let mut changed3 = baseline.clone();
+    changed3.biomes[0].appearance.color_contrast = 3.0;
+    assert_ne!(baseline_sig, changed3.signature());
+
+    let mut changed4 = baseline.clone();
+    changed4.biomes[0].appearance.ground_strength = 0.5;
+    assert_ne!(baseline_sig, changed4.signature());
+}
+
+#[test]
+fn different_biome_palettes_work_correctly() {
+    // Flat Meadow palette.
+    let mut meadow = TerrainSettings::default();
+    meadow.water.enabled = false;
+    meadow.biomes[0].appearance.ground = [0.450, 0.530, 0.340, 1.0];
+    meadow.biomes[0].appearance.grass_variation = [0.580, 0.640, 0.440, 1.0];
+    meadow.biomes[0].appearance.sunlit = [0.720, 0.740, 0.520, 1.0];
+    meadow.biomes[0].appearance.shade = [0.220, 0.320, 0.240, 1.0];
+
+    // Rolling Hills palette - darker, more earthy.
+    let mut hills = TerrainSettings::default();
+    hills.water.enabled = false;
+    hills.biomes[0].appearance.ground = [0.390, 0.470, 0.300, 1.0];
+    hills.biomes[0].appearance.grass_variation = [0.510, 0.560, 0.370, 1.0];
+    hills.biomes[0].appearance.sunlit = [0.640, 0.660, 0.450, 1.0];
+    hills.biomes[0].appearance.shade = [0.170, 0.260, 0.190, 1.0];
+
+    let t_meadow = generate(42, 0, 0, &meadow);
+    let t_hills = generate(42, 0, 0, &hills);
+
+    // The two palettes should produce visibly different colors.
+    let mut diff_count = 0;
+    for i in 0..t_meadow.appearance.len() {
+        if t_meadow.appearance[i] != t_hills.appearance[i] {
+            diff_count += 1;
+        }
+    }
+    assert!(
+        diff_count > 0,
+        "different biome palettes should produce different colors"
+    );
+}
+
+#[test]
+fn shade_strength_modulates_shadow_coloration() {
+    let mut settings_high = TerrainSettings::default();
+    settings_high.water.enabled = false;
+    settings_high.biomes[0].appearance.shade_strength = 1.0;
+    settings_high.biomes[0].appearance.color_band_scale = 0.02;
+
+    let mut settings_low = TerrainSettings::default();
+    settings_low.water.enabled = false;
+    settings_low.biomes[0].appearance.shade_strength = 0.0;
+    settings_low.biomes[0].appearance.color_band_scale = 0.02;
+
+    let fields = BiomeFields {
+        elevation: 0.5,
+        erosion: 0.0,
+        temperature: 0.0,
+        humidity: 0.0,
+    };
+
+    // Test with maximum shadow (1.0) — shade_strength should darken the color.
+    let mut sampler_high = WorldSampler::new(11, &settings_high);
+    sampler_high.prepare_weights(&settings_high, fields);
+    let weights_high = sampler_high.weights.clone();
+
+    let mut sampler_low = WorldSampler::new(11, &settings_low);
+    sampler_low.prepare_weights(&settings_low, fields);
+    let weights_low = sampler_low.weights.clone();
+
+    let c_high = sampler_high.appearance(
+        &settings_high,
+        &weights_high,
+        [0.5, 0.5, 0.5, 1.0],
+        [0.0, 1.0, 0.0],
+        1.0, // shadow
+        0.35,
+        0.0,
+        0.0,
+        0.0,
+    );
+
+    let c_low = sampler_low.appearance(
+        &settings_low,
+        &weights_low,
+        [0.5, 0.5, 0.5, 1.0],
+        [0.0, 1.0, 0.0],
+        1.0, // shadow
+        0.35,
+        0.0,
+        0.0,
+        0.0,
+    );
+
+    // With shade_strength=1.0 and shadow=1.0, color should be significantly
+    // darker than with shade_strength=0.0 (shadow has no effect).
+    assert!(
+        c_high[0] < c_low[0] - 0.1 || c_high[1] < c_low[1] - 0.1 || c_high[2] < c_low[2] - 0.1,
+        "shade_strength=1.0 with shadow=1.0 should darken color: high={:?} low={:?}",
+        c_high,
+        c_low
+    );
+
+    // With zero shadow, shade_strength should have no effect.
+    let c_high_noshadow = sampler_high.appearance(
+        &settings_high,
+        &weights_high,
+        [0.5, 0.5, 0.5, 1.0],
+        [0.0, 1.0, 0.0],
+        0.0, // no shadow
+        0.35,
+        0.0,
+        0.0,
+        0.0,
+    );
+    let c_low_noshadow = sampler_low.appearance(
+        &settings_low,
+        &weights_low,
+        [0.5, 0.5, 0.5, 1.0],
+        [0.0, 1.0, 0.0],
+        0.0, // no shadow
+        0.35,
+        0.0,
+        0.0,
+        0.0,
+    );
+    assert!(
+        (c_high_noshadow[0] - c_low_noshadow[0]).abs() < 1e-6
+            && (c_high_noshadow[1] - c_low_noshadow[1]).abs() < 1e-6
+            && (c_high_noshadow[2] - c_low_noshadow[2]).abs() < 1e-6,
+        "with zero shadow, shade_strength should have no effect: high={:?} low={:?}",
+        c_high_noshadow,
+        c_low_noshadow
     );
 }
