@@ -17,9 +17,6 @@
 [ext_resource type="Texture2D" uid="uid://6tovoqvkcqs4" path="res://resources/models/farm/WindMill_endesga-32-8x.png" id="12_gqmmt"]
 [ext_resource type="PackedScene" uid="uid://y4dr6565u6lg" path="res://scenes/models_scenes/farn/wind_mill.tscn" id="13_trceg"]
 [ext_resource type="GiloRollingHillBiome" uid="uid://d2ucoq2gphuh8" path="res://resources/preset/terrain/gilo_rolling_hills_biome.tres" id="14_tefeu"]
-[ext_resource type="Texture2D" uid="uid://cy0p6cdcaynle" path="res://resources/textures/Plants_trees/Tree_type_1.png" id="16_jbj1t"]
-[ext_resource type="Texture2D" uid="uid://dxawlo7lgc14w" path="res://resources/textures/Plants_trees/Tree_type_2.png" id="17_muem4"]
-[ext_resource type="Texture2D" uid="uid://i461n1ba7l6w" path="res://resources/textures/Plants_trees/Tree_type_3.png" id="18_dp3eg"]
 [ext_resource type="PackedScene" uid="uid://ja58b1xxfqtm" path="res://scenes/models_scenes/houses/hovels/hovel_type_small_1.tscn" id="18_yc10j"]
 [ext_resource type="PackedScene" uid="uid://dfymtags8rbs2" path="res://scenes/models_scenes/houses/hovels/hovel_type_small_2.tscn" id="19_jscy8"]
 [ext_resource type="GiloTreeSettings" uid="uid://6vr2tc6x1tsq" path="res://resources/preset/terrain/gilo_tree_settings.tres" id="19_treess"]
@@ -82,66 +79,24 @@ shader_parameter/pixel_world = 0.03
 shader_parameter/light_dir = Vector3(-0.45, 0.62, -0.55)
 shader_parameter/edge_light = 0.0
 shader_parameter/shadows_enabled = true
-shader_parameter/shadow_darkness = 0.65
-shader_parameter/shadow_strength = 1.0
-shader_parameter/shadow_bands = 4.0
+shader_parameter/shadow_darkness = 0.72999998368304
+shader_parameter/shadow_strength = 1.47999996691904
+shader_parameter/shadow_bands = 7.0
 shader_parameter/grass_broad_scale = 0.14
 shader_parameter/grass_broad_strength = 0.0
 shader_parameter/grass_medium_scale = 0.05000000074506
-shader_parameter/grass_medium_strength = 0.07
+shader_parameter/grass_medium_strength = 0.10499999765304
 shader_parameter/grass_fine_scale = 2.4
 shader_parameter/grass_fine_strength = 0.025
-shader_parameter/grass_domain_warp = 0.35
-shader_parameter/grass_contrast = 1.0
-shader_parameter/dither_influence = 0.22
+shader_parameter/grass_domain_warp = 2.0
+shader_parameter/grass_contrast = 0.95000001415614
+shader_parameter/dither_influence = 0.0
 shader_parameter/convert_srgb_to_linear = false
 
 [sub_resource type="GiloTerrainConfig" id="GiloTerrainConfig_tefeu"]
 biomes = Array[Resource]([ExtResource("11_ya4ey"), ExtResource("14_tefeu")])
 water_settings = ExtResource("12_eb6dy")
 tree_settings = ExtResource("19_treess")
-
-[sub_resource type="QuadMesh" id="QuadMesh_ffe5y"]
-
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_muem4"]
-transparency = 2
-alpha_scissor_threshold = 0.5
-alpha_antialiasing_mode = 0
-shading_mode = 0
-diffuse_mode = 3
-specular_mode = 1
-albedo_color = Color(0.82556015, 0.84339505, 0.25533533, 1)
-albedo_texture = ExtResource("16_jbj1t")
-texture_filter = 0
-billboard_mode = 2
-billboard_keep_scale = true
-
-[sub_resource type="QuadMesh" id="QuadMesh_jbj1t"]
-
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_006t5"]
-transparency = 2
-alpha_scissor_threshold = 0.5
-alpha_antialiasing_mode = 0
-shading_mode = 0
-diffuse_mode = 3
-specular_mode = 1
-albedo_texture = ExtResource("18_dp3eg")
-texture_filter = 0
-billboard_mode = 2
-billboard_keep_scale = true
-
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_jbj1t"]
-transparency = 2
-alpha_scissor_threshold = 0.5
-alpha_antialiasing_mode = 0
-shading_mode = 0
-diffuse_mode = 3
-specular_mode = 1
-albedo_color = Color(0.67253035, 0.72798866, 0.20820227, 1)
-albedo_texture = ExtResource("17_muem4")
-texture_filter = 0
-billboard_mode = 2
-billboard_keep_scale = true
 
 [node name="Main" type="Node3D" unique_id=1680021949 node_paths=PackedStringArray("target_viewport")]
 script = ExtResource("1_tefeu")
@@ -176,6 +131,7 @@ mouse_filter = 2
 texture = SubResource("ViewportTexture_tefeu")
 
 [node name="debug_output_panel" type="Panel" parent="UI/CanvasLayer/Control" unique_id=709629028]
+visible = false
 top_level = true
 custom_minimum_size = Vector2(500, 0)
 layout_mode = 0
@@ -228,6 +184,7 @@ fit_content = true
 scroll_active = false
 
 [node name="debug_tree_panel" type="Panel" parent="UI/CanvasLayer/Control" unique_id=999999999]
+visible = false
 top_level = true
 custom_minimum_size = Vector2(500, 0)
 layout_mode = 1
@@ -353,28 +310,3 @@ transform = Transform3D(1.8440685, 0, 3.5495648, 0, 4, 0, -3.5495648, 0, 1.84406
 
 [node name="Hovel_type_small_2" parent="House_example" unique_id=805026452 instance=ExtResource("19_jscy8")]
 transform = Transform3D(3.5117638, 0, -1.9150754, 0, 4, 0, 1.9150754, 0, 3.5117638, -79.97546, 4.383663, -14.192632)
-
-[node name="Tree_types_example" type="Node" parent="." unique_id=1478257859]
-
-[node name="Tree_1" type="Node3D" parent="Tree_types_example" unique_id=1567558063]
-
-[node name="Tree" type="MeshInstance3D" parent="Tree_types_example/Tree_1" unique_id=2118124225]
-transform = Transform3D(8, 0, 0, 0, 8, 0, 0, 0, 8, 0, 4, 0)
-mesh = SubResource("QuadMesh_ffe5y")
-surface_material_override/0 = SubResource("StandardMaterial3D_muem4")
-
-[node name="Tree_2" type="Node3D" parent="Tree_types_example" unique_id=760352059]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5, 0, 0)
-
-[node name="Tree" type="MeshInstance3D" parent="Tree_types_example/Tree_2" unique_id=905825829]
-transform = Transform3D(8, 0, 0, 0, 8, 0, 0, 0, 8, 0, 4, 0)
-mesh = SubResource("QuadMesh_jbj1t")
-surface_material_override/0 = SubResource("StandardMaterial3D_006t5")
-
-[node name="Tree_3" type="Node3D" parent="Tree_types_example" unique_id=654633725]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6, 0, 0)
-
-[node name="Tree" type="MeshInstance3D" parent="Tree_types_example/Tree_3" unique_id=912591766]
-transform = Transform3D(8, 0, 0, 0, 8, 0, 0, 0, 8, 0, 4, 0)
-mesh = SubResource("QuadMesh_ffe5y")
-surface_material_override/0 = SubResource("StandardMaterial3D_jbj1t")

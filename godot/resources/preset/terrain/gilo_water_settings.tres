@@ -3,9 +3,9 @@
 [resource]
 water_level = 0.6299999999999955
 pond_warp_strength = 2.04
-pond_warp_scale = 0.1432
+pond_warp_scale = 14.4289
 pond_depth = 0.89
-pond_cell_size = 118.0
-pond_radius = 0.36
-pond_center_jitter = 0.88
+pond_cell_size = 508.0
+pond_radius = 0.61
+pond_center_jitter = 0.52
 pond_density = 0.1
