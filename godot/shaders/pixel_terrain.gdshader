@@ -47,6 +47,14 @@ uniform float grass_contrast
 uniform float dither_influence
     : hint_range(0.0, 0.5, 0.01) = 0.18;
 
+uniform vec3 color_ground = vec3(0.522, 0.549, 0.176);
+
+uniform vec3 color_grass_variation = vec3(0.651, 0.671, 0.161);
+
+uniform vec3 color_shade = vec3(0.345, 0.420, 0.157);
+
+uniform float color_patch_scale : hint_range(0.001, 1.0, 0.001) = 0.04;
+
 uniform bool convert_srgb_to_linear = false;
 
 
@@ -214,9 +222,39 @@ void fragment() {
         shadow_multiplier =
             1.0 - shadow_level * shadow_darkness;
     }
-    vec3 base_color = convert_srgb_to_linear
-        ? srgb_to_linear(terrain_appearance.rgb)
-        : terrain_appearance.rgb;
+    // Fragment-level hard color region evaluation using world-space coordinates.
+    // Produces sharp, pixelated patch boundaries regardless of vertex interpolation.
+    float patch_noise = vn(vec3(
+        world_position.xz * color_patch_scale,
+        seed_off.x + 99.7
+    ));
+    vec3 patch_color = color_ground;
+    if (patch_noise >= 0.65) {
+        patch_color = color_grass_variation;
+    }
+    if (patch_noise >= 0.90) {
+        patch_color = color_shade;
+    }
+
+    // Detect biome blend zones: if the vertex color doesn't closely match any
+    // of the three pure patch colors, we're in a biome transition area. Use
+    // Rust's blended vertex color there to preserve smooth biome transitions.
+    float d_ground = distance(terrain_appearance.rgb, color_ground);
+    float d_grass = distance(terrain_appearance.rgb, color_grass_variation);
+    float d_shade = distance(terrain_appearance.rgb, color_shade);
+    float vertex_is_pure = min(min(d_ground, d_grass), d_shade);
+    float use_patch = smoothstep(0.08, 0.16, vertex_is_pure);
+
+    // Mix with rock color where rock_weight is significant.
+    vec3 rock_color = vec3(0.58, 0.57, 0.57);
+    vec3 base_color = mix(patch_color, rock_color, rock_weight);
+
+    // In biome blend zones, fall back to Rust's vertex-computed color.
+    base_color = mix(base_color, terrain_appearance.rgb, 1.0 - use_patch);
+
+    if (convert_srgb_to_linear) {
+        base_color = srgb_to_linear(base_color);
+    }
 
     ALBEDO = base_color
         * shade_multiplier

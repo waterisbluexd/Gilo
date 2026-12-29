@@ -42,7 +42,7 @@ impl WorldSampler {
         normal: [f32; 3],
         shadow: f32,
         height: f32,
-        edge_curvature: f32,
+        _edge_curvature: f32,
         world_x: f64,
         world_z: f64,
     ) -> [f32; 4] {
@@ -50,150 +50,71 @@ impl WorldSampler {
         let mut rock_weight = 0.0_f32;
         let mut total_weight = 0.0_f32;
 
-        // Pre-compute per-biome band noise to avoid redundant calculations.
-        // Each biome uses its own color_band_scale for independent patch sizes.
-        let mut band_noises: Vec<f32> = Vec::with_capacity(settings.biomes.len());
-        for biome in settings.biomes.iter() {
-            let scale = biome.appearance.color_band_scale.clamp(0.001, 1.0);
-            let band_noise =
-                self.noise
-                    .fbm(world_x * scale as f64, world_z * scale as f64) as f32;
-            band_noises.push(band_noise);
-        }
-
-        for (biome_idx, (biome, biome_weight)) in settings
-            .biomes
-            .iter()
-            .zip(weights.iter().copied())
-            .enumerate()
-        {
+        for (biome, biome_weight) in settings.biomes.iter().zip(weights.iter().copied()) {
             let biome_weight = biome_weight as f32;
             if biome_weight <= 0.0 {
                 continue;
             }
             let appearance = biome.appearance;
-            let contrast = appearance.color_contrast.clamp(0.1, 4.0);
-            let band_noise = band_noises[biome_idx];
 
-            // fbm returns [0,1]. Scale to [0,4] for four color bands.
-            // Band = floor(quarter) % 4, fract = quarter - floor(quarter).
-            // Within each band unit, two adjacent colors blend via smoothstep.
-            // Contrast controls transition sharpness. No dead zones — every
-            // quarter value has at least one color with non-zero weight.
-            let quarter = band_noise * 4.0;
-            let band = (quarter as i32).rem_euclid(4) as f32;
-            let fract = quarter - quarter.floor();
+            // Hard threshold-based region selection using deterministic
+            // world-space noise. Each biome uses its own color_band_scale
+            // for independent patch sizes — lower values = larger patches.
+            let scale = appearance.color_band_scale.clamp(0.001, 1.0);
+            let region_noise =
+                self.noise
+                    .fbm(world_x * scale as f64, world_z * scale as f64) as f32;
 
-            // Contrast sharpens the transition: edge_w narrows as contrast rises.
-            let edge_w = 0.15 / contrast;
-            let t = if 1.0 - 2.0 * edge_w > 0.0 {
-                let ft = ((fract - edge_w) / (1.0 - 2.0 * edge_w)).clamp(0.0, 1.0);
-                ft * ft * (3.0 - 2.0 * ft)
+            // Map noise [0,1] to hard regions:
+            //   Ground: 0.00–0.65 (65%)
+            //   Grass variation: 0.65–0.90 (25%)
+            //   Shade: 0.90–1.00 (10%)
+            // No blending between regions — each vertex gets one solid color.
+            let selected_color = if region_noise < 0.65 {
+                appearance.ground
+            } else if region_noise < 0.90 {
+                appearance.grass_variation
             } else {
-                // Very high contrast — near step function at fract=0.5
-                if fract < 0.5 { 0.0 } else { 1.0 }
+                appearance.shade
             };
 
-            let mut ground_w = 0.0_f32;
-            let mut grass_w = 0.0_f32;
-            let mut sunlit_w = 0.0_f32;
-            let mut shade_w = 0.0_f32;
+            // Apply strengths: strength controls how much of the selected
+            // region's color is used. At 0.0 the color contributes nothing
+            // (falls back to ground at reduced intensity). At 1.0 full color.
+            // This avoids dark patches — zero-strength colors simply don't
+            // appear, ground fills in instead.
+            let ground_strength = appearance.ground_strength.clamp(0.0, 1.0);
+            let grass_strength = appearance.grass_variation_strength.clamp(0.0, 1.0);
+            let shade_strength = appearance.shade_strength.clamp(0.0, 1.0);
 
-            match band as i32 {
-                0 => {
-                    ground_w = (1.0 - t) * appearance.ground_strength;
-                    grass_w = t * appearance.grass_variation_strength;
-                }
-                1 => {
-                    grass_w = (1.0 - t) * appearance.grass_variation_strength;
-                    sunlit_w = t * appearance.sunlit_strength;
-                }
-                2 => {
-                    sunlit_w = (1.0 - t) * appearance.sunlit_strength;
-                    shade_w = t * appearance.shade_strength;
-                }
-                3 => {
-                    shade_w = (1.0 - t) * appearance.shade_strength;
-                    ground_w = t * appearance.ground_strength;
-                }
-                _ => {}
+            let mut region_w = 1.0; // always one region is selected
+            if region_noise >= 0.65 && region_noise < 0.90 && grass_strength < 1.0 {
+                region_w = grass_strength;
+            } else if region_noise >= 0.90 && shade_strength < 1.0 {
+                region_w = shade_strength;
+            } else if region_noise < 0.65 && ground_strength < 1.0 {
+                region_w = ground_strength;
             }
 
-            // golden_coverage biases toward grass_variation/sunlit (golden/grassy look).
-            // Shifts a fraction of ground's weight to grass/sunlit proportional to
-            // their strengths. If both are zero, ground weight simply decreases.
-            if appearance.ground_strength > 0.0 {
-                let golden_shift = golden_coverage_of(biome) * 0.3;
-                let shift = ground_w * golden_shift;
-                ground_w = ground_w - shift;
-                grass_w = grass_w + shift * appearance.grass_variation_strength;
-                sunlit_w = sunlit_w + shift * appearance.sunlit_strength;
-            }
-
-            // surface_variation_influence adds noise-based color jitter on top of bands.
-            let variation = biome.surface_variation_influence as f32;
-            if variation > 0.0 {
-                let var_signal = self.noise.fbm(world_x * 0.3, world_z * 0.3) as f32;
-                let var_offset = (var_signal - 0.5) * variation * 0.15;
-                ground_w = (ground_w + var_offset).max(0.0);
-                grass_w = (grass_w + var_offset).max(0.0);
-                sunlit_w = (sunlit_w + var_offset).max(0.0);
-                shade_w = (shade_w + var_offset).max(0.0);
-            }
-
-            // edge_curvature shifts toward shade at convex edges (positive curvature)
-            // and toward sunlit at concave areas (negative curvature).
-            let curv_influence = edge_curvature.clamp(-0.5, 0.5);
-            if curv_influence > 0.0 {
-                shade_w = shade_w + curv_influence * appearance.shade_strength * 0.2;
-                sunlit_w = (sunlit_w - curv_influence * appearance.sunlit_strength * 0.1).max(0.0);
-            } else {
-                sunlit_w = sunlit_w + (-curv_influence) * appearance.sunlit_strength * 0.1;
-                shade_w = (shade_w + curv_influence * appearance.shade_strength * 0.1).max(0.0);
-            }
-
-            let total_w = ground_w + grass_w + sunlit_w + shade_w;
-
-            // Do NOT normalize by total_w: that would cancel strength adjustments
-            // when only one band is active (e.g. ground_strength=0.5 alone would
-            // still produce full ground color after 0.5/0.5=1.0 normalization).
-            // Instead, sum weighted colors directly. Strength directly controls
-            // color intensity: 0.0 = no influence, 1.0 = full influence.
-            // When total_w == 0 (no band active at this pixel), fall back to a
-            // darkened ground color so zero-strength colors don't leak into
-            // other bands. All-zero strengths produce a dark safe fallback.
-            let base_color = if total_w > 0.0 {
+            // Blend selected color with ground at reduced strength.
+            // Zero-strength colors don't contribute at full intensity — they
+            // fall back to dimmed ground instead of black patches.
+            let base_color = if region_w <= 0.0 {
                 [
-                    (appearance.ground[0] * ground_w
-                        + appearance.grass_variation[0] * grass_w
-                        + appearance.sunlit[0] * sunlit_w
-                        + appearance.shade[0] * shade_w)
-                        .clamp(0.0, 1.0),
-                    (appearance.ground[1] * ground_w
-                        + appearance.grass_variation[1] * grass_w
-                        + appearance.sunlit[1] * sunlit_w
-                        + appearance.shade[1] * shade_w)
-                        .clamp(0.0, 1.0),
-                    (appearance.ground[2] * ground_w
-                        + appearance.grass_variation[2] * grass_w
-                        + appearance.sunlit[2] * sunlit_w
-                        + appearance.shade[2] * shade_w)
-                        .clamp(0.0, 1.0),
+                    appearance.ground[0] * 0.3,
+                    appearance.ground[1] * 0.3,
+                    appearance.ground[2] * 0.3,
                     1.0,
                 ]
+            } else if region_w < 1.0 {
+                mix_color(selected_color, appearance.ground, 1.0 - region_w)
             } else {
-                // Darkened ground as safe fallback — never full strength.
-                [
-                    appearance.ground[0] * 0.1,
-                    appearance.ground[1] * 0.1,
-                    appearance.ground[2] * 0.1,
-                    1.0,
-                ]
+                selected_color
             };
 
-            // Shadow darkening: shade_strength modulates how much shadow
-            // darkens the color. Higher shade_strength = stronger shadow effect.
-            let shadow_weight = (shadow * 0.35 * appearance.shade_strength).clamp(0.0, 0.85);
+            // Shadow darkening: shade_strength modulates shadow effect.
+            // At shade_strength=0.0 shadow has no effect on color.
+            let shadow_weight = (shadow * 0.35 * shade_strength).clamp(0.0, 0.85);
             let lit_color = mix_color(base_color, appearance.shade, shadow_weight);
 
             // Rock mixing — preserves existing rock/sand/water behavior.
@@ -226,7 +147,7 @@ impl WorldSampler {
                 .biomes
                 .first()
                 .map(|biome| biome.appearance.ground)
-                .unwrap_or([0.3451, 0.6314, 0.1804, 1.0]);
+                .unwrap_or([0.522, 0.549, 0.176, 1.0]);
             for channel in 0..3 {
                 color[channel] += fallback[channel] * (1.0 - total_weight);
             }
@@ -246,15 +167,6 @@ impl WorldSampler {
             }
         }
         [color[0], color[1], color[2], rock_weight.clamp(0.0, 1.0)]
-    }
-}
-
-/// Return the golden_coverage for a biome's profile.
-/// FlatMeadow exposes it via profile; RollingHills defaults to 0.0.
-fn golden_coverage_of(biome: &crate::terrain::biomes::biome_settings::BiomeSettings) -> f32 {
-    match &biome.profile {
-        BiomeProfile::FlatMeadow(profile) => profile.golden_coverage as f32,
-        BiomeProfile::RollingHills(_) => 0.0,
     }
 }
 

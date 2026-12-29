@@ -613,51 +613,42 @@ fn color_band_scale_changes_patch_distribution() {
 }
 
 #[test]
-fn color_contrast_changes_transition_sharpness() {
-    let mut settings_low = TerrainSettings::default();
-    settings_low.water.enabled = false;
-    settings_low.biomes[0].appearance.color_contrast = 0.2; // very soft transitions
-    settings_low.biomes[0].appearance.color_band_scale = 0.1;
+fn hard_region_boundaries_have_no_intermediate_colors() {
+    let mut settings = TerrainSettings::default();
+    settings.water.enabled = false;
+    settings.biomes[0].appearance.color_band_scale = 0.1;
 
-    let mut settings_high = TerrainSettings::default();
-    settings_high.water.enabled = false;
-    settings_high.biomes[0].appearance.color_contrast = 4.0; // very sharp transitions
-    settings_high.biomes[0].appearance.color_band_scale = 0.1;
+    let terrain = generate(42, 0, 0, &settings);
 
-    let terrain_low = generate(42, 0, 0, &settings_low);
-    let terrain_high = generate(42, 0, 0, &settings_high);
-
-    // High contrast = sharper transitions = more pixels close to pure band colors.
-    // Low contrast = smooth blending = more intermediate colors, fewer pure pixels.
+    // Hard threshold regions mean every pixel should be close to one of the
+    // three pure colors (ground, grass_variation, shade). No intermediate
+    // blending colors should appear between regions.
     let band_colors = [
-        [0.420, 0.500, 0.320, 1.0], // ground
-        [0.550, 0.600, 0.400, 1.0], // grass_variation
-        [0.680, 0.700, 0.480, 1.0], // sunlit
-        [0.200, 0.300, 0.220, 1.0], // shade
+        [0.522, 0.549, 0.176, 1.0], // ground
+        [0.651, 0.671, 0.161, 1.0], // grass_variation
+        [0.345, 0.420, 0.157, 1.0], // shade
     ];
-    let pure_count = |terrain: &crate::terrain::generation::TerrainData| {
-        let mut count = 0u32;
-        for c in terrain.appearance.iter() {
-            if band_colors.iter().any(|band| {
-                (c[0] - band[0]).abs() < 0.12
-                    && (c[1] - band[1]).abs() < 0.12
-                    && (c[2] - band[2]).abs() < 0.12
-            }) {
-                count += 1;
-            }
+    let mut impure_count = 0u32;
+    for c in terrain.appearance.iter() {
+        let is_pure = band_colors.iter().any(|band| {
+            (c[0] - band[0]).abs() < 0.08
+                && (c[1] - band[1]).abs() < 0.08
+                && (c[2] - band[2]).abs() < 0.08
+        });
+        if !is_pure {
+            impure_count += 1;
         }
-        count
-    };
-
-    let pure_low = pure_count(&terrain_low);
-    let pure_high = pure_count(&terrain_high);
-
-    // High contrast should have more pixels close to pure band colors.
+    }
+    let total = terrain.appearance.len() as u32;
+    let pure_ratio = (total - impure_count) as f64 / total as f64;
+    // Most pixels should be close to a pure band color. A small fraction may
+    // be intermediate due to rock/sand/water mixing or zero-strength dimming.
     assert!(
-        pure_high > pure_low,
-        "high contrast ({} pure pixels) should produce more pure band colors than low contrast ({} pure pixels)",
-        pure_high,
-        pure_low
+        pure_ratio > 0.7,
+        "hard regions should produce mostly pure colors: {:.1}% pure ({} impure of {})",
+        pure_ratio * 100.0,
+        impure_count,
+        total
     );
 }
 
@@ -711,20 +702,29 @@ fn zero_strength_colors_do_not_contribute() {
     settings.biomes[0].appearance.grass_variation_strength = 0.0;
     settings.biomes[0].appearance.sunlit_strength = 0.0;
     settings.biomes[0].appearance.shade_strength = 0.0;
-    settings.biomes[0].appearance.color_band_scale = 0.1; // all four bands active
+    settings.biomes[0].appearance.color_band_scale = 0.1;
 
     let terrain = generate(42, 0, 0, &settings);
 
-    // With only ground strength, all non-rock colors should be shades of ground color
-    // (possibly darkened by shadow, but never grass/sunlit/shade hues).
+    // With only ground strength, every pixel should be either full ground
+    // color (ground regions) or dimmed ground (zero-strength regions).
+    // No grass_variation yellow or shade darkness should appear.
+    let ground = [0.522, 0.549, 0.176];
+    let dimmed_ground = [0.157, 0.165, 0.053];
     for c in terrain.appearance.iter() {
-        // Ground has more green than blue; grass_variation is more yellow-green;
-        // sunlit is more yellow; shade is darker.
-        // Key check: no pixel should have strong yellow (sunlit) or dark forest (shade)
-        // hues when those strengths are zero.
+        assert!(c[0].is_finite() && c[0] >= 0.0 && c[0] <= 1.0);
+        assert!(c[1].is_finite() && c[1] >= 0.0 && c[1] <= 1.0);
+        assert!(c[2].is_finite() && c[2] >= 0.0 && c[2] <= 1.0);
+        // Each pixel should be close to ground or dimmed ground.
+        let is_ground = (c[0] - ground[0]).abs() < 0.02
+            && (c[1] - ground[1]).abs() < 0.02
+            && (c[2] - ground[2]).abs() < 0.02;
+        let is_dimmed = (c[0] - dimmed_ground[0]).abs() < 0.02
+            && (c[1] - dimmed_ground[1]).abs() < 0.02
+            && (c[2] - dimmed_ground[2]).abs() < 0.02;
         assert!(
-            c[2] >= c[0] * 0.5 || c[0] < 0.3,
-            "zero-strength sunlit/shade should not produce yellow or dark hues: {:?}",
+            is_ground || is_dimmed,
+            "zero-strength colors should only produce ground or dimmed ground: {:?}",
             c
         );
     }

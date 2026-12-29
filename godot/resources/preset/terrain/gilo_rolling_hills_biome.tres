@@ -12,11 +12,10 @@ ground_strength = 1
 grass_variation_color = Color(0.557, 0.588, 0.208, 1)
 grass_variation_strength = 1
 sunlit_color = Color(0.675, 0.663, 0.278, 1)
-sunlit_strength = 1
+sunlit_strength = 0
 shade_color = Color(0.275, 0.357, 0.161, 1)
 shade_strength = 1
 color_band_scale = 0.07
-color_contrast = 1.7
 
 [sub_resource type="GiloRollingHillSettings" id="GiloRollingHillSettings_hills1"]
 

@@ -32,14 +32,18 @@ shader_parameter/shadow_darkness = 0.65
 shader_parameter/shadow_strength = 1.0
 shader_parameter/shadow_bands = 4.0
 shader_parameter/grass_broad_scale = 0.14
-shader_parameter/grass_broad_strength = 0.18
+shader_parameter/grass_broad_strength = 0.0
 shader_parameter/grass_medium_scale = 0.65
-shader_parameter/grass_medium_strength = 0.07
+shader_parameter/grass_medium_strength = 0.0
 shader_parameter/grass_fine_scale = 2.4
-shader_parameter/grass_fine_strength = 0.025
-shader_parameter/grass_domain_warp = 0.35
+shader_parameter/grass_fine_strength = 0.0
+shader_parameter/grass_domain_warp = 0.0
 shader_parameter/grass_contrast = 1.0
 shader_parameter/dither_influence = 0.22
+shader_parameter/color_ground = Vector3(0.522, 0.549, 0.176)
+shader_parameter/color_grass_variation = Vector3(0.651, 0.671, 0.161)
+shader_parameter/color_shade = Vector3(0.345, 0.420, 0.157)
+shader_parameter/color_patch_scale = 0.04
 shader_parameter/convert_srgb_to_linear = false
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_tefeu"]

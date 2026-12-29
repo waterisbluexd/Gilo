@@ -27,7 +27,7 @@ impl Default for BiomeAppearance {
             shade: [0.345, 0.420, 0.157, 1.0],
             ground_strength: 1.0,
             grass_variation_strength: 1.0,
-            sunlit_strength: 1.0,
+            sunlit_strength: 0.0,
             shade_strength: 1.0,
             color_band_scale: 0.05,
             color_contrast: 1.5,

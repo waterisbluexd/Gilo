@@ -47,8 +47,6 @@ pub struct GiloBiomeSettings {
     pub shade_strength: f64,
     #[export(range = (0.001, 1.0, 0.001))]
     pub color_band_scale: f64,
-    #[export(range = (0.1, 4.0, 0.01))]
-    pub color_contrast: f64,
 }
 
 #[godot_api]
@@ -69,11 +67,10 @@ impl IResource for GiloBiomeSettings {
             grass_variation_color: Color::from_rgba(0.651, 0.671, 0.161, 1.0),
             grass_variation_strength: 1.0,
             sunlit_color: Color::from_rgba(0.757, 0.733, 0.208, 1.0),
-            sunlit_strength: 1.0,
+            sunlit_strength: 0.0,
             shade_color: Color::from_rgba(0.345, 0.420, 0.157, 1.0),
             shade_strength: 1.0,
             color_band_scale: 0.05,
-            color_contrast: 1.5,
         }
     }
 }
@@ -99,10 +96,10 @@ impl GiloBiomeSettings {
                 sunlit_strength: self.sunlit_strength as f32,
                 shade_strength: self.shade_strength as f32,
                 color_band_scale: self.color_band_scale as f32,
-                color_contrast: self.color_contrast as f32,
+                color_contrast: 1.5,
             },
             color_band_scale: self.color_band_scale,
-            color_contrast: self.color_contrast,
+            color_contrast: 1.5,
             profile,
         }
         .sanitized()
