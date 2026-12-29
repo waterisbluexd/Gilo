@@ -53,6 +53,18 @@ uniform vec3 color_grass_variation = vec3(0.651, 0.671, 0.161);
 
 uniform vec3 color_shade = vec3(0.345, 0.420, 0.157);
 
+uniform float patch_coverage
+    : hint_range(0.0, 1.0, 0.01) = 0.50;
+
+uniform float patch_distortion
+    : hint_range(0.0, 2.0, 0.05) = 0.50;
+
+uniform float edge_breakup_scale
+    : hint_range(0.1, 5.0, 0.1) = 2.0;
+
+uniform float edge_breakup_strength
+    : hint_range(0.0, 0.5, 0.01) = 0.10;
+
 uniform float color_patch_scale : hint_range(0.001, 1.0, 0.001) = 0.04;
 
 uniform bool convert_srgb_to_linear = false;
@@ -222,37 +234,41 @@ void fragment() {
         shadow_multiplier =
             1.0 - shadow_level * shadow_darkness;
     }
-    // Fragment-level hard color region evaluation using world-space coordinates.
-    // Produces sharp, pixelated patch boundaries regardless of vertex interpolation.
-    float patch_noise;
-    vec3 patch_color = color_ground;
-    {
-        vec2 right = vec2(0.7071, -0.7071);
-        vec2 down = vec2(-right.y, right.x);
-        vec2 w = vec2(dot(world_position.xz, right), dot(world_position.xz, down));
+    // Pixel-art grass patch selection using world-space coordinates.
+    // Quantized to the pixel grid for stable, shimmer-free sampling.
+    vec2 p_cell = floor(world_position.xz / pixel_world);
 
-        vec2 f = floor(w / 0.9) * 0.9 * color_patch_scale;
-        f.y += (vn(vec3(f * 0.8, 5.0)) - 0.5) * 0.4;
-        patch_noise = vn(vec3(f.x * 0.55, f.y * 1.9, seed_off.x + 99.7)) * 0.78
-            + vn(vec3(f.x * 1.5, f.y * 4.5, seed_off.y + 7.3)) * 0.22;
-        patch_noise += (bay - 0.5) * 0.025;
+    // Domain warp: irregular, compact patch shapes
+    float ws = color_patch_scale * 0.25;
+    vec2 warp_off = vec2(
+        vn(vec3(p_cell * ws, seed_off.x + 99.7)) * 2.0 - 1.0,
+        vn(vec3(p_cell * ws + 100.0, seed_off.y + 99.7)) * 2.0 - 1.0
+    );
+    vec2 warped = p_cell + warp_off * patch_distortion;
 
-        if (patch_noise >= 0.55) {
-            patch_color = color_grass_variation;
-        }
-        if (patch_noise >= 0.70) {
-            patch_color = color_shade;
-        }
+    // Main patch noise
+    float patch_n = vn(vec3(warped * color_patch_scale, seed_off.z + 7.3));
+
+    // Edge breakup: perturb threshold only near patch boundaries
+    float edge_n = vn(vec3(warped * edge_breakup_scale, seed_off.x + 47.1));
+    float bd = abs(patch_n - patch_coverage);
+    float edge_w = 1.0 - smoothstep(0.0, 0.15, bd);
+    float effective_cov = patch_coverage + edge_n * edge_breakup_strength * edge_w;
+
+    float is_grass = patch_n > effective_cov ? 1.0 : 0.0;
+
+    // Fine clustered texture within grass patches only
+    if (is_grass > 0.5) {
+        float fine_n = vn(vec3(p_cell * grass_fine_scale, seed_off.y + 11.3));
+        fine_n = smoothstep(0.35, 0.65, fine_n); // cluster shape
+        fine_n = floor(fine_n * 5.0) / 5.0 - 0.5; // quantize, center around 0
+        fine_n *= fd(grass_fine_scale); // distance attenuation
+
+        patch_n += fine_n * grass_fine_strength * 0.25;
+        is_grass = patch_n > patch_coverage ? 1.0 : 0.0;
     }
 
-    // Detect biome blend zones: if the vertex color doesn't closely match any
-    // of the three pure patch colors, we're in a biome transition area. Use
-    // Rust's blended vertex color there to preserve smooth biome transitions.
-    float d_ground = distance(terrain_appearance.rgb, color_ground);
-    float d_grass = distance(terrain_appearance.rgb, color_grass_variation);
-    float d_shade = distance(terrain_appearance.rgb, color_shade);
-    float vertex_is_pure = min(min(d_ground, d_grass), d_shade);
-    float use_patch = smoothstep(0.08, 0.16, vertex_is_pure);
+    vec3 patch_color = mix(color_ground, color_grass_variation, is_grass);
 
     // Mix with rock color where rock_weight is significant.
     vec3 rock_color = vec3(0.58, 0.57, 0.57);
