@@ -1,4 +1,4 @@
-uniform sampler2D palette_tex : source_color, filter_nearest; 
+uniform sampler2D palette_tex : filter_nearest;
 uniform vec3 seed_off = vec3(0.0);   
 uniform float pixel_world = 0.03;    
 
