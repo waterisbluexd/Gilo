@@ -5,11 +5,50 @@ use super::{
 };
 
 #[derive(Clone, Copy, Debug)]
+pub struct GrassPalette {
+    pub deep: [f32; 3],
+    pub shade: [f32; 3],
+    pub olive: [f32; 3],
+    pub base: [f32; 3],
+    pub light: [f32; 3],
+    pub sun: [f32; 3],
+    pub flower: [f32; 3],
+}
+
+impl Default for GrassPalette {
+    fn default() -> Self {
+        Self {
+            deep: [0.427, 0.459, 0.192],
+            shade: [0.502, 0.561, 0.200],
+            olive: [0.565, 0.596, 0.137],
+            base: [0.647, 0.639, 0.110],
+            light: [0.745, 0.698, 0.188],
+            sun: [0.827, 0.773, 0.267],
+            flower: [0.914, 0.890, 0.690],
+        }
+    }
+}
+
+impl GrassPalette {
+    pub fn hash<H: Hasher>(self, state: &mut H) {
+        for color in [
+            self.deep,
+            self.shade,
+            self.olive,
+            self.base,
+            self.light,
+            self.sun,
+            self.flower,
+        ] {
+            for channel in color {
+                channel.to_bits().hash(state);
+            }
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
 pub struct BiomeAppearance {
-    pub ground: [f32; 4],
-    pub grass_variation: [f32; 4],
-    pub sunlit: [f32; 4],
-    pub shade: [f32; 4],
     pub ground_strength: f32,
     pub grass_variation_strength: f32,
     pub sunlit_strength: f32,
@@ -21,10 +60,6 @@ pub struct BiomeAppearance {
 impl Default for BiomeAppearance {
     fn default() -> Self {
         Self {
-            ground: [0.522, 0.549, 0.176, 1.0],
-            grass_variation: [0.651, 0.671, 0.161, 1.0],
-            sunlit: [0.757, 0.733, 0.208, 1.0],
-            shade: [0.345, 0.420, 0.157, 1.0],
             ground_strength: 1.0,
             grass_variation_strength: 1.0,
             sunlit_strength: 0.0,
@@ -37,11 +72,6 @@ impl Default for BiomeAppearance {
 
 impl BiomeAppearance {
     pub fn hash<H: Hasher>(self, state: &mut H) {
-        for color in [self.ground, self.grass_variation, self.sunlit, self.shade] {
-            for channel in color {
-                channel.to_bits().hash(state);
-            }
-        }
         for strength in [
             self.ground_strength,
             self.grass_variation_strength,
@@ -207,6 +237,8 @@ pub struct BiomeSettings {
     /// pine and the third tree type.
     pub tree_oak_ratio: f64,
     pub appearance: BiomeAppearance,
+    pub grass_palette: Option<GrassPalette>,
+    pub color_influence: f64,
     pub color_band_scale: f64,
     pub color_contrast: f64,
     pub profile: BiomeProfile,
@@ -224,6 +256,8 @@ impl Default for BiomeSettings {
             tree_density: 0.0,
             tree_oak_ratio: 0.6,
             appearance: BiomeAppearance::default(),
+            grass_palette: None,
+            color_influence: 0.0,
             color_band_scale: 0.05,
             color_contrast: 1.5,
             profile: BiomeProfile::FlatMeadow(FlatMeadowSettings::default()),
@@ -261,12 +295,18 @@ impl BiomeSettings {
             self.surface_variation_influence,
             self.tree_density,
             self.tree_oak_ratio,
+            self.color_influence,
             self.color_band_scale,
             self.color_contrast,
         ] {
             value.to_bits().hash(state);
         }
         self.appearance.hash(state);
+        if let Some(palette) = self.grass_palette {
+            palette.hash(state);
+        } else {
+            0_u8.hash(state);
+        }
         match self.profile {
             BiomeProfile::FlatMeadow(settings) => {
                 0_u8.hash(state);

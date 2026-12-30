@@ -1,7 +1,7 @@
 [gd_scene format=3 uid="uid://dttok54m2mndv"]
 
 [ext_resource type="Script" uid="uid://dfpec7ysrd46u" path="res://shaders/pixel_setup.gd" id="1_tefeu"]
-[ext_resource type="Shader" uid="uid://qt5o0pk4pw58" path="res://shaders/pixel_terrain.gdshader" id="2_o6xl0"]
+[ext_resource type="Material" uid="uid://c01xq4i8thj75" path="res://resources/preset/shaders/pixel_terrainl.tres" id="2_0ld40"]
 [ext_resource type="Script" uid="uid://c6icr6bfoh6h4" path="res://scripts/UI/Debugger/debug_output_panel.gd" id="3_tipki"]
 [ext_resource type="Script" uid="uid://kxft3veka84o" path="res://scripts/UI/Debugger/debug_tree_panel.gd" id="3_tree1"]
 [ext_resource type="Script" uid="uid://biq73jgafexx8" path="res://scripts/Camera_controller/camera_controller.gd" id="4_85g3d"]
@@ -19,36 +19,6 @@
 [ext_resource type="PackedScene" uid="uid://ja58b1xxfqtm" path="res://scenes/models_scenes/houses/hovels/hovel_type_small_1.tscn" id="18_yc10j"]
 [ext_resource type="PackedScene" uid="uid://dfymtags8rbs2" path="res://scenes/models_scenes/houses/hovels/hovel_type_small_2.tscn" id="19_jscy8"]
 [ext_resource type="GiloTreeSettings" uid="uid://6vr2tc6x1tsq" path="res://resources/preset/terrain/gilo_tree_settings.tres" id="19_treess"]
-
-[sub_resource type="ShaderMaterial" id="ShaderMaterial_terrain"]
-render_priority = 0
-shader = ExtResource("2_o6xl0")
-shader_parameter/seed_off = Vector3(32.885, 44.055, 75.665)
-shader_parameter/pixel_world = 0.03
-shader_parameter/light_dir = Vector3(-0.45, 0.052, -0.612)
-shader_parameter/edge_light = 1.0
-shader_parameter/shadows_enabled = true
-shader_parameter/shadow_darkness = 0.65
-shader_parameter/shadow_strength = 1.0
-shader_parameter/shadow_bands = 4.0
-shader_parameter/grass_broad_scale = 0.1
-shader_parameter/grass_broad_strength = 0.0
-shader_parameter/grass_medium_scale = 0.55
-shader_parameter/grass_medium_strength = 0.00999999977648
-shader_parameter/grass_fine_scale = 0.10000000149012
-shader_parameter/grass_fine_strength = 0.01
-shader_parameter/grass_domain_warp = 0.55
-shader_parameter/grass_contrast = 1.0
-shader_parameter/dither_influence = 0.18
-shader_parameter/color_ground = Vector3(0.506, 0.557, 0.196)
-shader_parameter/color_grass_variation = Vector3(0.565, 0.592, 0.137)
-shader_parameter/color_shade = Vector3(0.647, 0.639, 0.106)
-shader_parameter/patch_coverage = 0.22999999485904
-shader_parameter/patch_distortion = 2.0
-shader_parameter/edge_breakup_scale = 5.0
-shader_parameter/edge_breakup_strength = 0.499999988824
-shader_parameter/color_patch_scale = 0.0010000000475
-shader_parameter/convert_srgb_to_linear = true
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_tefeu"]
 shader = ExtResource("5_tefeu")
@@ -84,7 +54,7 @@ tree_settings = ExtResource("19_treess")
 
 [node name="Main" type="Node3D" unique_id=1680021949 node_paths=PackedStringArray("target_viewport")]
 script = ExtResource("1_tefeu")
-terrain_mat = SubResource("ShaderMaterial_terrain")
+terrain_mat = ExtResource("2_0ld40")
 target_viewport = NodePath("Render/SubViewportContainer/SubViewport")
 
 [node name="UI" type="Node" parent="." unique_id=1471856563]
@@ -270,7 +240,7 @@ surface_material_override/0 = SubResource("StandardMaterial3D_jhqji")
 [node name="GiloChunkManager" type="GiloChunkManager" parent="Meshes" unique_id=453746174]
 chunk_size = 64.0
 camera_path = NodePath("../../Render/SubViewportContainer/SubViewport/Camera_Pivot/Camera3D")
-terrain_material = SubResource("ShaderMaterial_terrain")
+terrain_material = ExtResource("2_0ld40")
 performance_preset = 3
 worker_count = 16
 max_uploads_per_frame = 8

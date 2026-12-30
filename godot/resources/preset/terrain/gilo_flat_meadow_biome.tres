@@ -1,18 +1,12 @@
 [gd_resource type="GiloFlatMeadowBiome" format=3 uid="uid://bdto71atm1an5"]
 
 [sub_resource type="GiloBiomeSettings" id="GiloBiomeSettings_tefeu"]
-threshold_max = 0.5
-blend_width = 0.15
-surface_variation_influence = 0.0
-tree_density = 0.5
-shade_color = Color(0.75686276, 0.73333335, 0.20784314, 1)
-shade_strength = 0.0
-color_band_scale = 0.04
+threshold_max = 0.57
+tree_density = 0.62
 
 [sub_resource type="GiloFlatMeadowSettings" id="GiloFlatMeadowSettings_o6xl0"]
 base_height = 6.5
-medium_variation_strength = 0.0
-fine_variation_strength = 0.0
+medium_variation_strength = 0.13
 terrain_height_scale = 3.0
 noise_scale = 8.0
 

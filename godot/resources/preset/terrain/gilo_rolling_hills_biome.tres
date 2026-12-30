@@ -1,12 +1,10 @@
 [gd_resource type="GiloRollingHillBiome" format=3 uid="uid://d2ucoq2gphuh8"]
 
 [sub_resource type="GiloBiomeSettings" id="GiloBiomeSettings_hills1"]
-threshold_min = 0.97
 blend_width = 0.42
 height_influence = 1.54
 surface_variation_influence = 0.0
 tree_density = 0.25
-shade_color = Color(0.75686276, 0.73333335, 0.20784314, 1)
 
 [sub_resource type="GiloRollingHillSettings" id="GiloRollingHillSettings_hills1"]
 

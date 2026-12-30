@@ -120,6 +120,10 @@ pub struct GpuTerrainSettings {
     pub _pad0: f32,
     pub _pad1: f32,
     pub _pad2: f32,
+    // Per-biome grass palettes: 4 biomes × 7 colors = 28 vec3 (std140 stride 16 per vec3)
+    pub biome_palette: [[f32; 3]; 28],
+    // Per-biome color influence (0.0 = default palette only, 1.0 = biome palette only)
+    pub biome_influence: [f32; 4],
 }
 
 impl Default for GpuTerrainSettings {
@@ -170,6 +174,8 @@ impl Default for GpuTerrainSettings {
             _pad0: 0.0,
             _pad1: 0.0,
             _pad2: 0.0,
+            biome_palette: [[0.0; 3]; 28],
+            biome_influence: [0.0; 4],
         }
     }
 }
@@ -183,19 +189,13 @@ fn to_le_bytes<T: Copy>(val: T) -> Vec<u8> {
 }
 
 /// Size in bytes of the std140-packed settings uniform buffer.
-/// Layout (std140 rules: arrays have 16-byte element stride):
-///   Offset 0-75:   19 scalars = 76 bytes
-///   Offset 80-143: biome_threshold_min[4] (64 bytes, stride 16)
-///   Offset 144-207: biome_threshold_max[4] (64 bytes)
-///   Offset 208-271: biome_blend_width[4] (64 bytes)
-///   Offset 272-335: biome_height_influence[4] (64 bytes)
-///   Offset 336-399: biome_profile[4] (int, 64 bytes)
-///   Offset 400-435: FlatMeadow 9 scalars (36 bytes)
-///   Offset 436-467: RollingHills 8 scalars (32 bytes)
-///   Offset 468-479: pad to 16-byte boundary (12 bytes)
-///   Total: 480 bytes
+/// Layout:
+///   Offset 0-479:   Original settings (480 bytes)
+///   Offset 480-927: biome_palette[28] (28 × 16 bytes = 448 bytes)
+///   Offset 928-991: biome_influence[4] (4 × 16 bytes = 64 bytes)
+///   Total: 992 bytes
 pub fn std140_settings_size() -> usize {
-    480
+    992
 }
 
 /// Pack GpuTerrainSettings into std140 layout byte array.
@@ -296,6 +296,24 @@ pub fn pack_std140_settings(settings: &GpuTerrainSettings) -> Vec<u8> {
     write_f32!(settings.rh_terrain_height_scale);
     write_f32!(settings.rh_noise_scale);
 
+    // biome_palette: 28 vec3 (4 biomes × 7 colors), each with 16-byte stride
+    for &color in settings.biome_palette.iter() {
+        write_f32!(color[0]);
+        write_f32!(color[1]);
+        write_f32!(color[2]);
+        for _ in 0..4 {
+            buf.push(0);
+        }
+    }
+
+    // biome_influence: 4 floats, each with 16-byte stride
+    for &v in settings.biome_influence.iter() {
+        write_f32!(v);
+        for _ in 0..12 {
+            buf.push(0);
+        }
+    }
+
     // Pad to 16-byte boundary at end
     pad_to_16!();
 
@@ -332,7 +350,7 @@ mod std140_tests {
 
     #[test]
     fn std140_settings_size_matches_expected() {
-        assert_eq!(std140_settings_size(), 480);
+        assert_eq!(std140_settings_size(), 992);
     }
 
     #[test]
@@ -341,8 +359,8 @@ mod std140_tests {
         let bytes = pack_std140_settings(&settings);
         assert_eq!(
             bytes.len(),
-            480,
-            "packed settings must be exactly 480 bytes"
+            992,
+            "packed settings must be exactly 992 bytes"
         );
     }
 
@@ -394,6 +412,8 @@ mod std140_tests {
             _pad0: 56.0,
             _pad1: 57.0,
             _pad2: 58.0,
+            biome_palette: [[60.0, 61.0, 62.0]; 28],
+            biome_influence: [63.0, 64.0, 65.0, 66.0],
         };
         let bytes = pack_std140_settings(&settings);
 
@@ -435,7 +455,7 @@ mod std140_tests {
             "rh_base_height at offset 436"
         );
 
-        assert_eq!(bytes.len(), 480);
+        assert_eq!(bytes.len(), 992);
     }
 
     #[test]

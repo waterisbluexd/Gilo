@@ -1,0 +1,38 @@
+[gd_resource type="ShaderMaterial" format=3 uid="uid://c01xq4i8thj75"]
+
+[ext_resource type="Shader" uid="uid://qt5o0pk4pw58" path="res://shaders/pixel_terrain.gdshader" id="1_aarwq"]
+[ext_resource type="Texture2D" uid="uid://dfrxqunsaqucv" path="res://assets/textures/grass_stamps.png" id="2_uf7xj"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_aarwq")
+shader_parameter/seed_off = Vector3(32.885, 44.055, 75.665)
+shader_parameter/pixel_world = 0.03
+shader_parameter/light_dir = Color(-0.45, 0.62, -0.55, 1)
+shader_parameter/edge_light = 0.0
+shader_parameter/shadows_enabled = true
+shader_parameter/shadow_darkness = 0.65
+shader_parameter/shadow_strength = 1.0
+shader_parameter/shadow_bands = 4.0
+shader_parameter/biome_palette = PackedVector3Array(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+shader_parameter/biome_influence = PackedFloat32Array(0, 0, 0, 0)
+shader_parameter/texel_size = 0.0010000000475
+shader_parameter/row_jitter = 0.0
+shader_parameter/shade_amount = 0.3
+shader_parameter/seed = 0.0
+shader_parameter/band_scale = 0.0009999999746999999
+shader_parameter/warp_amount = 0.999999977648
+shader_parameter/tone_share_0 = 0.0
+shader_parameter/tone_share_1 = 0.2000000095
+shader_parameter/tone_share_2 = 0.0
+shader_parameter/tone_share_3 = 0.74400003534
+shader_parameter/tone_share_4 = 0.8130000386175
+shader_parameter/clump_count = 0.0
+shader_parameter/clump_size = 0.00999999977648
+shader_parameter/flower_count = 0.03999999910592
+shader_parameter/macro_scale = 0.614000029165
+shader_parameter/macro_strength = 0.03999999910592
+shader_parameter/macro_tint = 0.1
+shader_parameter/grass_stamps = ExtResource("2_uf7xj")
+shader_parameter/dither_influence = 0.18
+shader_parameter/convert_srgb_to_linear = true

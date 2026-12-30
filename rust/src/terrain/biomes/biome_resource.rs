@@ -11,6 +11,56 @@ use super::{
 
 #[derive(GodotClass)]
 #[class(tool, base = Resource)]
+pub struct GrassPalette {
+    base: Base<Resource>,
+    #[export]
+    pub deep: Color,
+    #[export]
+    pub shade: Color,
+    #[export]
+    pub olive: Color,
+    #[export]
+    pub base_tone: Color,
+    #[export]
+    pub light: Color,
+    #[export]
+    pub sun: Color,
+    #[export]
+    pub flower: Color,
+}
+
+#[godot_api]
+impl IResource for GrassPalette {
+    fn init(base: Base<Resource>) -> Self {
+        Self {
+            base,
+            deep: Color::from_rgba(0.427, 0.459, 0.192, 1.0),
+            shade: Color::from_rgba(0.502, 0.561, 0.200, 1.0),
+            olive: Color::from_rgba(0.565, 0.596, 0.137, 1.0),
+            base_tone: Color::from_rgba(0.647, 0.639, 0.110, 1.0),
+            light: Color::from_rgba(0.745, 0.698, 0.188, 1.0),
+            sun: Color::from_rgba(0.827, 0.773, 0.267, 1.0),
+            flower: Color::from_rgba(0.914, 0.890, 0.690, 1.0),
+        }
+    }
+}
+
+impl GrassPalette {
+    fn to_rust(&self) -> super::biome_settings::GrassPalette {
+        super::biome_settings::GrassPalette {
+            deep: [self.deep.r, self.deep.g, self.deep.b],
+            shade: [self.shade.r, self.shade.g, self.shade.b],
+            olive: [self.olive.r, self.olive.g, self.olive.b],
+            base: [self.base_tone.r, self.base_tone.g, self.base_tone.b],
+            light: [self.light.r, self.light.g, self.light.b],
+            sun: [self.sun.r, self.sun.g, self.sun.b],
+            flower: [self.flower.r, self.flower.g, self.flower.b],
+        }
+    }
+}
+
+#[derive(GodotClass)]
+#[class(tool, base = Resource)]
 pub struct GiloBiomeSettings {
     base: Base<Resource>,
     #[export]
@@ -29,24 +79,20 @@ pub struct GiloBiomeSettings {
     pub tree_density: f64,
     #[export(range = (0.0, 1.0, 0.01))]
     pub tree_oak_ratio: f64,
-    #[export]
-    pub ground_color: Color,
     #[export(range = (0.0, 1.0, 0.01))]
     pub ground_strength: f64,
-    #[export]
-    pub grass_variation_color: Color,
     #[export(range = (0.0, 1.0, 0.01))]
     pub grass_variation_strength: f64,
-    #[export]
-    pub sunlit_color: Color,
     #[export(range = (0.0, 1.0, 0.01))]
     pub sunlit_strength: f64,
-    #[export]
-    pub shade_color: Color,
     #[export(range = (0.0, 1.0, 0.01))]
     pub shade_strength: f64,
     #[export(range = (0.001, 1.0, 0.001))]
     pub color_band_scale: f64,
+    #[export(range = (0.0, 1.0, 0.01))]
+    pub color_influence: f64,
+    #[export]
+    pub grass_palette: Option<Gd<GrassPalette>>,
 }
 
 #[godot_api]
@@ -62,15 +108,13 @@ impl IResource for GiloBiomeSettings {
             surface_variation_influence: 1.0,
             tree_density: 0.0,
             tree_oak_ratio: 0.6,
-            ground_color: Color::from_rgba(0.522, 0.549, 0.176, 1.0),
             ground_strength: 1.0,
-            grass_variation_color: Color::from_rgba(0.651, 0.671, 0.161, 1.0),
             grass_variation_strength: 1.0,
-            sunlit_color: Color::from_rgba(0.757, 0.733, 0.208, 1.0),
             sunlit_strength: 0.0,
-            shade_color: Color::from_rgba(0.345, 0.420, 0.157, 1.0),
             shade_strength: 1.0,
             color_band_scale: 0.05,
+            color_influence: 0.0,
+            grass_palette: None,
         }
     }
 }
@@ -87,10 +131,6 @@ impl GiloBiomeSettings {
             tree_density: self.tree_density,
             tree_oak_ratio: self.tree_oak_ratio,
             appearance: BiomeAppearance {
-                ground: color_array(self.ground_color),
-                grass_variation: color_array(self.grass_variation_color),
-                sunlit: color_array(self.sunlit_color),
-                shade: color_array(self.shade_color),
                 ground_strength: self.ground_strength as f32,
                 grass_variation_strength: self.grass_variation_strength as f32,
                 sunlit_strength: self.sunlit_strength as f32,
@@ -98,6 +138,8 @@ impl GiloBiomeSettings {
                 color_band_scale: self.color_band_scale as f32,
                 color_contrast: 1.5,
             },
+            grass_palette: self.grass_palette.as_ref().map(|p| p.bind().to_rust()),
+            color_influence: self.color_influence,
             color_band_scale: self.color_band_scale,
             color_contrast: 1.5,
             profile,
@@ -523,10 +565,6 @@ pub fn snapshot_biomes(biomes: &Array<Gd<Resource>>) -> Vec<BiomeSettings> {
     } else {
         snapshots
     }
-}
-
-fn color_array(color: Color) -> [f32; 4] {
-    [color.r, color.g, color.b, color.a]
 }
 
 pub fn default_biomes() -> Array<Gd<Resource>> {

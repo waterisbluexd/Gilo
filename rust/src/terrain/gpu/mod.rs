@@ -47,7 +47,7 @@ use std::time::Instant;
 
 use crate::TerrainSettings;
 use crate::terrain::biomes::biome_settings::{
-    BaseTerrainSettings, BiomeProfile, BiomeSettings, WaterSettings,
+    BaseTerrainSettings, BiomeProfile, BiomeSettings, GrassPalette, WaterSettings,
 };
 use crate::terrain::biomes::flat_meadow::settings::FlatMeadowSettings;
 use crate::terrain::biomes::rolling_hills::settings::RollingHillSettings;
@@ -616,6 +616,41 @@ fn terrain_settings_to_gpu(
         }
     }
 
+    let mut biome_palette = [[0.0; 3]; 28];
+    let mut biome_influence = [0.0; 4];
+    for (index, biome) in settings.biomes.iter().take(4).enumerate() {
+        biome_influence[index] = biome.color_influence as f32;
+        if let Some(palette) = &biome.grass_palette {
+            let colors = [
+                palette.deep,
+                palette.shade,
+                palette.olive,
+                palette.base,
+                palette.light,
+                palette.sun,
+                palette.flower,
+            ];
+            for (ci, color) in colors.iter().enumerate() {
+                biome_palette[index * 7 + ci] = *color;
+            }
+        } else {
+            // Use default palette
+            let default = GrassPalette::default();
+            let colors = [
+                default.deep,
+                default.shade,
+                default.olive,
+                default.base,
+                default.light,
+                default.sun,
+                default.flower,
+            ];
+            for (ci, color) in colors.iter().enumerate() {
+                biome_palette[index * 7 + ci] = *color;
+            }
+        }
+    }
+
     GpuTerrainSettings {
         seed,
         chunk_size: 32.0,
@@ -670,6 +705,8 @@ fn terrain_settings_to_gpu(
         _pad0: 0.0,
         _pad1: 0.0,
         _pad2: 0.0,
+        biome_palette,
+        biome_influence,
     }
 }
 
@@ -824,6 +861,8 @@ fn build_custom_settings(
                 tree_density: 0.0,
                 tree_oak_ratio: 0.6,
                 appearance: Default::default(),
+                grass_palette: None,
+                color_influence: 0.0,
                 color_band_scale: 0.05,
                 color_contrast: 1.5,
                 profile: BiomeProfile::FlatMeadow(FlatMeadowSettings::default()),
@@ -841,6 +880,8 @@ fn build_custom_settings(
                 tree_density: 0.0,
                 tree_oak_ratio: 0.6,
                 appearance: Default::default(),
+                grass_palette: None,
+                color_influence: 0.0,
                 color_band_scale: 0.05,
                 color_contrast: 1.5,
                 profile: BiomeProfile::RollingHills(RollingHillSettings::default()),
@@ -859,6 +900,8 @@ fn build_custom_settings(
                     tree_density: 0.0,
                     tree_oak_ratio: 0.6,
                     appearance: Default::default(),
+                    grass_palette: None,
+                    color_influence: 0.0,
                     color_band_scale: 0.05,
                     color_contrast: 1.5,
                     profile: BiomeProfile::FlatMeadow(FlatMeadowSettings::default()),
@@ -873,6 +916,8 @@ fn build_custom_settings(
                     tree_density: 0.0,
                     tree_oak_ratio: 0.6,
                     appearance: Default::default(),
+                    grass_palette: None,
+                    color_influence: 0.0,
                     color_band_scale: 0.05,
                     color_contrast: 1.5,
                     profile: BiomeProfile::RollingHills(RollingHillSettings::default()),

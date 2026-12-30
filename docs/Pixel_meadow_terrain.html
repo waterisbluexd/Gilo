@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Pixel meadow terrain</title>
+<meta name="claude:search" content="An isometric 2.5D pixel-art terrain in 3D with hand-shaped grass patches, cliffs and hills. Drag to pan, rotate, tilt, zoom and roll new patch layouts.">
+<style>
+:root{color-scheme:light dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html,body{margin:0;height:100%;overflow:hidden}body{background:#909823}
+canvas{display:block;image-rendering:pixelated;touch-action:none;cursor:grab}
+nav{position:fixed;left:0;right:0;bottom:0;padding:10px 10px calc(10px + env(safe-area-inset-bottom,0px));display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+button{font:600 14px system-ui,sans-serif;padding:10px 14px;background:#f1eedc;color:#2c3017;border:2px solid #2c3017;box-shadow:3px 3px 0 #2c3017}
+button:active{transform:translate(2px,2px);box-shadow:1px 1px 0 #2c3017}
+</style></head><body>
+<nav><button id="n">New patches</button><button id="t">Hide tufts</button><button id="l" aria-label="Rotate left">⟲</button><button id="r" aria-label="Rotate right">⟳</button><button id="top">Top view</button><button id="h">Reset view</button></nav>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const TW=1536,TH=1536,data=new Uint8Array(TW*TH*4);
+let seed=7,tufts=true,zoom=1,R;
+const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+const rr=(a,b)=>Math.floor(a+R()*(b-a+1));
+// palette index: 0 deep,1 shade,2 olive,3 base,4 light,5 sun
+function px(x,y,c){if(x>=0&&y>=0&&x<TW&&y<TH)data[(y*TW+x)*4]=c}
+const run=(x,y,w,c)=>{for(let i=0;i<w;i++)px(x+i,y,c)};
+const put=(x,y,c)=>{data[(((y%TH+TH)%TH)*TW+(x%TW+TW)%TW)*4]=c};
+// Tiling value noise on the screen-right (r) and depth (d) axes of the starting view
+function noise(r,d,nr,nd,k){
+  const x=r*nr,y=d*nd,i=Math.floor(x),j=Math.floor(y);let fx=x-i,fy=y-j;fx*=fx*(3-2*fx);fy*=fy*(3-2*fy);
+  const h=(a,b)=>{const n=Math.sin((((a%nr)+nr)%nr)*127.1+(((b%nd)+nd)%nd)*311.7+k)*43758.5453;return n-Math.floor(n)};
+  const p=h(i,j),q=h(i+1,j),u=h(i,j+1),w=h(i+1,j+1);
+  return p+(q-p)*fx+(u-p)*fy+(p-q-u+w)*fx*fy;
+}
+// small clumps that read the same from every side
+const G=[[[0,0],[1,0],[0,1],[3,2],[-2,3]],[[0,0],[1,1],[2,0],[1,-2],[-2,1]],[[0,0],[1,0],[1,1],[2,1]]];
+function tuft(x,y,c){for(const[a,b]of G[rr(0,G.length-1)])put(x+a,y+b,c)}
+function paint(){
+  let s=seed;R=rnd;
+  for(let i=0;i<data.length;i+=4){data[i]=3;data[i+3]=255}
+  // domain-warped fractal noise, cut into a few flat tones
+  const k=seed%1000,F=new Float32Array(TW*TH);
+  for(let y=0;y<TH;y++)for(let x=0;x<TW;x++){
+    const r=(x-y)/TW,d=(x+y)/TW;
+    const wr=(noise(r,d,14,22,k+1)-.5)*.055,wd=(noise(r,d,14,22,k+2)-.5)*.04;
+    const a=r+wr,b=d+wd;
+    F[y*TW+x]=noise(a,b,9,15,k+3)*.6+noise(a,b,21,34,k+4)*.28+noise(a,b,55,89,k+5)*.12;
+  }
+  // thresholds taken from the field itself, so each tone always covers the same share
+  const q=[];for(let i=0;i<F.length;i+=97)q.push(F[i]);q.sort();
+  const at=f=>q[f*(q.length-1)|0],T=[at(.04),at(.2),at(.3),at(.77),at(.95)];
+  for(let i=0;i<F.length;i++){const n=F[i];data[i*4]=n<T[0]?1:n<T[1]?2:n<T[2]?(((i%TW)+(i/TW|0))&1?2:3):n<T[3]?3:n<T[4]?4:5}
+  if(tufts){
+    // clumps gather where one tone meets another, leaving the middles calm
+    for(let n=0,done=0;n<40000&&done<700;n++){
+      const x=rr(0,TW-1),y=rr(0,TH-1),v=F[y*TW+x];
+      if(Math.min(Math.abs(v-T[1]),Math.abs(v-T[3]))>.012)continue;
+      done++;const c=v<.5?(R()<.75?1:0):(R()<.6?2:5);
+      for(let m=rr(2,6);m>0;m--){const o=rr(-12,12);tuft(x+o+rr(-3,3),y-o+rr(-3,3),c)}
+    }
+    for(let i=0;i<60;i++){const x=rr(0,TW),y=rr(0,TH);for(let m=rr(3,7);m>0;m--){const a=x+rr(-14,14),b=y+rr(-14,14);put(a,b,6);put(a+1,b,6)}}
+  }
+  seed=s;tex.needsUpdate=true;
+}
+const tex=new THREE.DataTexture(data,TW,TH,THREE.RGBAFormat);
+tex.magFilter=tex.minFilter=THREE.NearestFilter;tex.wrapS=tex.wrapT=THREE.RepeatWrapping;
+
+// ground axes: u = screen right, v = away from the camera
+const S=Math.SQRT1_2, toXZ=(u,v)=>[(u-v)*S,(-u-v)*S];
+const PL=[ // cliffs: [outline in (u,v), height]
+ [[[-34,3],[-24,1],[-19,4],[-12,3],[-9,8],[-11,13],[-7,20],[-16,27],[-34,26]],4],
+ [[[-28,9],[-20,8],[-16,11],[-17,17],[-22,20],[-29,18]],7.5],
+ [[[6,10],[11,8],[17,11],[16,17],[12,19],[7,17]],5],
+ [[[15,-14],[21,-16],[27,-12],[25,-6],[18,-7]],1.6]];
+const HL=[[14,1,6,1.8],[-6,-12,7,1.2],[24,22,9,4],[1,26,10,3],[-22,-14,8,2]];
+function sd(u,v,p){let d=1e9,inside=false;
+  for(let i=0,j=p.length-1;i<p.length;j=i++){
+    const[ax,ay]=p[i],[bx,by]=p[j],ex=bx-ax,ey=by-ay;
+    const t=Math.max(0,Math.min(1,((u-ax)*ex+(v-ay)*ey)/(ex*ex+ey*ey)));
+    d=Math.min(d,Math.hypot(u-ax-ex*t,v-ay-ey*t));
+    if((ay>v)!=(by>v)&&u<ex*(v-ay)/ey+ax)inside=!inside}
+  return inside?d:-d}
+function ground(u,v){
+  let h=0,lip=0,ao=0;
+  for(const[a,b,r,k]of HL)h+=k*Math.exp(-((u-a)**2+(v-b)**2)/(r*r)*2);
+  for(const[p,H]of PL){
+    const d=sd(u,v,p)+Math.sin(u*2.3)*.18+Math.sin(v*3.1+u)*.15;
+    const t=Math.max(0,Math.min(1,(d+.25)/.5));
+    h=Math.max(h,h*(1-t)+H*t);
+    if(d>.2&&d<.65)lip=1;
+    if(d<=-.2&&d>-1.3)ao=1;
+  }
+  return[h,lip,ao]}
+
+const N=400,SZ=220,pos=[],info=[],V=[];
+for(let j=0;j<=N;j++)for(let i=0;i<=N;i++){
+  const x=(i/N-.5)*SZ,z=(j/N-.5)*SZ,u=(x-z)*S,v=-(x+z)*S,[h,l,a]=ground(u,v);V.push([x,h,z,l,a])}
+for(let j=0;j<N;j++)for(let i=0;i<N;i++){
+  const a=j*(N+1)+i,b=a+1,c=a+N+1,d=c+1;
+  for(const k of[a,c,b,b,c,d]){const q=V[k];pos.push(q[0],q[1],q[2]);info.push(q[3],q[4])}}
+const geo=new THREE.BufferGeometry();
+geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+geo.setAttribute('info',new THREE.Float32BufferAttribute(info,2));
+geo.computeVertexNormals();
+const hex=h=>new THREE.Vector3((h>>16&255)/255,(h>>8&255)/255,(h&255)/255);
+const mat=new THREE.ShaderMaterial({
+ uniforms:{yaw:{value:0},pitch:{value:0},map:{value:tex},pal:{value:[0x6d7531,0x808f33,0x909823,0xa5a31c,0xbeb230,0xd3c544,0xe9e3b0].map(hex)},
+  rock:{value:[0x5f625a,0x7c7e75,0x97978b,0xb2b0a0].map(hex)}},
+ vertexShader:`attribute vec2 info;varying vec2 vI;varying vec3 vP,vN;
+ void main(){vI=info;vP=position;vN=normal;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+ fragmentShader:`uniform sampler2D map;uniform float yaw,pitch;uniform vec3 pal[7],rock[4];varying vec2 vI;varying vec3 vP,vN;
+ float h(vec2 p){return fract(sin(dot(p,vec2(41.3,289.1)))*4375.5);}
+ void main(){
+  float u=(vP.x-vP.z)*.70710678,v=-(vP.x+vP.z)*.70710678;
+  float row=floor(dot(vP.xz,vec2(-sin(yaw),-cos(yaw)))*8.*sin(pitch));
+  float off=(h(vec2(row,7.))-.5)*(h(vec2(row,2.))>.85?1.6:.6);
+  int c=int(texture2D(map,(vP.xz+vec2(cos(yaw),-sin(yaw))*off)*14./1536.).r*255.+.5);
+  vec3 col=pal[0];
+  for(int i=0;i<7;i++)if(i==c)col=pal[i];
+  vec3 n=normalize(vN);
+  if(n.y<.62){
+   float face=dot(n,normalize(vec3(-.6,.3,.8)));
+   float t=dot(vP.xz,normalize(vec2(-n.z,n.x)+1e-5));
+   float col_=floor((t+sin(vP.y*1.3)*.5)*1.4);
+   float band=floor(vP.y*1.7+h(vec2(col_,3.))*3.);
+   int s=face>.45?3:face>0.?2:1;
+   if(h(vec2(col_,band))<.3)s-=1;
+   if(fract(t*1.4+sin(vP.y*1.3)*.7)<.1)s-=1;
+   col=rock[0];for(int i=0;i<4;i++)if(i==s)col=rock[i];
+   if(fract(vP.y*.45+h(vec2(floor(t*.5),1.)))<.07)col=pal[1];
+  }else{
+   if(vI.x>.5)col=pal[5];
+   if(vI.y>.5)col=pal[1];
+  }
+  gl_FragColor=vec4(col,1.);
+ }`});
+const scene=new THREE.Scene();scene.add(new THREE.Mesh(geo,mat));
+const renderer=new THREE.WebGLRenderer({antialias:false});
+document.body.prepend(renderer.domElement);
+renderer.setClearColor(0x909823);
+const cam=new THREE.OrthographicCamera(-1,1,1,-1,.1,400);
+const HOME={tx:-6,tz:-.7,a:Math.PI/4,e:Math.PI/4,z:1};
+const v={...HOME};let W,H,k;
+const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
+function draw(){
+  v.tx=clamp(v.tx,-24,24);v.tz=clamp(v.tz,-24,24);
+  v.e=clamp(v.e,.44,Math.PI/2);v.z=clamp(v.z,.6,3.5);
+  const d=120;
+  cam.position.set(v.tx+d*Math.sin(v.a)*Math.cos(v.e),d*Math.sin(v.e),v.tz+d*Math.cos(v.a)*Math.cos(v.e));
+  cam.rotation.set(-v.e,v.a,0,'YXZ');
+  const q=32*v.z;cam.left=-W/q;cam.right=W/q;cam.top=H/q;cam.bottom=-H/q;cam.updateProjectionMatrix();
+  mat.uniforms.yaw.value=v.a;mat.uniforms.pitch.value=v.e;
+  renderer.render(scene,cam)}
+function size(){
+  const dpr=devicePixelRatio||1,w=innerWidth*dpr,h=document.body.clientHeight*dpr;
+  k=Math.max(1,Math.round(Math.min(w,h)/430));
+  W=Math.ceil(w/k/2)*2;H=Math.ceil(h/k/2)*2;
+  renderer.setSize(W,H,false);
+  const c=renderer.domElement.style;c.width=W*k/dpr+'px';c.height=H*k/dpr+'px';draw()}
+// drag: pan. Two fingers: pinch zoom, twist rotate, slide up/down tilt. Mouse: right-drag orbit, wheel zoom.
+const el=renderer.domElement,P=new Map();
+function pan(dx,dy){const f=(devicePixelRatio||1)/k/(16*v.z),r=-dx*f,u=dy*f/Math.sin(v.e),c=Math.cos(v.a),s=Math.sin(v.a);
+  v.tx+=r*c-u*s;v.tz+=-r*s-u*c}
+const two=()=>{const[a,b]=[...P.values()];return{d:Math.hypot(b.x-a.x,b.y-a.y),g:Math.atan2(b.y-a.y,b.x-a.x),x:(a.x+b.x)/2,y:(a.y+b.y)/2}};
+el.oncontextmenu=e=>e.preventDefault();
+el.onpointerdown=e=>{P.set(e.pointerId,{x:e.clientX,y:e.clientY});el.setPointerCapture(e.pointerId)};
+el.onpointerup=el.onpointercancel=e=>P.delete(e.pointerId);
+el.onpointermove=e=>{const p=P.get(e.pointerId);if(!p)return;
+  const dx=e.clientX-p.x,dy=e.clientY-p.y,o=P.size==2?two():null;p.x=e.clientX;p.y=e.clientY;
+  if(o){const n=two();
+    if(o.d>0)v.z*=n.d/o.d;
+    v.a+=Math.atan2(Math.sin(n.g-o.g),Math.cos(n.g-o.g));
+    v.e+=(n.y-o.y)*.006;pan(n.x-o.x,0)}
+  else if(e.buttons&2||e.shiftKey){v.a-=dx*.008;v.e+=dy*.006}
+  else pan(dx,dy);
+  draw()};
+el.addEventListener('wheel',e=>{e.preventDefault();v.z*=Math.exp(-e.deltaY*.0015);draw()},{passive:false});
+addEventListener('resize',size);
+const $=id=>document.getElementById(id);
+$('n').onclick=()=>{seed=1+Math.floor(Math.random()*1e6);paint();draw()};
+$('t').onclick=()=>{tufts=!tufts;$('t').textContent=tufts?'Hide tufts':'Show tufts';paint();draw()};
+$('l').onclick=()=>{v.a-=Math.PI/4;draw()};
+$('r').onclick=()=>{v.a+=Math.PI/4;draw()};
+$('top').onclick=()=>{const t=v.e<1.5;v.e=t?Math.PI/2:Math.PI/4;$('top').textContent=t?'45° view':'Top view';draw()};
+$('h').onclick=()=>{Object.assign(v,HOME);$('top').textContent='Top view';draw()};
+paint();size();
+</script></body></html>
