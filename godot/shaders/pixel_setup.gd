@@ -19,7 +19,6 @@ const PALETTES := [
 
 @export var terrain_mat: ShaderMaterial
 @export var prop_mats: Array[ShaderMaterial] = []
-@export var sun_light: DirectionalLight3D
 @export var windmill_blades: Node3D
 @export var pixel_seed := 217605
 @export var water_plane_size := 4096.0
@@ -32,10 +31,6 @@ var water_settings: Resource
 var water_camera: Camera3D
 var _water_level_synced := false
 var _last_water_level := 0.0
-
-var _last_light_dir: Vector3
-var _last_sun_color: Color
-var _last_sun_energy: float
 
 func _ready() -> void:
 	_init()
@@ -64,7 +59,6 @@ func _ready() -> void:
 			m.set_shader_parameter("palette_tex", tex)
 			m.set_shader_parameter("seed_off", off)
 	_setup_water_plane()
-	_sync_sunlight()
 
 func _process(delta: float) -> void:
 	if Engine.is_editor_hint():
@@ -72,7 +66,6 @@ func _process(delta: float) -> void:
 	if windmill_blades:  # sails face local +Z, spin about it
 		windmill_blades.rotate_object_local(Vector3.BACK, delta * 0.9)
 	_update_water_plane()
-	_sync_sunlight()
 
 func _setup_water_plane() -> void:
 	if not target_viewport:
@@ -112,24 +105,6 @@ func _water_value(property: StringName, fallback: float) -> float:
 	if not water_settings:
 		return fallback
 	return float(water_settings.get(property))
-
-func _sync_sunlight() -> void:
-	if not sun_light or not terrain_mat:
-		return
-	# DirectionalLight3D emits along local -Z, so direction TO the light is +Z basis
-	var dir = sun_light.global_transform.basis.z
-	var color = sun_light.light_color
-	var energy = sun_light.light_energy
-
-	if dir != _last_light_dir:
-		terrain_mat.set_shader_parameter("light_dir", dir)
-		_last_light_dir = dir
-	if color != _last_sun_color:
-		terrain_mat.set_shader_parameter("sun_color", color)
-		_last_sun_color = color
-	if energy != _last_sun_energy:
-		terrain_mat.set_shader_parameter("sun_energy", energy)
-		_last_sun_energy = energy
 
 func _update_water_plane() -> void:
 	if not water_plane or not water_camera:
