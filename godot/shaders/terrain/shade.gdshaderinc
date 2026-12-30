@@ -1,3 +1,4 @@
+#include "res://shaders/pixel_common.gdshaderinc"
 // Slope/noise shading computation
 // Declares its own uniforms; takes world_pos, world_normal, terrain_data,
 // terrain_appearance, seed_off as args
@@ -6,6 +7,7 @@ uniform vec3 light_dir = vec3(-0.45, 0.62, -0.55);
 uniform float edge_light : hint_range(0.0, 1.0, 0.01) = 0.35;
 uniform float shade_amount : hint_range(0.0, 1.0, 0.01) = 0.3;
 uniform float dither_influence : hint_range(0.0, 0.5, 0.01) = 0.18;
+uniform float relief_strength : hint_range(0.0, 1.0, 0.01) = 0.3;
 
 float shade_base(vec3 world_pos, vec3 world_normal, vec4 terrain_data,
                  vec4 terrain_appearance) {
@@ -19,7 +21,7 @@ float shade_base(vec3 world_pos, vec3 world_normal, vec4 terrain_data,
     shade += (vn(world_pos * 7.5 + seed_off) - 0.5) * 0.07 * fd(7.5);
     shade += (vn(world_pos * 20.0 + seed_off.yzx) - 0.5) * 0.04 * fd(20.0);
 
-    return shade;
+    return 0.5 + (shade - 0.5) * relief_strength;
 }
 
 vec3 shade_modulate(vec3 patch_color, float shade, float sa) {

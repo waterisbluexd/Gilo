@@ -1,3 +1,5 @@
+#ifndef PIXEL_COMMON
+#define PIXEL_COMMON
 uniform sampler2D palette_tex : filter_nearest;
 uniform vec3 seed_off = vec3(0.0);   
 uniform float pixel_world = 0.03;    
@@ -35,3 +37,5 @@ vec3 pal_col(int pm, float shade, vec2 fc) {
 float fd(float freq) {
 	return 1.0 - smoothstep(0.15, 0.5, pixel_world * freq);
 }
+
+#endif // PIXEL_COMMON
