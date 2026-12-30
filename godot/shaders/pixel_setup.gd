@@ -115,7 +115,7 @@ func _water_value(property: StringName, fallback: float) -> float:
 func _sync_sunlight() -> void:
 	if not sun_light:
 		return
-	var dir: Vector3 = -sun_light.global_transform.basis.z
+	var dir: Vector3 = sun_light.global_transform.basis.z.normalized()
 	var color: Color = sun_light.color
 	var energy: float = sun_light.energy
 

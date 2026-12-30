@@ -280,8 +280,7 @@ transform = Transform3D(3.5117638, 0, -1.9150754, 0, 4, 0, 1.9150754, 0, 3.51176
 [node name="Lighting" type="Node" parent="." unique_id=1343519290]
 
 [node name="DirectionalLight3D" type="DirectionalLight3D" parent="Lighting" unique_id=169823141]
-transform = Transform3D(-0.8660254, -0.43301278, 0.25, 0, 0.49999997, 0.86602545, -0.50000006, 0.75, -0.43301266, 0, 98.3562, 0)
-light_color = Color(0.5605975, 0.15891641, 0.4508314, 1)
+transform = Transform3D(-0.8660254, -0.446293, -0.22543876, 0, -0.45087746, 0.8925859, -0.50000006, 0.773002, 0.39047134, 0, 98.3562, 0)
 shadow_enabled = true
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="Lighting/DirectionalLight3D" unique_id=2086850653]
