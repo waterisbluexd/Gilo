@@ -4,29 +4,22 @@
 
 #include "res://shaders/pixel_common.gdshaderinc"
 
-uniform float edge_light : hint_range(0.0, 1.0, 0.01) = 0.35;
-uniform float shade_amount : hint_range(0.0, 1.0, 0.01) = 0.3;
-uniform float dither_influence : hint_range(0.0, 0.5, 0.01) = 0.18;
-uniform float relief_strength : hint_range(0.0, 1.0, 0.01) = 0.3;
+uniform float shade_amount : hint_range(0.0, 1.0, 0.01) = 0.15;
+uniform float dither_influence : hint_range(0.0, 0.5, 0.01) = 0.08;
+uniform float relief_strength : hint_range(0.0, 1.0, 0.01) = 0.25;
 
-float shade_base(
-    vec3 world_pos,
-    vec3 world_normal,
-    vec4 terrain_data,
-    vec4 terrain_appearance
-) {
+// Purely artistic shade computation — no directional lighting.
+// Returns a value in [0, 1] representing terrain shading from relief,
+// noise, and surface variation.
+float shade_base(vec3 world_pos, vec3 world_normal, vec4 terrain_data,
+                 vec4 terrain_appearance) {
     float shade = 0.50;
 
-    // Preserve vertex-driven relief variation.
-    shade += edge_light * terrain_data.a;
-    shade += (terrain_data.r - 0.5) * 0.16;
-
-    // Preserve broad and fine artistic terrain variation.
-    shade += (vn(world_pos * 7.5 + seed_off) - 0.5)
-        * 0.07 * fd(7.5);
+    // Preserve broad and fine artistic terrain variation (noise only, no slope darkening).
+    shade += (vn(world_pos * 7.5 + seed_off) - 0.5) * 0.05 * fd(7.5);
 
     shade += (vn(world_pos * 20.0 + seed_off.yzx) - 0.5)
-        * 0.04 * fd(20.0);
+        * 0.03 * fd(20.0);
 
     return 0.5 + (shade - 0.5) * relief_strength;
 }

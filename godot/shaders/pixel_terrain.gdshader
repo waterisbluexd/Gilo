@@ -93,8 +93,10 @@ void fragment() {
         dither_influence
     );
 
-    float shadow_level = baked_shadow(terrain_aux);
+    // Terrain shadow (baked) and tree shadow (baked) are separate channels.
+    float terrain_shadow = baked_shadow(terrain_aux.x);
+    float tree_shadow = baked_shadow(terrain_aux.y);
 
-    ALBEDO = base_color * light_level * shadow_level;
+    ALBEDO = base_color * light_level * terrain_shadow * tree_shadow;
     ROUGHNESS = 1.0;
 }

@@ -201,7 +201,7 @@ pub fn generate_with_config(
                 (row as f64 + shadows::SHADOW_MARGIN as f64) / shadows::SHADOW_STRIDE as f64,
             );
             let vertex_index = row * side + column;
-            let shadow = (terrain_shadow + tree_shadow[vertex_index]).clamp(0.0, 1.0);
+            let shadow = terrain_shadow.clamp(0.0, 1.0);
             let weight_start = (row * side + column) * biome_count;
             let weights = &vertex_weights[weight_start..weight_start + biome_count];
             let mut material = sampler.surface_data(world_x, world_z, &settings, weights);
@@ -210,7 +210,7 @@ pub fn generate_with_config(
                 &settings, weights, material, normal, shadow, height, curvature, world_x, world_z,
             );
             surface_data.push(material);
-            surface_aux.push([shadow, curvature]);
+            surface_aux.push([shadow, tree_shadow[vertex_index].clamp(0.0, 1.0)]);
             appearance.push(app);
         }
     }
