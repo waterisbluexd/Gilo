@@ -6,6 +6,7 @@ render_mode unshaded, cull_back, fog_disabled;
 #include "res://shaders/terrain/rock.gdshaderinc"
 #include "res://shaders/terrain/shade.gdshaderinc"
 #include "res://shaders/terrain/shadow.gdshaderinc"
+#include "res://shaders/terrain/sunlight.gdshaderinc"
 
 uniform bool convert_srgb_to_linear = false;
 
@@ -32,7 +33,7 @@ void vertex() {
 }
 
 void fragment() {
-    float shade = shade_base(world_position, world_normal, terrain_data, terrain_appearance);
+    float shade = shade_base(world_position, world_normal, terrain_data, terrain_appearance, sun_dir);
 
     vec2 bayer_cell = floor(world_position.xz / max(pixel_world, 0.001));
     int bayer_x = int(mod(mod(bayer_cell.x, 4.0) + 4.0, 4.0));
@@ -42,6 +43,15 @@ void fragment() {
     vec3 patch_color = grass_color(world_position, terrain_appearance, bay);
 
     patch_color = shade_modulate(patch_color, shade, shade_amount);
+
+    // Stylized sunlight tint based on slope vs sun direction
+    vec3 n = normalize(world_normal);
+    float s = dot(n, sun_dir) - sun_dir.y;
+    float edge = fwidth(s);
+    float shade_zone = smoothstep(-shade_threshold - edge, -shade_threshold + edge, s);
+    float lit_zone = smoothstep(lit_threshold - edge, lit_threshold + edge, s);
+    patch_color = mix(patch_color, patch_color * shade_tint, shade_zone * shade_amount * sun_energy);
+    patch_color = mix(patch_color, patch_color * lit_tint * sun_color, lit_zone * shade_amount * sun_energy);
 
     float rock_weight;
     vec3 rock_color;

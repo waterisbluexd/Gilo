@@ -19,6 +19,7 @@ const PALETTES := [
 
 @export var terrain_mat: ShaderMaterial
 @export var prop_mats: Array[ShaderMaterial] = []
+@export var sun_light: DirectionalLight3D
 @export var windmill_blades: Node3D
 @export var pixel_seed := 217605
 @export var water_plane_size := 4096.0
@@ -59,6 +60,7 @@ func _ready() -> void:
 			m.set_shader_parameter("palette_tex", tex)
 			m.set_shader_parameter("seed_off", off)
 	_setup_water_plane()
+	_sync_sunlight()
 
 func _process(delta: float) -> void:
 	if Engine.is_editor_hint():
@@ -66,6 +68,7 @@ func _process(delta: float) -> void:
 	if windmill_blades:  # sails face local +Z, spin about it
 		windmill_blades.rotate_object_local(Vector3.BACK, delta * 0.9)
 	_update_water_plane()
+	_sync_sunlight()
 
 func _setup_water_plane() -> void:
 	if not target_viewport:
@@ -105,6 +108,15 @@ func _water_value(property: StringName, fallback: float) -> float:
 	if not water_settings:
 		return fallback
 	return float(water_settings.get(property))
+
+func _sync_sunlight() -> void:
+	if not sun_light or not terrain_mat:
+		return
+	var dir: Vector3 = -sun_light.global_transform.basis.z
+	terrain_mat.set_shader_parameter("sun_dir", dir)
+	terrain_mat.set_shader_parameter("sun_color", sun_light.color)
+	terrain_mat.set_shader_parameter("sun_energy", sun_light.energy)
+	terrain_mat.set_shader_parameter("shadows_on", sun_light.shadow_enabled)
 
 func _update_water_plane() -> void:
 	if not water_plane or not water_camera:
