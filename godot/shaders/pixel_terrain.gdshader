@@ -35,11 +35,11 @@ void vertex() {
 
 void fragment() {
     float shade = shade_base(
-        world_position,
-        world_normal,
-        terrain_data,
-        terrain_appearance
-    );
+    world_position,
+    world_normal,
+    terrain_data,
+    terrain_appearance
+	);
 
     vec3 patch_color = grass_color(
         world_position,
@@ -87,16 +87,12 @@ void fragment() {
     int bayer_y = int(mod(mod(bayer_cell.y, 4.0) + 4.0, 4.0));
     float bay = BAY[bayer_y * 4 + bayer_x] / 16.0;
 
-    float light_level = shade_multiplier(
-        shade,
-        bay,
-        dither_influence
-    );
+    float light_level = 1.0;
 
     // Terrain shadow (baked) and tree shadow (baked) are separate channels.
     float terrain_shadow = baked_shadow(terrain_aux.x);
     float tree_shadow = baked_shadow(terrain_aux.y);
 
-    ALBEDO = base_color * light_level * terrain_shadow * tree_shadow;
+    ALBEDO = base_color * tree_shadow;
     ROUGHNESS = 1.0;
 }
