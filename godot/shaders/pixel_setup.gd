@@ -36,6 +36,8 @@ var _last_water_level := 0.0
 var _last_sun_dir: Vector3
 var _last_sun_color: Color
 var _last_sun_energy: float
+var _last_biome_palette: PackedVector3Array
+var _last_biome_influence: PackedFloat32Array
 
 func _ready() -> void:
 	_init()
@@ -54,7 +56,7 @@ func _ready() -> void:
 		var chunk_terrain_mat := chunk_manager.get("terrain_material") as ShaderMaterial
 		if chunk_terrain_mat:
 			chunk_terrain_mat.set_shader_parameter("seed_off", off)
-		var config := chunk_manager.get("config") as Resource
+		var config: Variant = chunk_manager.get("config")
 		if config:
 			water_settings = config.get("water_settings") as Resource
 	if terrain_mat:
@@ -65,6 +67,7 @@ func _ready() -> void:
 			m.set_shader_parameter("seed_off", off)
 	_setup_water_plane()
 	_sync_sunlight()
+	_sync_biome_palette()
 
 func _process(delta: float) -> void:
 	if windmill_blades and not Engine.is_editor_hint():
@@ -72,6 +75,7 @@ func _process(delta: float) -> void:
 	if not Engine.is_editor_hint():
 		_update_water_plane()
 	_sync_sunlight()
+	_sync_biome_palette()
 
 func _setup_water_plane() -> void:
 	if not target_viewport:
@@ -141,6 +145,91 @@ func _sync_sunlight() -> void:
 	if energy != _last_sun_energy:
 		target_mat.set_shader_parameter("sun_energy", energy)
 		_last_sun_energy = energy
+
+func _sync_biome_palette() -> void:
+	if not terrain_mat:
+		return
+	var target_mat: ShaderMaterial = null
+	var chunk_manager := get_node_or_null("Meshes/GiloChunkManager")
+	if chunk_manager:
+		var chunk_mat := chunk_manager.get("terrain_material") as ShaderMaterial
+		if chunk_mat:
+			target_mat = chunk_mat
+	if not target_mat:
+		target_mat = terrain_mat
+	if not target_mat:
+		return
+
+	# Build biome palette array from chunk config biomes in order
+	var config: Variant = get_chunk_config(chunk_manager)
+	if not config:
+		return
+
+	var palettes := PackedVector3Array()
+	var influences := PackedFloat32Array()
+
+	# Default palette colors (matches Rust GrassPalette::default)
+	var default_palette := [
+		Color(0.427, 0.459, 0.192, 1),  # deep
+		Color(0.502, 0.561, 0.200, 1),  # shade
+		Color(0.565, 0.596, 0.137, 1),  # olive
+		Color(0.647, 0.639, 0.110, 1),  # base_tone
+		Color(0.745, 0.698, 0.188, 1),  # light
+		Color(0.827, 0.773, 0.267, 1),  # sun
+		Color(0.914, 0.890, 0.690, 1),  # flower
+	]
+
+	for i in range(4):
+		if i < config.biomes.size():
+			var biome_resource: Variant = config.biomes[i]
+			var biome_settings: Variant = get_biome_settings(biome_resource)
+			if biome_settings:
+				var influence: float = float(biome_settings.get("color_influence"))
+				var deep_color: Variant = biome_settings.get("deep_color")
+				var shade_color: Variant = biome_settings.get("shade_color")
+				var olive_color: Variant = biome_settings.get("olive_color")
+				var base_tone_color: Variant = biome_settings.get("base_tone_color")
+				var light_color: Variant = biome_settings.get("light_color")
+				var sun_color: Variant = biome_settings.get("sun_color")
+				var flower_color: Variant = biome_settings.get("flower_color")
+				palettes.push_back(Vector3(deep_color.r, deep_color.g, deep_color.b))
+				palettes.push_back(Vector3(shade_color.r, shade_color.g, shade_color.b))
+				palettes.push_back(Vector3(olive_color.r, olive_color.g, olive_color.b))
+				palettes.push_back(Vector3(base_tone_color.r, base_tone_color.g, base_tone_color.b))
+				palettes.push_back(Vector3(light_color.r, light_color.g, light_color.b))
+				palettes.push_back(Vector3(sun_color.r, sun_color.g, sun_color.b))
+				palettes.push_back(Vector3(flower_color.r, flower_color.g, flower_color.b))
+				influences.push_back(influence)
+			else:
+				for c in default_palette:
+					palettes.push_back(Vector3(c.r, c.g, c.b))
+				influences.push_back(0.0)
+		else:
+			for c in default_palette:
+				palettes.push_back(Vector3(c.r, c.g, c.b))
+				influences.push_back(0.0)
+
+	# Cached change detection
+	if palettes != _last_biome_palette:
+		target_mat.set_shader_parameter("biome_palette", palettes)
+		_last_biome_palette = palettes
+	if influences != _last_biome_influence:
+		target_mat.set_shader_parameter("biome_influence", influences)
+		_last_biome_influence = influences
+
+func get_chunk_config(manager: Node) -> Variant:
+	if not manager:
+		return null
+	var config: Variant = manager.get("config")
+	return config
+
+func get_biome_settings(biome_resource: Variant) -> Variant:
+	if not biome_resource:
+		return null
+	var biome_settings: Variant = biome_resource.get("biome_settings")
+	if biome_settings:
+		return biome_settings
+	return null
 
 func _update_water_plane() -> void:
 	if not water_plane or not water_camera:

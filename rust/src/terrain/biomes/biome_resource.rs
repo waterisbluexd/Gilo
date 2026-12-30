@@ -92,6 +92,20 @@ pub struct GiloBiomeSettings {
     #[export(range = (0.0, 1.0, 0.01))]
     pub color_influence: f64,
     #[export]
+    pub deep_color: Color,
+    #[export]
+    pub shade_color: Color,
+    #[export]
+    pub olive_color: Color,
+    #[export]
+    pub base_tone_color: Color,
+    #[export]
+    pub light_color: Color,
+    #[export]
+    pub sun_color: Color,
+    #[export]
+    pub flower_color: Color,
+    #[export]
     pub grass_palette: Option<Gd<GrassPalette>>,
 }
 
@@ -114,6 +128,13 @@ impl IResource for GiloBiomeSettings {
             shade_strength: 1.0,
             color_band_scale: 0.05,
             color_influence: 0.0,
+            deep_color: Color::from_rgba(0.427, 0.459, 0.192, 1.0),
+            shade_color: Color::from_rgba(0.502, 0.561, 0.200, 1.0),
+            olive_color: Color::from_rgba(0.565, 0.596, 0.137, 1.0),
+            base_tone_color: Color::from_rgba(0.647, 0.639, 0.110, 1.0),
+            light_color: Color::from_rgba(0.745, 0.698, 0.188, 1.0),
+            sun_color: Color::from_rgba(0.827, 0.773, 0.267, 1.0),
+            flower_color: Color::from_rgba(0.914, 0.890, 0.690, 1.0),
             grass_palette: None,
         }
     }
@@ -138,7 +159,23 @@ impl GiloBiomeSettings {
                 color_band_scale: self.color_band_scale as f32,
                 color_contrast: 1.5,
             },
-            grass_palette: self.grass_palette.as_ref().map(|p| p.bind().to_rust()),
+            grass_palette: Some(super::biome_settings::GrassPalette {
+                deep: [self.deep_color.r, self.deep_color.g, self.deep_color.b],
+                shade: [self.shade_color.r, self.shade_color.g, self.shade_color.b],
+                olive: [self.olive_color.r, self.olive_color.g, self.olive_color.b],
+                base: [
+                    self.base_tone_color.r,
+                    self.base_tone_color.g,
+                    self.base_tone_color.b,
+                ],
+                light: [self.light_color.r, self.light_color.g, self.light_color.b],
+                sun: [self.sun_color.r, self.sun_color.g, self.sun_color.b],
+                flower: [
+                    self.flower_color.r,
+                    self.flower_color.g,
+                    self.flower_color.b,
+                ],
+            }),
             color_influence: self.color_influence,
             color_band_scale: self.color_band_scale,
             color_contrast: 1.5,
