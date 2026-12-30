@@ -53,8 +53,9 @@ void fragment() {
         base_color = srgb_to_linear(base_color);
     }
 
-    float shadow_multiplier = shadow_multiplier(terrain_aux);
+    float light_level = shade_multiplier(shade, bay, dither_influence);
+    float shadow_level = baked_shadow(terrain_aux);
 
-    ALBEDO = base_color * shadow_multiplier;
+    ALBEDO = base_color * light_level * shadow_level;
     ROUGHNESS = 1.0;
 }

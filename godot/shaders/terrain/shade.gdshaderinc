@@ -26,9 +26,9 @@ vec3 shade_modulate(vec3 patch_color, float shade, float sa) {
     return mix(patch_color, patch_color * (1.0 - shade * sa * 0.25), sa * 0.15);
 }
 
-float shade_multiplier(float shade, float bay, float dither_influence) {
+float shade_multiplier(float shade, float bay, float dither_amount) {
     float level = clamp(
-        floor(clamp(shade, 0.0, 1.0) * 4.0 + (bay - 0.5) * dither_influence + 0.5),
+        floor(clamp(shade, 0.0, 1.0) * 4.0 + (bay - 0.5) * dither_amount + 0.5),
         0.0, 4.0
     );
     return (level <= 2.0) ? mix(0.84, 1.00, level / 2.0) : mix(1.00, 1.08, (level - 2.0) / 2.0);
