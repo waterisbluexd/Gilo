@@ -33,6 +33,10 @@ var water_camera: Camera3D
 var _water_level_synced := false
 var _last_water_level := 0.0
 
+var _last_sun_dir: Vector3
+var _last_sun_color: Color
+var _last_sun_energy: float
+
 func _ready() -> void:
 	_init()
 	var img := Image.create(5, PALETTES.size(), false, Image.FORMAT_RGB8)
@@ -63,11 +67,10 @@ func _ready() -> void:
 	_sync_sunlight()
 
 func _process(delta: float) -> void:
-	if Engine.is_editor_hint():
-		return
-	if windmill_blades:  # sails face local +Z, spin about it
+	if windmill_blades and not Engine.is_editor_hint():
 		windmill_blades.rotate_object_local(Vector3.BACK, delta * 0.9)
-	_update_water_plane()
+	if not Engine.is_editor_hint():
+		_update_water_plane()
 	_sync_sunlight()
 
 func _setup_water_plane() -> void:
@@ -110,13 +113,34 @@ func _water_value(property: StringName, fallback: float) -> float:
 	return float(water_settings.get(property))
 
 func _sync_sunlight() -> void:
-	if not sun_light or not terrain_mat:
+	if not sun_light:
 		return
 	var dir: Vector3 = -sun_light.global_transform.basis.z
-	terrain_mat.set_shader_parameter("sun_dir", dir)
-	terrain_mat.set_shader_parameter("sun_color", sun_light.color)
-	terrain_mat.set_shader_parameter("sun_energy", sun_light.energy)
-	terrain_mat.set_shader_parameter("shadows_on", sun_light.shadow_enabled)
+	var color: Color = sun_light.color
+	var energy: float = sun_light.energy
+
+	# Find the actual terrain material (prefer chunk manager's)
+	var target_mat: ShaderMaterial = null
+	var chunk_manager := get_node_or_null("Meshes/GiloChunkManager")
+	if chunk_manager:
+		var chunk_mat := chunk_manager.get("terrain_material") as ShaderMaterial
+		if chunk_mat:
+			target_mat = chunk_mat
+	if not target_mat:
+		target_mat = terrain_mat
+	if not target_mat:
+		return
+
+	# Cached change detection - only update when values change
+	if dir != _last_sun_dir:
+		target_mat.set_shader_parameter("sun_dir", dir)
+		_last_sun_dir = dir
+	if color != _last_sun_color:
+		target_mat.set_shader_parameter("sun_color", color)
+		_last_sun_color = color
+	if energy != _last_sun_energy:
+		target_mat.set_shader_parameter("sun_energy", energy)
+		_last_sun_energy = energy
 
 func _update_water_plane() -> void:
 	if not water_plane or not water_camera:

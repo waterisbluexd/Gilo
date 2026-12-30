@@ -1,3 +1,4 @@
+
 shader_type spatial;
 render_mode unshaded, cull_back, fog_disabled;
 
@@ -33,37 +34,67 @@ void vertex() {
 }
 
 void fragment() {
-    float shade = shade_base(world_position, world_normal, terrain_data, terrain_appearance, sun_dir);
+    float shade = shade_base(
+        world_position,
+        world_normal,
+        terrain_data,
+        terrain_appearance
+    );
 
     vec2 bayer_cell = floor(world_position.xz / max(pixel_world, 0.001));
+
     int bayer_x = int(mod(mod(bayer_cell.x, 4.0) + 4.0, 4.0));
     int bayer_y = int(mod(mod(bayer_cell.y, 4.0) + 4.0, 4.0));
+
     float bay = BAY[bayer_y * 4 + bayer_x] / 16.0;
 
-    vec3 patch_color = grass_color(world_position, terrain_appearance, bay);
+    vec3 patch_color = grass_color(
+        world_position,
+        terrain_appearance,
+        bay
+    );
 
-    patch_color = shade_modulate(patch_color, shade, shade_amount);
-
-    // Stylized sunlight tint based on slope vs sun direction
-    vec3 n = normalize(world_normal);
-    float s = dot(n, sun_dir) - sun_dir.y;
-    float edge = fwidth(s);
-    float shade_zone = smoothstep(-shade_threshold - edge, -shade_threshold + edge, s);
-    float lit_zone = smoothstep(lit_threshold - edge, lit_threshold + edge, s);
-    patch_color = mix(patch_color, patch_color * shade_tint, shade_zone * shade_amount * sun_energy);
-    patch_color = mix(patch_color, patch_color * lit_tint * sun_color, lit_zone * shade_amount * sun_energy);
+    patch_color = shade_modulate(
+        patch_color,
+        shade,
+        shade_amount
+    );
 
     float rock_weight;
     vec3 rock_color;
-    rock_shading(terrain_data, terrain_appearance, world_position, shade, rock_weight, rock_color);
 
-    vec3 base_color = mix(patch_color, rock_color, rock_weight);
+    rock_shading(
+        terrain_data,
+        terrain_appearance,
+        world_position,
+        shade,
+        rock_weight,
+        rock_color
+    );
+
+    // Combine grass and rock before directional sunlight.
+    vec3 base_color = mix(
+        patch_color,
+        rock_color,
+        rock_weight
+    );
+
+    // Apply sunlight consistently to the entire terrain.
+    sunlight_tint(
+        normalize(world_normal),
+        base_color
+    );
 
     if (convert_srgb_to_linear) {
         base_color = srgb_to_linear(base_color);
     }
 
-    float light_level = shade_multiplier(shade, bay, dither_influence);
+    float light_level = shade_multiplier(
+        shade,
+        bay,
+        dither_influence
+    );
+
     float shadow_level = baked_shadow(terrain_aux);
 
     ALBEDO = base_color * light_level * shadow_level;
