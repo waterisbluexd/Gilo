@@ -1,6 +1,6 @@
 #include "res://shaders/pixel_common.gdshaderinc"
 // Grass/band/clump/flower patch generation
-// Declares its own uniforms; takes world_pos, terrain_appearance, bay as args
+// Declares its own uniforms; takes world_pos and terrain_appearance as args
 
 uniform float seed : hint_range(0.0, 1000.0, 1.0) = 0.0;
 uniform float band_scale : hint_range(0.0001, 1.0, 0.0001) = 0.001;
@@ -23,7 +23,7 @@ uniform float row_jitter : hint_range(0.0, 1.0, 0.01) = 0.1;
 uniform vec3 biome_palette[28];
 uniform float biome_influence[4];
 
-vec3 grass_color(vec3 world_pos, vec4 terrain_appearance, float bay) {
+vec3 grass_color(vec3 world_pos, vec4 terrain_appearance) {
     // ---- Macro noise (regional variation: shifts coverage and hue) ----
     float macro_n = vn(vec3(world_pos.xz * macro_scale, seed));
     float coverage_shift = macro_n * macro_strength;
@@ -61,10 +61,7 @@ vec3 grass_color(vec3 world_pos, vec4 terrain_appearance, float bay) {
     } else if (band_n < t1) {
         tone = 1;
     } else if (band_n < t2) {
-        // Checker dither between tone 1 and tone 2 at the 20-30% boundary
-        vec2 cell = floor(world_pos.xz / pixel_world);
-        float bay_local = BAY[int(mod(cell.y, 4.0)) * 4 + int(mod(cell.x, 4.0))] / 16.0;
-        tone = bay_local > 0.5 ? 2 : 1;
+        tone = 2;
     } else if (band_n < t3) {
         tone = 3;
     } else if (band_n < t4) {
@@ -91,39 +88,38 @@ vec3 grass_color(vec3 world_pos, vec4 terrain_appearance, float bay) {
     else if (tone == 5) default_color = pal_sun;
     else default_color = pal_flower;
 
-    // ---- Pick ONE biome per pixel using Bayer value vs accumulated weights ----
+    // ---- Weighted blend of all biome palette colors for this tone ----
     float w0 = terrain_appearance.r;
     float w1 = terrain_appearance.g;
     float w2 = terrain_appearance.b;
+    float w3 = max(1.0 - w0 - w1 - w2, 0.0);
 
-    int biome_idx;
-    if (bay < w0) {
-        biome_idx = 0;
-    } else if (bay < w0 + w1) {
-        biome_idx = 1;
-    } else if (bay < w0 + w1 + w2) {
-        biome_idx = 2;
+    float inf0 = biome_influence[0];
+    float inf1 = biome_influence[1];
+    float inf2 = biome_influence[2];
+    float inf3 = biome_influence[3];
+
+    float w0i = w0 * inf0;
+    float w1i = w1 * inf1;
+    float w2i = w2 * inf2;
+    float w3i = w3 * inf3;
+    float total_w = w0i + w1i + w2i + w3i;
+
+    vec3 blended_color;
+    if (total_w > 0.0) {
+        blended_color = (
+            w0i * biome_palette[0 * 7 + tone] +
+            w1i * biome_palette[1 * 7 + tone] +
+            w2i * biome_palette[2 * 7 + tone] +
+            w3i * biome_palette[3 * 7 + tone]
+        ) / total_w;
     } else {
-        biome_idx = 3;
+        blended_color = default_color;
     }
-    biome_idx = clamp(biome_idx, 0, 3);
 
-    // Get biome's palette color for this tone.
-    int palette_offset = biome_idx * 7;
-    vec3 biome_color;
-    if (tone == 0) biome_color = biome_palette[palette_offset + 0];
-    else if (tone == 1) biome_color = biome_palette[palette_offset + 1];
-    else if (tone == 2) biome_color = biome_palette[palette_offset + 2];
-    else if (tone == 3) biome_color = biome_palette[palette_offset + 3];
-    else if (tone == 4) biome_color = biome_palette[palette_offset + 4];
-    else if (tone == 5) biome_color = biome_palette[palette_offset + 5];
-    else biome_color = biome_palette[palette_offset + 6];
+    vec3 patch_color = blended_color;
 
-    // Mix default color with biome color based on influence.
-    float influence = biome_influence[biome_idx];
-    vec3 patch_color = mix(default_color, biome_color, influence);
-
-    // Apply macro tint (slight hue shift between regions).
+    // ---- Macro tint (slight hue shift between regions) ----
     int next_tone = clamp(tone + 1, 0, 6);
     vec3 default_next;
     if (next_tone == 0) default_next = pal_deep;
@@ -134,19 +130,20 @@ vec3 grass_color(vec3 world_pos, vec4 terrain_appearance, float bay) {
     else if (next_tone == 5) default_next = pal_sun;
     else default_next = pal_flower;
 
-    vec3 biome_next;
-    if (next_tone == 0) biome_next = biome_palette[palette_offset + 0];
-    else if (next_tone == 1) biome_next = biome_palette[palette_offset + 1];
-    else if (next_tone == 2) biome_next = biome_palette[palette_offset + 2];
-    else if (next_tone == 3) biome_next = biome_palette[palette_offset + 3];
-    else if (next_tone == 4) biome_next = biome_palette[palette_offset + 4];
-    else if (next_tone == 5) biome_next = biome_palette[palette_offset + 5];
-    else biome_next = biome_palette[palette_offset + 6];
+    vec3 blended_next;
+    if (total_w > 0.0) {
+        blended_next = (
+            w0i * biome_palette[0 * 7 + next_tone] +
+            w1i * biome_palette[1 * 7 + next_tone] +
+            w2i * biome_palette[2 * 7 + next_tone] +
+            w3i * biome_palette[3 * 7 + next_tone]
+        ) / total_w;
+    } else {
+        blended_next = default_next;
+    }
 
-    vec3 mixed_next = mix(default_next, biome_next, influence);
-    patch_color = mix(patch_color, mixed_next, hue_shift * 0.15);
-
-    // ---- Row offset: offset each screen row sideways by hashed amount ----
+    patch_color = mix(patch_color, blended_next, hue_shift * 0.15);
+	
     float row = floor(world_pos.z / pixel_world);
     float row_off = vn(vec3(row, seed + 100.0, 0.0)) * row_jitter * pixel_world;
     vec2 offset_pos = world_pos.xz + vec2(row_off, 0.0);

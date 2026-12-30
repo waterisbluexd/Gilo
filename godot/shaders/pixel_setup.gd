@@ -120,8 +120,8 @@ func _sync_sunlight() -> void:
 	if not sun_light:
 		return
 	var dir: Vector3 = sun_light.global_transform.basis.z.normalized()
-	var color: Color = sun_light.color
-	var energy: float = sun_light.energy
+	var color: Color = sun_light.light_color
+	var energy: float = sun_light.light_energy
 
 	# Find the actual terrain material (prefer chunk manager's)
 	var target_mat: ShaderMaterial = null

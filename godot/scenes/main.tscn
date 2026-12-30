@@ -64,9 +64,10 @@ background_mode = 2
 sky = SubResource("Sky_gqmmt")
 glow_enabled = true
 
-[node name="Main" type="Node3D" unique_id=1680021949 node_paths=PackedStringArray("target_viewport")]
+[node name="Main" type="Node3D" unique_id=1680021949 node_paths=PackedStringArray("sun_light", "target_viewport")]
 script = ExtResource("1_tefeu")
 terrain_mat = ExtResource("2_0ld40")
+sun_light = NodePath("Lighting/DirectionalLight3D")
 target_viewport = NodePath("Render/SubViewportContainer/SubViewport")
 
 [node name="UI" type="Node" parent="." unique_id=1471856563]

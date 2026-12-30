@@ -41,17 +41,9 @@ void fragment() {
         terrain_appearance
     );
 
-    vec2 bayer_cell = floor(world_position.xz / max(pixel_world, 0.001));
-
-    int bayer_x = int(mod(mod(bayer_cell.x, 4.0) + 4.0, 4.0));
-    int bayer_y = int(mod(mod(bayer_cell.y, 4.0) + 4.0, 4.0));
-
-    float bay = BAY[bayer_y * 4 + bayer_x] / 16.0;
-
     vec3 patch_color = grass_color(
         world_position,
-        terrain_appearance,
-        bay
+        terrain_appearance
     );
 
     patch_color = shade_modulate(
@@ -88,6 +80,12 @@ void fragment() {
     if (convert_srgb_to_linear) {
         base_color = srgb_to_linear(base_color);
     }
+
+    // Bayer dithering for light level quantization (artistic, separate from biome selection)
+    vec2 bayer_cell = floor(world_position.xz / max(pixel_world, 0.001));
+    int bayer_x = int(mod(mod(bayer_cell.x, 4.0) + 4.0, 4.0));
+    int bayer_y = int(mod(mod(bayer_cell.y, 4.0) + 4.0, 4.0));
+    float bay = BAY[bayer_y * 4 + bayer_x] / 16.0;
 
     float light_level = shade_multiplier(
         shade,
