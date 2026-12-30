@@ -5,6 +5,9 @@ render_mode unshaded, cull_back, fog_disabled;
 
 // Lighting - Lighting group
 uniform vec3 light_dir : source_color = vec3(-0.45, 0.62, -0.55) /** Direction of the main light source */;
+uniform vec3 sun_color = vec3(1.0, 0.8823529412, 0.6392156863) /** Sunlight color (#FFE1A3) */;
+uniform float sun_energy = 1.0 /** Sunlight energy multiplier */;
+uniform float sunlight_strength = 0.4 /** Sunlight strength on terrain (0-1) */;
 uniform float edge_light : hint_range(0.0, 1.0, 0.01) = 0.35 /** Brightens edges based on rock weight */;
 
 uniform bool shadows_enabled = true /** Enable shadow shading */;
@@ -72,7 +75,9 @@ void fragment() {
     vec3 light = normalize(light_dir);
     float diffuse = max(dot(n, light), 0.0);
 
-    float shade = 0.50 + (diffuse - light.y) * 1.4 + (n.y - 1.0) * 0.25;
+    // Apply sun color, energy, and strength for dynamic sunlight
+    float sun_factor = diffuse * sun_energy * sunlight_strength;
+    float shade = 0.50 + (sun_factor - light.y) * 1.4 + (n.y - 1.0) * 0.25;
     shade += edge_light * terrain_data.a;
     shade += (terrain_data.r - 0.5) * 0.16;
     shade += (vn(world_position * 7.5 + seed_off) - 0.5) * 0.07 * fd(7.5);
@@ -313,5 +318,8 @@ void fragment() {
     }
 
     ALBEDO = base_color * shade_multiplier * shadow_multiplier;
+
+    // Subtle sun color tint on lit surfaces
+    ALBEDO *= mix(vec3(1.0), sun_color, diffuse * sun_energy * sunlight_strength * 0.5);
     ROUGHNESS = 1.0;
 }
