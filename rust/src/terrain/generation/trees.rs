@@ -274,10 +274,16 @@ pub(crate) fn generate_trees(
             if let Some(t) = prof.as_mut() {
                 t.accepted += 1;
             }
+            let canopy_width = match tree_type {
+                0 => scale * 3.0, // broad canopy (oak-like)
+                1 => scale * 2.0, // narrow canopy (pine-like)
+                _ => scale * 3.5, // very broad canopy
+            };
             trees.push(TreeInstance {
                 position: [world_x as f32, height, world_z as f32],
                 tree_type,
                 scale,
+                canopy_width,
             });
         }
     }

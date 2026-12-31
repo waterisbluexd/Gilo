@@ -90,6 +90,8 @@ pub struct TreeInstance {
     pub tree_type: u8,
     /// Uniform scale multiplier.
     pub scale: f32,
+    /// Canopy half-width in world units, computed from type and scale.
+    pub canopy_width: f32,
 }
 
 /// Per-stage terrain generation timings in microseconds. All fields are zero
