@@ -1,12 +1,5 @@
 extends Node3D
 
-# Isolated GPU tree-shadow validation (proof of concept only).
-# Not connected to the main game. Does not modify pixel_setup.gd,
-# pixel_terrain.gdshader, or any existing terrain/water/sunlight code.
-#
-# GPU readback is used here to verify output. This is a validation-only
-# path and is not part of the production architecture.
-
 @export var tree_position: Vector3 = Vector3(0.0, 0.0, 0.0)
 @export var canopy_width: float = 4.0
 @export var tree_height: float = 6.0
@@ -18,7 +11,6 @@ extends Node3D
 @export var world_origin: Vector2 = Vector2(-16.0, -16.0)
 @export var world_spacing: float = 0.25
 
-# Shadow rendering controls.
 @export var tree_shadows_enabled: bool = true
 @export var tree_shadow_color: Color = Color(0.2, 0.25, 0.18)
 @export_range(0.0, 1.0, 0.01) var tree_shadow_opacity: float = 0.45
@@ -35,19 +27,16 @@ var _shadow_image: Image
 var preview_rect: TextureRect
 var status_label: Label
 
-# Shadow rendering surface and material.
 var shadow_plane: MeshInstance3D
 var shadow_plane_mesh: PlaneMesh
 var shadow_shader_material: ShaderMaterial
 var _shadow_shader_resource
 var shadow_image_texture: ImageTexture
 
-# Canopy marker and sun light references.
 var tree_marker: MeshInstance3D
 var sphere_mesh: SphereMesh
 var sun_light: DirectionalLight3D
 
-# Read-only diagnostic snapshot from the last mask readback (validation only).
 @export var last_diagnostics: String = ""
 
 var _gpu_ok := false
@@ -67,13 +56,13 @@ var _last_spacing: float
 var _last_shadows_enabled: bool
 var _last_shadow_color: Color
 var _last_shadow_opacity: float
+var _last_preview_enabled: bool
 
 const PACK_SCALE := 1000.0
 const SHADOW_PREVIEW_SIZE := 256
 const SHADOW_PLANE_Y_OFFSET := 0.01
 
 func _ready() -> void:
-	print("[ShadowValidation] Starting GPU tree-shadow validation scene")
 	_build_scene()
 	_init_gpu()
 	if _gpu_ok:
@@ -88,63 +77,43 @@ func _ready() -> void:
 		_shadow_dirty = false
 	else:
 		shadow_plane.visible = false
-		print("[ShadowValidation] GPU unavailable; shadow plane hidden.")
 	_ready_finalize()
 	_initialized = true
 
 func _ready_finalize() -> void:
 	if not _gpu_ok:
-		print("[ShadowValidation] GPU unavailable; shadow preview disabled.")
 		_update_preview()
 
 func _init_gpu() -> void:
-	# 1. Create the local RenderingDevice.
 	rendering_device = RenderingServer.create_local_rendering_device()
 	if not rendering_device:
-		print("[ShadowValidation] ERROR: RenderingDevice not available (headless / no display).")
+		print("ERROR: RenderingDevice not available (headless / no display).")
 		return
-	print("[ShadowValidation] RenderingDevice created")
-
-	# 2. Load the imported compute shader.
 	var shader_file := load("res://shaders/compute/tree_shadow_validation.glsl")
 	if not shader_file:
-		print("[ShadowValidation] ERROR: Could not load tree_shadow_validation.glsl")
+		print("ERROR: Could not load tree_shadow_validation.glsl")
 		return
-
-	# 3. Check shader compilation errors.
 	var spirv = shader_file.get_spirv()
 	if spirv.compile_error_compute != "":
-		print("[ShadowValidation] ERROR: Shadow shader compile error: ", spirv.compile_error_compute)
+		print("ERROR: Shadow shader compile error: ", spirv.compile_error_compute)
 		return
-
-	# 4. Create the shader RID.
 	shadow_shader = rendering_device.shader_create_from_spirv(spirv)
 	if not shadow_shader.is_valid():
-		print("[ShadowValidation] ERROR: Failed to create shadow shader RID")
+		print("ERROR: Failed to create shadow shader RID")
 		return
-	print("[ShadowValidation] Shadow shader RID created")
-
-	# 5. Create the compute pipeline.
 	shadow_pipeline = rendering_device.compute_pipeline_create(shadow_shader)
 	if not shadow_pipeline.is_valid():
-		print("[ShadowValidation] ERROR: Failed to create shadow compute pipeline")
+		print("ERROR: Failed to create shadow compute pipeline")
 		return
-	print("[ShadowValidation] Compute pipeline created")
-
-	# 6. Load the spatial shadow rendering shader and build material.
 	_shadow_shader_resource = load("res://shaders/terrain/tree_shadow.gdshader")
 	if not _shadow_shader_resource:
-		print("[ShadowValidation] ERROR: Could not load tree_shadow.gdshader")
+		print("ERROR: Could not load tree_shadow.gdshader")
 		return
 	shadow_shader_material = ShaderMaterial.new()
 	shadow_shader_material.shader = _shadow_shader_resource
-	print("[ShadowValidation] Shadow rendering material created")
-
 	_gpu_ok = true
-	print("[ShadowValidation] GPU initialization complete")
 
 func _build_scene() -> void:
-	# Ground plane (always visible).
 	var ground := MeshInstance3D.new()
 	ground.name = "GroundPlane"
 	var plane := PlaneMesh.new()
@@ -155,7 +124,6 @@ func _build_scene() -> void:
 	ground.material_override = gm
 	add_child(ground)
 
-	# Simple environment so the view is not an empty gray.
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color(0.10, 0.12, 0.16)
@@ -163,26 +131,21 @@ func _build_scene() -> void:
 	we.environment = env
 	add_child(we)
 
-	# Camera: add to tree BEFORE look_at, make current, orthographic.
 	var camera := Camera3D.new()
 	camera.name = "ValidationCamera"
 	add_child(camera)
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 	camera.size = 32.0
 	camera.global_position = Vector3(8.0, 12.0, 8.0)
-	camera.look_at(Vector3(0.0, 0.0, 0.0), Vector3.UP)
+	camera.look_at(Vector3.UP)
 	camera.set_current(true)
 
-	# Sunlight reference: add to tree BEFORE look_at, orient with sun_direction,
-	# disable Godot automatic shadows so they do not interfere with the GPU mask.
 	sun_light = DirectionalLight3D.new()
 	sun_light.name = "SunLight"
 	add_child(sun_light)
 	sun_light.shadow_enabled = false
-	# sun_direction points toward the sun; light looks opposite (toward scene).
-	sun_light.look_at(tree_position - sun_direction, Vector3.UP)
+	_update_sun_orientation()
 
-	# Tree marker (canopy representation): position after add_child.
 	tree_marker = MeshInstance3D.new()
 	tree_marker.name = "TreeMarker"
 	sphere_mesh = SphereMesh.new()
@@ -194,17 +157,14 @@ func _build_scene() -> void:
 	add_child(tree_marker)
 	tree_marker.global_position = tree_position + Vector3(0.0, tree_height * 0.5, 0.0)
 
-	# Ground-aligned shadow rendering surface (single shared plane, slightly above ground).
 	shadow_plane = MeshInstance3D.new()
 	shadow_plane.name = "ShadowPlane"
 	shadow_plane_mesh = PlaneMesh.new()
 	shadow_plane_mesh.size = Vector2(32.0, 32.0)
 	shadow_plane.mesh = shadow_plane_mesh
 	add_child(shadow_plane)
-	# Disable shadow casting on the shadow surface so it does not interfere.
 	shadow_plane.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
-	# 2D preview layer (stays on top of the 3D scene).
 	var layer := CanvasLayer.new()
 	layer.name = "PreviewLayer"
 	add_child(layer)
@@ -226,7 +186,6 @@ func _build_scene() -> void:
 	preview_rect = rect
 	preview_rect.visible = preview_enabled
 
-	# Status label.
 	var label := Label.new()
 	label.name = "StatusLabel"
 	label.custom_minimum_size = Vector2(300, 24)
@@ -250,6 +209,23 @@ func _update_status_label(text: String) -> void:
 			status_label.text = text + " | bounds: (" + str(world_origin.x) + ", " + str(world_origin.y) + ") size=" + str(mask_size)
 		else:
 			status_label.text = text
+
+func _update_sun_orientation() -> void:
+	if not sun_light:
+		return
+	if sun_direction.length() < 0.001:
+		return
+	var target := tree_position - sun_direction.normalized()
+	var up := Vector3.UP
+	if abs(sun_direction.y) > 0.999:
+		up = Vector3.FORWARD
+	sun_light.look_at(target, up)
+
+func _update_marker() -> void:
+	if not tree_marker or not sphere_mesh:
+		return
+	sphere_mesh.radius = max(canopy_width * 0.5, 0.5)
+	tree_marker.global_position = tree_position + Vector3(0.0, tree_height * 0.5, 0.0)
 
 func _values_changed() -> bool:
 	if _last_tree_position != tree_position: return true
@@ -295,12 +271,6 @@ func _pack_float(value: float) -> PackedByteArray:
 	return ba
 
 func _pack_settings() -> PackedByteArray:
-	# Build settings as contiguous 4-byte scaled ints (std140: 4-byte aligned).
-	# Order MUST match the GLSL uniform block exactly:
-	#   origin_x, origin_z, spacing, side, sun_x, sun_y, sun_z,
-	#   tree_height, shadow_length_scale, shadow_strength,
-	#   tree_x, tree_z, canopy_width, pad0, pad1, pad2
-	# Each float is scaled exactly once by _pack_float (x PACK_SCALE).
 	var side: int = clamp(shadow_resolution, 1, 512)
 	var strength: float = clamp(shadow_strength, 0.0, 1.0)
 	var values := [
@@ -320,13 +290,11 @@ func _pack_settings() -> PackedByteArray:
 	return ba
 
 func _upscale_nearest(img: Image, target: int) -> Image:
-	# Nearest-neighbor upscale so the mask stays crisp when magnified.
 	var out := img.duplicate()
 	out.resize(target, target, Image.INTERPOLATE_NEAREST)
 	return out
 
 func _update_shadow_plane_bounds() -> void:
-	# Synchronize the shadow plane mesh size and position with the mask bounds.
 	if not shadow_plane or not shadow_plane_mesh:
 		return
 	var side: int = clamp(shadow_resolution, 1, 512)
@@ -340,18 +308,13 @@ func _update_shadow_plane_bounds() -> void:
 	shadow_plane.global_position = Vector3(mask_center.x, SHADOW_PLANE_Y_OFFSET, mask_center.y)
 
 func _shadow_update_texture_uniform() -> void:
-	# Update the shadow mask texture uniform on the rendering material.
-	# This is a rendering-only update; no compute dispatch occurs here.
 	if not shadow_shader_material or not shadow_image_texture:
 		return
 	shadow_shader_material.set_shader_parameter("shadow_mask", shadow_image_texture)
 
 func _shadow_update_rendering_uniforms() -> void:
-	# Update color/opacity/enable on the rendering material only.
-	# No compute mask regeneration is needed for these changes.
 	if not shadow_shader_material:
 		return
-	# Below-horizon sunlight: hide the projected shadow.
 	var sun_here := tree_shadows_enabled and sun_direction.y > 0.001
 	shadow_shader_material.set_shader_parameter("shadow_enabled", sun_here)
 	shadow_shader_material.set_shader_parameter("shadow_color", tree_shadow_color)
@@ -371,7 +334,6 @@ func _regenerate_shadow() -> void:
 
 	var side: int = clamp(shadow_resolution, 1, 512)
 
-	# 6. Create the output texture.
 	var tex_format := RDTextureFormat.new()
 	tex_format.format = RenderingDevice.DATA_FORMAT_R8G8B8A8_UNORM
 	tex_format.width = side
@@ -380,21 +342,17 @@ func _regenerate_shadow() -> void:
 
 	shadow_texture = rendering_device.texture_create(tex_format, RDTextureView.new())
 	if not shadow_texture.is_valid():
-		print("[ShadowValidation] ERROR: Failed to create shadow texture")
+		print("ERROR: Failed to create shadow texture")
 		_update_status_label("Texture creation failed")
 		return
-	print("[ShadowValidation] Shadow texture created:", side, "x", side)
 
-	# 7. Create the settings buffer.
 	var ba := _pack_settings()
 	shadow_uniform_buffer = rendering_device.uniform_buffer_create(ba.size(), ba)
 	if not shadow_uniform_buffer.is_valid():
-		print("[ShadowValidation] ERROR: Failed to create uniform buffer")
+		print("ERROR: Failed to create uniform buffer")
 		_update_status_label("Uniform buffer creation failed")
 		return
-	print("[ShadowValidation] Uniform buffer created:", ba.size(), "bytes")
 
-	# 8. Create the uniform set.
 	var ub := RDUniform.new()
 	ub.uniform_type = RenderingDevice.UNIFORM_TYPE_UNIFORM_BUFFER
 	ub.binding = 1
@@ -407,12 +365,10 @@ func _regenerate_shadow() -> void:
 
 	shadow_set = rendering_device.uniform_set_create([ub, tu], shadow_shader, 0)
 	if not shadow_set.is_valid():
-		print("[ShadowValidation] ERROR: Failed to create uniform set")
+		print("ERROR: Failed to create uniform set")
 		_update_status_label("Uniform set creation failed")
 		return
-	print("[ShadowValidation] Uniform set created")
 
-	# 9. Dispatch the compute shader.
 	var groups_x := ceili(float(side) / 8.0)
 	var groups_y := ceili(float(side) / 8.0)
 
@@ -422,31 +378,23 @@ func _regenerate_shadow() -> void:
 	rendering_device.compute_list_dispatch(list, groups_x, groups_y, 1)
 	rendering_device.compute_list_end()
 
-	# 10. Synchronize and read back the result for validation.
 	rendering_device.submit()
 	rendering_device.sync()
 
-	# GPU readback (validation-only path, not for production).
 	_shadow_image = Image.create_from_data(side, side, false, Image.FORMAT_RGBA8, rendering_device.texture_get_data(shadow_texture, 0))
-	# Validation-only diagnostics on the readback mask.
 	_diagnose_mask(side)
 
-	# Upload the mask to a regular ImageTexture for the rendering material.
 	shadow_image_texture = ImageTexture.create_from_image(_shadow_image)
 	_shadow_update_texture_uniform()
 
-	# Upscale with nearest neighbor so the 2D preview stays crisp.
 	var preview_image := _upscale_nearest(_shadow_image, SHADOW_PREVIEW_SIZE)
 	var preview_tex := ImageTexture.create_from_image(preview_image)
 	if preview_rect:
 		preview_rect.texture = preview_tex
 
-	print("[ShadowValidation] Shadow regenerated: res=", side, " tree=", tree_position, " sun=", sun_direction)
 	_update_status_label("Shadow generated: " + str(side) + "x" + str(side))
 
 func _diagnose_mask(side: int) -> void:
-	# Comprehensive validation-only diagnostics. Pixel count alone cannot
-	# verify position/direction; this also checks bbox, centroid and intensity.
 	var non_zero := 0
 	var max_intensity: float = 0.0
 	var min_x := side
@@ -470,7 +418,6 @@ func _diagnose_mask(side: int) -> void:
 				max_y = max(max_y, y)
 
 	if non_zero == 0:
-		print("[ShadowValidation] Diagnostic: empty shadow mask (strength may be zero).")
 		last_diagnostics = "non_zero=0/" + str(side * side) + " max=0.0 dir_ok=false"
 		_update_status_label("Shadow: empty (strength=0)")
 		return
@@ -480,8 +427,6 @@ func _diagnose_mask(side: int) -> void:
 	var bbox_w: float = float(max_x - min_x + 1)
 	var bbox_h: float = float(max_y - min_y + 1)
 
-	# Expected displacement: shadow center = tree base - sun_xz_n * shadow_len,
-	# expressed in pixels relative to texture origin (lower-left).
 	var sp: float = world_spacing
 	var ox: float = world_origin.x
 	var oz: float = world_origin.y
@@ -517,13 +462,6 @@ func _diagnose_mask(side: int) -> void:
 			var dot: float = exp_dir.dot(obs_dir)
 			direction_ok = dot > 0.5
 
-	print("[ShadowValidation] Diagnostic: non_zero=", non_zero, "/", side * side,
-		" max_intensity=", max_intensity,
-		" centroid=(", cx, ",", cy, ")",
-		" bbox=(", bbox_w, "x", bbox_h, ")",
-		" expected_center=(", expected_center_x, ",", expected_center_y, ")",
-		" centroid_err=", disp_err,
-		" direction_ok=", direction_ok)
 	var s := ""
 	s += "non_zero=" + str(non_zero) + "/" + str(side * side)
 	s += " max=" + str(max_intensity)
@@ -554,31 +492,34 @@ func _cleanup_all_resources() -> void:
 		rendering_device.free_rid(shadow_shader)
 		shadow_shader = RID()
 
-func _process(delta: float) -> void:
+func _process(_delta: float) -> void:
 	if not _initialized:
 		return
 	_update_preview()
-	# Update canopy marker position/size when tree properties change.
 	if tree_marker and sphere_mesh:
-		sphere_mesh.radius = max(canopy_width * 0.5, 0.5)
-		tree_marker.global_position = tree_position + Vector3(0.0, tree_height * 0.5, 0.0)
-	# Update sun light orientation.
+		if _last_tree_position != tree_position or _last_tree_height != tree_height or _last_canopy_width != canopy_width:
+			_update_marker()
 	if sun_light:
-		sun_light.look_at(tree_position - sun_direction, Vector3.UP)
-	# Shadow rendering updates (color/opacity/enable) do not regenerate the mask.
+		if _last_sun_direction != sun_direction:
+			_update_sun_orientation()
 	if _shadow_dirty or _shadow_rendering_changed():
 		_shadow_update_rendering_uniforms()
 		_shadow_dirty = false
 		_remember_rendering_values()
-	# Regenerate only when relevant settings change; never every frame.
 	if _gpu_ok and (_dirty or _values_changed()):
+		_update_shadow_plane_bounds()
 		_regenerate_shadow()
+		_shadow_update_rendering_uniforms()
 		_dirty = false
 		_remember_values()
 
 func _update_preview() -> void:
 	if preview_rect:
-		preview_rect.visible = preview_enabled and _shadow_image != null
+		if _last_preview_enabled != preview_enabled:
+			preview_rect.visible = preview_enabled and _shadow_image != null
+			_last_preview_enabled = preview_enabled
+		else:
+			preview_rect.visible = preview_enabled and _shadow_image != null
 
 func _notification(what: int) -> void:
 	if what == Node.NOTIFICATION_EXIT_TREE:
