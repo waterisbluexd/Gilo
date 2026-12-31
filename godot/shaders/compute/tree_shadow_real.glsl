@@ -26,8 +26,7 @@ layout(std140, binding = 1) uniform ShadowSettings {
 const float SCALE = 1000.0;
 
 layout(binding = 2, rgba8) writeonly uniform image2D shadow_out;
-layout(binding = 3) uniform texture2D tree_tex;
-layout(binding = 4) uniform sampler tree_tex_sampler;
+layout(binding = 3) uniform sampler2D tree_tex;
 
 void main() {
 	ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
@@ -61,6 +60,7 @@ void main() {
 	float sun_v = abs(sun_dir.y);
 
 	vec2 sun_xz_n = sun_h > 0.001 ? sun_xz / sun_h : vec2(1.0, 0.0);
+	vec2 shadow_dir = -sun_xz_n; // Shadow extends away from sun
 
 	// Shadow is cast away from the sun.
 	float tree_h = float(tree_height) / SCALE;
@@ -70,30 +70,36 @@ void main() {
 	shadow_len = clamp(shadow_len, 0.0, max_len);
 
 	vec2 tree_c = vec2(float(tree_x), float(tree_z)) / SCALE;
-	vec2 shadow_dir = -sun_xz_n;
-	vec2 shadow_center_rel = shadow_dir * (shadow_len * 0.5);
 
-	// Vector from tree to this pixel, in shadow-aligned coordinates.
+	// Vector from tree base to this pixel.
 	vec2 d = vec2(world_x, world_z) - tree_c;
-	float rx = d.x * sun_xz_n.x + d.y * sun_xz_n.y;
-	float rz = -d.x * sun_xz_n.y + d.y * sun_xz_n.x;
 
-	// Texture UV centered at shadow position (texture up = world +Z).
-	// Map shadow pixel back to texture coordinates by subtracting
-	// the shadow center offset.
-	float texture_rx = rx - shadow_center_rel.x;
-	float texture_rz = rz - shadow_center_rel.y;
-	float u = 0.5 + texture_rx / (cw_world + 0.0001);
-	float v = 0.5 + texture_rz / (cw_world + 0.0001);
+	// Project onto shadow direction (along) and perpendicular direction (perp).
+	float along = dot(d, shadow_dir);         // Distance along shadow direction from tree base
+	float perp = dot(d, vec2(-shadow_dir.y, shadow_dir.x)); // Perpendicular distance
 
-	// Reject UVs outside texture bounds (no edge stretching).
-	if (u < 0.0 || u > 1.0 || v < 0.0 || v > 1.0) {
+	// Reject pixels outside shadow bounds.
+	if (along < 0.0 || along > shadow_len) {
+		imageStore(shadow_out, pixel, vec4(0.0));
+		return;
+	}
+	if (abs(perp) > cw_world * 0.5) {
 		imageStore(shadow_out, pixel, vec4(0.0));
 		return;
 	}
 
+	// Map to tree texture UV:
+	// u = 0 at tree base, u = 1 at shadow tip (along shadow direction)
+	// v = 0 at one tree edge, v = 1 at other tree edge (perpendicular)
+	float u = along / max(shadow_len, 0.0001);
+	float v = (perp + cw_world * 0.5) / max(cw_world, 0.0001);
+
+	// Clamp UV to valid range.
+	u = clamp(u, 0.0, 1.0);
+	v = clamp(v, 0.0, 1.0);
+
 	// Sample tree texture alpha.
-	vec4 tex = texture(sampler2D(tree_tex, tree_tex_sampler), vec2(u, v));
+	vec4 tex = texture(tree_tex, vec2(u, v));
 	float alpha = tex.a;
 
 	// Alpha threshold matches the tree billboard shader (0.5).
@@ -102,16 +108,7 @@ void main() {
 		return;
 	}
 
-	// Shadow ellipse centered at shadow offset from tree.
-	// Shadow starts near tree base and extends away from sun.
-	float a = cw_world * 0.5 + shadow_len * 0.5;
-	float b = cw_world * 0.5;
-	float ellipse = ((rx - shadow_center_rel.x) * (rx - shadow_center_rel.x)) / (a * a + 0.0001) +
-	                ((rz - shadow_center_rel.y) * (rz - shadow_center_rel.y)) / (b * b + 0.0001);
-
-	if (ellipse <= 1.0) {
-		shadow_val = clamp(float(shadow_strength) / SCALE, 0.0, 1.0);
-	}
+	shadow_val = clamp(float(shadow_strength) / SCALE, 0.0, 1.0);
 
 	imageStore(shadow_out, pixel, vec4(shadow_val, shadow_val, shadow_val, 1.0));
 }

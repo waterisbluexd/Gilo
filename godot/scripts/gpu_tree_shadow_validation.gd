@@ -36,7 +36,6 @@ var sun_light: DirectionalLight3D
 var _initialized := false
 
 var _dirty := true
-var _shadow_dirty := true
 
 var _last_tree_position: Vector3
 var _last_canopy_width: float
@@ -57,6 +56,7 @@ var _last_tree_variant: int
 const SHADOW_PREVIEW_SIZE := 256
 const SHADOW_PLANE_Y_OFFSET := 0.01
 const ALPHA_SCISSOR_THRESHOLD := 0.5
+const PACK_SCALE := 1000.0
 
 var _tree_textures: Array = [
 	"res://resources/textures/Plants_trees/Tree_type_1.png",
@@ -74,12 +74,17 @@ func _ready() -> void:
 		shadow_plane.set_surface_override_material(0, shadow_shader_material)
 		_update_shadow_plane_bounds()
 		_load_tree_texture()
+		_update_billboard_material()
 		_regenerate_shadow()
 		_remember_values()
 		_remember_rendering_values()
 		_dirty = false
 		_ready_finalize()
 		_initialized = true
+	else:
+		shadow_plane.visible = false
+	_ready_finalize()
+	_initialized = true
 
 func _ready_finalize() -> void:
 	_update_preview()
@@ -148,8 +153,8 @@ func _build_scene() -> void:
 
 	tree_billboard = MeshInstance3D.new()
 	tree_billboard.name = "TreeBillboard"
-	_update_billboard_material()
 	_update_billboard_mesh()
+	_update_billboard_material()
 	add_child(tree_billboard)
 	tree_billboard.global_position = tree_position + Vector3(0.0, tree_height * 0.5, 0.0)
 
@@ -296,6 +301,77 @@ func _remember_rendering_values() -> void:
 	_last_shadow_color = tree_shadow_color
 	_last_shadow_opacity = tree_shadow_opacity
 
+func _pack_float(value: float) -> PackedByteArray:
+	var i := int(value * PACK_SCALE)
+	var ba := PackedByteArray()
+	ba.push_back(i & 0xFF)
+	ba.push_back((i >> 8) & 0xFF)
+	ba.push_back((i >> 16) & 0xFF)
+	ba.push_back((i >> 24) & 0xFF)
+	return ba
+
+func _pack_settings() -> PackedByteArray:
+	var side: int = max(1, min(512, shadow_resolution))
+	var strength: float = max(0.0, min(1.0, shadow_strength))
+	var idx: int = _get_texture_index(tree_variant)
+	var tex_path: String = _tree_textures[idx]
+	var tex_w: int = 64
+	var tex_h: int = 64
+	if _texture_images.has(tex_path):
+		var img: Image = _texture_images[tex_path]
+		tex_w = img.get_width()
+		tex_h = img.get_height()
+
+	var values := [
+		world_origin.x, world_origin.y, world_spacing, float(side),
+		sun_direction.x, sun_direction.y, sun_direction.z,
+		tree_height, shadow_length_scale, strength,
+		tree_position.x, tree_position.z, canopy_width,
+		float(tex_w), float(tex_h), 0.0, 0.0
+	]
+	var ba := PackedByteArray()
+	for v in values:
+		var bytes := _pack_float(v)
+		ba.push_back(bytes[0])
+		ba.push_back(bytes[1])
+		ba.push_back(bytes[2])
+		ba.push_back(bytes[3])
+	return ba
+
+func _upscale_nearest(img: Image, target: int) -> Image:
+	var out := img.duplicate()
+	out.resize(target, target, Image.INTERPOLATE_NEAREST)
+	return out
+
+func _update_shadow_plane_bounds() -> void:
+	if not shadow_plane or not shadow_plane_mesh:
+		return
+	var side: int = max(1, min(512, shadow_resolution))
+	if world_spacing <= 0:
+		world_spacing = 0.25
+	var mask_world_size := float(side) * world_spacing
+	if mask_world_size <= 0:
+		return
+	shadow_plane_mesh.size = Vector2(mask_world_size, mask_world_size)
+	var mask_center := world_origin + Vector2(mask_world_size * 0.5, mask_world_size * 0.5)
+	shadow_plane.global_position = Vector3(mask_center.x, SHADOW_PLANE_Y_OFFSET, mask_center.y)
+
+func _shadow_update_texture_uniform() -> void:
+	if not shadow_shader_material or not shadow_image_texture:
+		return
+	shadow_shader_material.set_shader_parameter("shadow_mask", shadow_image_texture)
+
+func _shadow_update_rendering_uniforms() -> void:
+	if not shadow_shader_material:
+		return
+	var sun_valid := sun_direction.length() > 0.001
+	var sun_here := tree_shadows_enabled and sun_valid and sun_direction.y > 0.001
+	shadow_shader_material.set_shader_parameter("shadow_enabled", sun_here)
+	shadow_shader_material.set_shader_parameter("shadow_color", tree_shadow_color)
+	shadow_shader_material.set_shader_parameter("shadow_opacity", tree_shadow_opacity)
+	shadow_shader_material.set_shader_parameter("mask_origin", world_origin)
+	shadow_shader_material.set_shader_parameter("mask_size", float(max(1, min(512, shadow_resolution))) * world_spacing)
+
 func _compute_shadow_mask() -> Image:
 	var side: int = max(1, min(512, shadow_resolution))
 	var sp: float = world_spacing
@@ -330,9 +406,6 @@ func _compute_shadow_mask() -> Image:
 
 	var mask := Image.create(side, side, false, Image.FORMAT_RGBA8)
 
-	var shadow_center_x: float = tree_position.x
-	var shadow_center_z: float = tree_position.z
-
 	for y in range(side):
 		for x in range(side):
 			var world_x: float = ox + float(x) * sp
@@ -341,30 +414,33 @@ func _compute_shadow_mask() -> Image:
 			var d_x: float = world_x - tree_position.x
 			var d_z: float = world_z - tree_position.z
 
+			# Project into shadow-aligned coordinates
 			var rx: float = d_x * sun_xz.x + d_z * sun_xz.y
 			var rz: float = -d_x * sun_xz.y + d_z * sun_xz.x
 
-			var texture_rx: float = rx - shadow_dir.x * (shadow_len * 0.5)
-			var texture_rz: float = rz - shadow_dir.y * (shadow_len * 0.5)
-
-			var u: float = 0.5 + texture_rx / (cw_world + 0.0001)
-			var v: float = 0.5 + texture_rz / (cw_world + 0.0001)
-
-			if u < 0.0 or u > 1.0 or v < 0.0 or v > 1.0:
+			# Check if pixel is within shadow extent
+			if rx < 0.0 or rx > shadow_len:
+				mask.set_pixel(x, y, Color(0, 0, 0, 0))
+				continue
+			if abs(rz) > cw_world * 0.5:
 				mask.set_pixel(x, y, Color(0, 0, 0, 0))
 				continue
 
+			# Map to tree texture UV
+			var u: float = rx / max(shadow_len, 0.0001)
+			var v: float = (rz + cw_world * 0.5) / max(cw_world, 0.0001)
+
+			u = clamp(u, 0.0, 1.0)
+			v = clamp(v, 0.0, 1.0)
+
+			# Sample tree texture alpha
 			var texel_x: int = int(u * (tex_w - 1))
 			var texel_y: int = int(v * (tex_h - 1))
 			var alpha: float = tree_img.get_pixel(texel_x, texel_y).a
 
 			var shadow_val: float = 0.0
 			if alpha > ALPHA_SCISSOR_THRESHOLD:
-				var a: float = cw_world * 0.5 + shadow_len * 0.5
-				var b: float = cw_world * 0.5
-				var ellipse: float = ((rx - shadow_dir.x * (shadow_len * 0.5)) * (rx - shadow_dir.x * (shadow_len * 0.5))) / (a * a + 0.0001) + ((rz - shadow_dir.y * (shadow_len * 0.5)) * (rz - shadow_dir.y * (shadow_len * 0.5))) / (b * b + 0.0001)
-				if ellipse <= 1.0:
-					shadow_val = clamp(shadow_strength, 0.0, 1.0)
+				shadow_val = clamp(shadow_strength, 0.0, 1.0)
 
 			mask.set_pixel(x, y, Color(shadow_val, shadow_val, shadow_val, 1.0))
 
@@ -464,40 +540,10 @@ func _diagnose_mask() -> void:
 	s += " err=" + str(disp_err) + " dir_ok=" + str(direction_ok)
 	last_diagnostics = s
 	_update_status_label("Shadow: " + str(non_zero) + " px, max=" + str(max_intensity) + " dir_ok=" + str(direction_ok))
-
-func _shadow_update_texture_uniform() -> void:
-	if not shadow_shader_material or not shadow_image_texture:
-		return
-	shadow_shader_material.set_shader_parameter("shadow_mask", shadow_image_texture)
-
-func _shadow_update_rendering_uniforms() -> void:
-	if not shadow_shader_material:
-		return
-	var sun_valid := sun_direction.length() > 0.001
-	var sun_here := tree_shadows_enabled and sun_valid and sun_direction.y > 0.001
-	shadow_shader_material.set_shader_parameter("shadow_enabled", sun_here)
 	shadow_shader_material.set_shader_parameter("shadow_color", tree_shadow_color)
 	shadow_shader_material.set_shader_parameter("shadow_opacity", tree_shadow_opacity)
 	shadow_shader_material.set_shader_parameter("mask_origin", world_origin)
 	shadow_shader_material.set_shader_parameter("mask_size", float(max(1, min(512, shadow_resolution))) * world_spacing)
-
-func _upscale_nearest(img: Image, target: int) -> Image:
-	var out := img.duplicate()
-	out.resize(target, target, Image.INTERPOLATE_NEAREST)
-	return out
-
-func _update_shadow_plane_bounds() -> void:
-	if not shadow_plane or not shadow_plane_mesh:
-		return
-	var side: int = max(1, min(512, shadow_resolution))
-	if world_spacing <= 0:
-		world_spacing = 0.25
-	var mask_world_size := float(side) * world_spacing
-	if mask_world_size <= 0:
-		return
-	shadow_plane_mesh.size = Vector2(mask_world_size, mask_world_size)
-	var mask_center := world_origin + Vector2(mask_world_size * 0.5, mask_world_size * 0.5)
-	shadow_plane.global_position = Vector3(mask_center.x, SHADOW_PLANE_Y_OFFSET, mask_center.y)
 
 func _process(_delta: float) -> void:
 	if not _initialized:
