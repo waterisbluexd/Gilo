@@ -242,8 +242,9 @@ func _update_billboard_mesh() -> void:
 	if not mesh:
 		mesh = PlaneMesh.new()
 		tree_billboard.mesh = mesh
-	var aspect := _get_texture_aspect()
-	mesh.size = Vector2(canopy_width, canopy_width / aspect)
+	# Billboard mesh is centered at its origin. Set height = tree_height so that
+	# when positioned at tree_position.y + tree_height * 0.5, the bottom sits at tree_position.y.
+	mesh.size = Vector2(canopy_width, tree_height)
 
 func _update_billboard_material() -> void:
 	if not tree_billboard:
@@ -403,39 +404,46 @@ func _compute_shadow_mask() -> Image:
 	var shadow_dir := Vector2(1.0, 0.0)
 	if sun_h > 0.001:
 		shadow_dir = -sun_xz.normalized()
+	var shadow_perp := Vector2(-shadow_dir.y, shadow_dir.x)
 
 	var mask := Image.create(side, side, false, Image.FORMAT_RGBA8)
 
 	for y in range(side):
 		for x in range(side):
-			var world_x: float = ox + float(x) * sp
-			var world_z: float = oz + float(y) * sp
+			# Pixel center convention
+			var world_x: float = ox + (float(x) + 0.5) * sp
+			var world_z: float = oz + (float(y) + 0.5) * sp
 
 			var d_x: float = world_x - tree_position.x
 			var d_z: float = world_z - tree_position.z
 
 			# Project into shadow-aligned coordinates
-			var rx: float = d_x * sun_xz.x + d_z * sun_xz.y
-			var rz: float = -d_x * sun_xz.y + d_z * sun_xz.x
+			# shadow_dir points away from sun (from tree base to shadow tip)
+			var along: float = d_x * shadow_dir.x + d_z * shadow_dir.y
+			var perp: float = d_x * shadow_perp.x + d_z * shadow_perp.y
 
 			# Check if pixel is within shadow extent
-			if rx < 0.0 or rx > shadow_len:
+			if along < 0.0 or along > shadow_len:
 				mask.set_pixel(x, y, Color(0, 0, 0, 0))
 				continue
-			if abs(rz) > cw_world * 0.5:
+			if abs(perp) > cw_world * 0.5:
 				mask.set_pixel(x, y, Color(0, 0, 0, 0))
 				continue
 
-			# Map to tree texture UV
-			var u: float = rx / max(shadow_len, 0.0001)
-			var v: float = (rz + cw_world * 0.5) / max(cw_world, 0.0001)
+			# Map to tree texture UV:
+			# u = 0 at trunk base (shadow start), u = 1 at canopy top (shadow tip)
+			# v = 0 at left edge, v = 1 at right edge
+			var u: float = along / max(shadow_len, 0.0001)
+			var v: float = (perp + cw_world * 0.5) / max(cw_world, 0.0001)
 
 			u = clamp(u, 0.0, 1.0)
 			v = clamp(v, 0.0, 1.0)
 
-			# Sample tree texture alpha
-			var texel_x: int = int(u * (tex_w - 1))
-			var texel_y: int = int(v * (tex_h - 1))
+			# Sample tree texture alpha:
+			# texture u (horizontal) <- shadow width (perp)
+			# texture v (vertical, 0=top/canopy, 1=bottom/trunk) <- shadow length (along)
+			var texel_x: int = int(v * (tex_w - 1))
+			var texel_y: int = int((1.0 - u) * (tex_h - 1))  # invert: u=0(base)=trunk(bottom of texture)
 			var alpha: float = tree_img.get_pixel(texel_x, texel_y).a
 
 			var shadow_val: float = 0.0

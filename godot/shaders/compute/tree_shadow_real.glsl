@@ -89,7 +89,7 @@ void main() {
 	}
 
 	// Map to tree texture UV:
-	// u = 0 at tree base, u = 1 at shadow tip (along shadow direction)
+	// u = 0 at tree base (shadow start), u = 1 at shadow tip (along shadow direction)
 	// v = 0 at one tree edge, v = 1 at other tree edge (perpendicular)
 	float u = along / max(shadow_len, 0.0001);
 	float v = (perp + cw_world * 0.5) / max(cw_world, 0.0001);
@@ -98,8 +98,10 @@ void main() {
 	u = clamp(u, 0.0, 1.0);
 	v = clamp(v, 0.0, 1.0);
 
-	// Sample tree texture alpha.
-	vec4 tex = texture(tree_tex, vec2(u, v));
+	// Sample tree texture alpha:
+	// texture u (horizontal) <- shadow width (perp)
+	// texture v (vertical, 0=top/canopy, 1=bottom/trunk) <- shadow length (along)
+	vec4 tex = texture(tree_tex, vec2(v, 1.0 - u));
 	float alpha = tex.a;
 
 	// Alpha threshold matches the tree billboard shader (0.5).
