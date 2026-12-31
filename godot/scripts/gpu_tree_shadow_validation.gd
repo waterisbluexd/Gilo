@@ -402,12 +402,12 @@ func _update_shadow_plane_bounds() -> void:
 	shadow_plane.global_position = Vector3(mask_center.x, SHADOW_PLANE_Y_OFFSET, mask_center.y)
 
 func _shadow_update_texture_uniform() -> void:
-	if not shadow_shader_material:
+	if not shadow_shader_material or not shadow_image_texture:
 		return
-	if use_gpu and shadow_baker and shadow_baker.shadow_mask_tex_rid.is_valid():
-		shadow_shader_material.set_shader_parameter("shadow_mask", shadow_baker.shadow_mask_tex_rid)
-	elif shadow_image_texture:
-		shadow_shader_material.set_shader_parameter("shadow_mask", shadow_image_texture)
+	# Always use shadow_image_texture (created from GPU readback via ImageTexture.create_from_image),
+	# which is compatible with the main renderer. shadow_baker.shadow_mask_tex_rid is from a local
+	# RenderingDevice and cannot be used by the main ShaderMaterial.
+	shadow_shader_material.set_shader_parameter("shadow_mask", shadow_image_texture)
 
 func _shadow_update_rendering_uniforms() -> void:
 	if not shadow_shader_material:
