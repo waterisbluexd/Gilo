@@ -29,6 +29,9 @@ var _shadow_image: Image
 var preview_rect: TextureRect
 var status_label: Label
 
+# Read-only diagnostic snapshot from the last mask readback (validation only).
+@export var last_diagnostics: String = ""
+
 var _gpu_ok := false
 var _dirty := true
 var _initialized := false
@@ -232,10 +235,11 @@ func _pack_settings() -> PackedByteArray:
 	#   origin_x, origin_z, spacing, side, sun_x, sun_y, sun_z,
 	#   tree_height, shadow_length_scale, shadow_strength,
 	#   tree_x, tree_z, canopy_width, pad0, pad1, pad2
-	var side_scaled := int(clamp(shadow_resolution, 1, 512)) * PACK_SCALE
+	# Each float is scaled exactly once by _pack_float (x PACK_SCALE).
+	var side: int = clamp(shadow_resolution, 1, 512)
 	var strength: float = clamp(shadow_strength, 0.0, 1.0)
 	var values := [
-		world_origin.x, world_origin.y, world_spacing, float(side_scaled),
+		world_origin.x, world_origin.y, world_spacing, float(side),
 		sun_direction.x, sun_direction.y, sun_direction.z,
 		tree_height, shadow_length_scale, strength,
 		tree_position.x, tree_position.z, canopy_width,
@@ -252,16 +256,11 @@ func _pack_settings() -> PackedByteArray:
 
 func _upscale_nearest(img: Image, target: int) -> Image:
 	# Nearest-neighbor upscale so the mask stays crisp when magnified.
-	var src_w := img.get_width()
-	var src_h := img.get_height()
-	var out := Image.create(target, target, false, Image.FORMAT_RGBA8)
-	var sx := target / src_w
-	var sy := target / src_h
-	for y in range(target):
-		var sy_src := y / sy
-		for x in range(target):
-			var sx_src := x / sx
-			out.set_pixel(x, y, img.get_pixel(sx_src, sy_src))
+	# Uses Godot's built-in resizer (width, height, interpolator), which
+	# handles arbitrary target sizes safely (no division by zero,
+	# no out-of-bounds pixel access).
+	var out := img.duplicate()
+	out.resize(target, target, Image.INTERPOLATE_NEAREST)
 	return out
 
 func _regenerate_shadow() -> void:
@@ -333,13 +332,8 @@ func _regenerate_shadow() -> void:
 
 	# GPU readback (validation-only path, not for production).
 	_shadow_image = Image.create_from_data(side, side, false, Image.FORMAT_RGBA8, rendering_device.texture_get_data(shadow_texture, 0))
-	# Diagnostic: confirm the GPU produced a non-blank shadow silhouette.
-	var non_zero := 0
-	for y in range(side):
-		for x in range(side):
-			if _shadow_image.get_pixel(x, y).r > 0.01:
-				non_zero += 1
-	print("[ShadowValidation] Mask non-zero pixels: ", non_zero, " / ", side * side)
+	# Validation-only diagnostics on the readback mask.
+	_diagnose_mask(side)
 	# Upscale with nearest neighbor so the mask stays crisp at preview size.
 	var preview_image := _upscale_nearest(_shadow_image, SHADOW_PREVIEW_SIZE)
 	var tex := ImageTexture.create_from_image(preview_image)
@@ -348,6 +342,97 @@ func _regenerate_shadow() -> void:
 
 	print("[ShadowValidation] Shadow regenerated: res=", side, " tree=", tree_position, " sun=", sun_direction)
 	_update_status_label("Shadow generated: " + str(side) + "x" + str(side))
+
+func _diagnose_mask(side: int) -> void:
+	# Comprehensive validation-only diagnostics. Pixel count alone cannot
+	# verify position/direction; this also checks bbox, centroid and intensity.
+	var non_zero := 0
+	var max_intensity: float = 0.0
+	var min_x := side
+	var max_x := -1
+	var min_y := side
+	var max_y := -1
+	var sum_x: float = 0.0
+	var sum_y: float = 0.0
+
+	for y in range(side):
+		for x in range(side):
+			var v := _shadow_image.get_pixel(x, y).r
+			if v > 0.01:
+				non_zero += 1
+				max_intensity = max(max_intensity, v)
+				sum_x += float(x)
+				sum_y += float(y)
+				min_x = min(min_x, x)
+				max_x = max(max_x, x)
+				min_y = min(min_y, y)
+				max_y = max(max_y, y)
+
+	if non_zero == 0:
+		print("[ShadowValidation] Diagnostic: empty shadow mask (strength may be zero).")
+		last_diagnostics = "non_zero=0/" + str(side * side) + " max=0.0 dir_ok=false"
+		_update_status_label("Shadow: empty (strength=0)")
+		return
+
+	var cx: float = sum_x / float(non_zero)
+	var cy: float = sum_y / float(non_zero)
+	var bbox_w: float = float(max_x - min_x + 1)
+	var bbox_h: float = float(max_y - min_y + 1)
+
+	# Expected displacement: shadow center = tree base - sun_xz_n * shadow_len,
+	# expressed in pixels relative to texture origin (lower-left).
+	var sp: float = world_spacing
+	var ox: float = world_origin.x
+	var oz: float = world_origin.y
+	var sun_dir_raw := Vector3(sun_direction.x, sun_direction.y, sun_direction.z)
+	var sun_len: float = sun_dir_raw.length()
+	var sun_dir := sun_dir_raw
+	if sun_len > 0.001:
+		sun_dir = sun_dir_raw / sun_len
+	var sun_xz := Vector2(sun_dir.x, sun_dir.z)
+	var sun_h: float = sun_xz.length()
+	var sun_v: float = abs(sun_dir.y)
+	var tree_h: float = tree_height
+	var shadow_len: float = tree_h * (sun_h / max(sun_v, 0.001)) * shadow_length_scale
+	var cw_world: float = canopy_width
+	var max_len: float = max(cw_world, tree_h) * 4.0
+	shadow_len = clamp(shadow_len, 0.0, max_len)
+	var shadow_dir := Vector2(1.0, 0.0)
+	if sun_h > 0.001:
+		shadow_dir = -sun_xz.normalized()
+	var expected_center_x: float = (tree_position.x - ox + shadow_dir.x * (shadow_len * 0.5)) / sp
+	var expected_center_y: float = (tree_position.z - oz + shadow_dir.y * (shadow_len * 0.5)) / sp
+
+	var dx: float = cx - expected_center_x
+	var dy: float = cy - expected_center_y
+	var disp_err: float = sqrt(dx * dx + dy * dy)
+
+	var direction_ok: bool = true
+	if sun_h > 0.001 and non_zero > 4:
+		# Centroid should be displaced from tree base along -sun_xz.
+		var exp_dir := -sun_xz.normalized()
+		var obs_dir := Vector2(cx - (tree_position.x - ox) / sp, cy - (tree_position.z - oz) / sp)
+		if obs_dir.length() > 1.0:
+			obs_dir = obs_dir.normalized()
+			var dot: float = exp_dir.dot(obs_dir)
+			direction_ok = dot > 0.5  # allow discretization tolerance
+
+	print("[ShadowValidation] Diagnostic: non_zero=", non_zero, "/", side * side,
+		" max_intensity=", max_intensity,
+		" centroid=(", cx, ",", cy, ")",
+		" bbox=(", bbox_w, "x", bbox_h, ")",
+		" expected_center=(", expected_center_x, ",", expected_center_y, ")",
+		" centroid_err=", disp_err,
+		" direction_ok=", direction_ok)
+	var s := ""
+	s += "non_zero=" + str(non_zero) + "/" + str(side * side)
+	s += " max=" + str(max_intensity)
+	s += " centroid=(" + str(cx) + "," + str(cy) + ")"
+	s += " bbox=" + str(bbox_w) + "x" + str(bbox_h)
+	s += " exp=(" + str(expected_center_x) + "," + str(expected_center_y) + ")"
+	s += " err=" + str(disp_err) + " dir_ok=" + str(direction_ok)
+	last_diagnostics = s
+	_update_status_label("Shadow: " + str(non_zero) + " px, max=" + str(max_intensity) + " dir_ok=" + str(direction_ok))
 
 func _cleanup_dynamic_resources() -> void:
 	# Free the per-regeneration resources in dependency order.
@@ -391,3 +476,4 @@ func _notification(what: int) -> void:
 		if rendering_device:
 			rendering_device.free()
 			rendering_device = null
+
