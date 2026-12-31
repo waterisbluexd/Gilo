@@ -834,10 +834,16 @@ mod order_tests {
                 let min_s = variant.min_scale as f32;
                 let max_s = variant.max_scale as f32;
                 let scale = min_s + (max_s - min_s) * scale_roll as f32;
+                let canopy_width = match tree_type {
+                    0 => scale * 3.0,
+                    1 => scale * 2.0,
+                    _ => scale * 3.5,
+                };
                 trees.push(crate::terrain::generator::TreeInstance {
                     position: [world_x as f32, height, world_z as f32],
                     tree_type,
                     scale,
+                    canopy_width,
                 });
             }
         }
@@ -1021,10 +1027,16 @@ fn generate_trees_reference(
             let min_s = variant.min_scale as f32;
             let max_s = variant.max_scale as f32;
             let scale = min_s + (max_s - min_s) * scale_roll as f32;
+            let canopy_width = match tree_type {
+                0 => scale * 3.0,
+                1 => scale * 2.0,
+                _ => scale * 3.5,
+            };
             trees.push(TreeInstance {
                 position: [world_x as f32, height, world_z as f32],
                 tree_type,
                 scale,
+                canopy_width,
             });
         }
     }
