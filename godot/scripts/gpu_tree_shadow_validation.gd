@@ -16,12 +16,15 @@ extends Node3D
 @export_range(0.0, 1.0, 0.01) var tree_shadow_opacity: float = 0.45
 @export var shadow_bounds_debug: bool = false
 
+@export var tree_variant: int = 0
+
 var rendering_device: RenderingDevice
 var shadow_shader: RID
 var shadow_pipeline: RID
 var shadow_texture: RID
 var shadow_uniform_buffer: RID
 var shadow_set: RID
+var tree_texture_rd: RID
 var _shadow_image: Image
 
 var preview_rect: TextureRect
@@ -33,8 +36,7 @@ var shadow_shader_material: ShaderMaterial
 var _shadow_shader_resource
 var shadow_image_texture: ImageTexture
 
-var tree_marker: MeshInstance3D
-var sphere_mesh: SphereMesh
+var tree_billboard: MeshInstance3D
 var sun_light: DirectionalLight3D
 
 @export var last_diagnostics: String = ""
@@ -58,10 +60,18 @@ var _last_shadow_color: Color
 var _last_shadow_opacity: float
 var _last_bounds_debug: bool
 var _last_status_text: String = ""
+var _last_tree_variant: int
 
 const PACK_SCALE := 1000.0
 const SHADOW_PREVIEW_SIZE := 256
 const SHADOW_PLANE_Y_OFFSET := 0.01
+const ALPHA_SCISSOR_THRESHOLD := 0.5
+
+var _tree_textures: Array = [
+	"res://resources/textures/Plants_trees/Tree_type_1.png",
+	"res://resources/textures/Plants_trees/Tree_type_3.png",
+	"res://resources/textures/Plants_trees/Tree_type_2.png"
+]
 
 func _ready() -> void:
 	_build_scene()
@@ -90,9 +100,9 @@ func _init_gpu() -> void:
 	if not rendering_device:
 		print("ERROR: RenderingDevice not available (headless / no display).")
 		return
-	var shader_file := load("res://shaders/compute/tree_shadow_validation.glsl")
+	var shader_file := load("res://shaders/compute/tree_shadow_real.glsl")
 	if not shader_file:
-		print("ERROR: Could not load tree_shadow_validation.glsl")
+		print("ERROR: Could not load tree_shadow_real.glsl")
 		return
 	var spirv = shader_file.get_spirv()
 	if spirv.compile_error_compute != "":
@@ -112,7 +122,38 @@ func _init_gpu() -> void:
 		return
 	shadow_shader_material = ShaderMaterial.new()
 	shadow_shader_material.shader = _shadow_shader_resource
+	_load_tree_texture()
 	_gpu_ok = true
+
+func _load_tree_texture() -> void:
+	if tree_texture_rd.is_valid():
+		rendering_device.free_rid(tree_texture_rd)
+		tree_texture_rd = RID()
+
+	var tex_path: String = _tree_textures[0 if tree_variant < 0 else (_tree_textures.size() - 1 if tree_variant > _tree_textures.size() - 1 else tree_variant)]
+
+	var img: Image = Image.new()
+	img.load_from_file(tex_path)
+	if img.is_empty():
+		print("ERROR: Tree texture has no data: ", tex_path)
+		return
+
+	img.convert(Image.FORMAT_RGBA8)
+	var tex_w: int = img.get_width()
+	var tex_h: int = img.get_height()
+
+	var tex_format := RDTextureFormat.new()
+	tex_format.format = RenderingDevice.DATA_FORMAT_R8G8B8A8_UNORM
+	tex_format.width = tex_w
+	tex_format.height = tex_h
+	tex_format.usage_bits = RenderingDevice.TEXTURE_USAGE_CAN_COPY_FROM_BIT | RenderingDevice.TEXTURE_USAGE_CAN_UPDATE_BIT
+
+	tree_texture_rd = rendering_device.texture_create(tex_format, RDTextureView.new())
+	if not tree_texture_rd.is_valid():
+		print("ERROR: Failed to create tree texture RID")
+		return
+
+	rendering_device.texture_set_data(tree_texture_rd, img)
 
 func _build_scene() -> void:
 	var ground := MeshInstance3D.new()
@@ -147,16 +188,19 @@ func _build_scene() -> void:
 	sun_light.shadow_enabled = false
 	_update_sun_orientation()
 
-	tree_marker = MeshInstance3D.new()
-	tree_marker.name = "TreeMarker"
-	sphere_mesh = SphereMesh.new()
-	sphere_mesh.radius = max(canopy_width * 0.5, 0.5)
-	tree_marker.mesh = sphere_mesh
-	var tm := StandardMaterial3D.new()
-	tm.albedo_color = Color(0.1, 0.6, 0.1)
-	tree_marker.material_override = tm
-	add_child(tree_marker)
-	tree_marker.global_position = tree_position + Vector3(0.0, tree_height * 0.5, 0.0)
+	tree_billboard = MeshInstance3D.new()
+	tree_billboard.name = "TreeBillboard"
+	var billboard_mesh := PlaneMesh.new()
+	billboard_mesh.size = Vector2(canopy_width, canopy_width)
+	tree_billboard.mesh = billboard_mesh
+	var billboard_mat := ShaderMaterial.new()
+	billboard_mat.shader = load("res://shaders/tree_billboard.gdshader")
+	billboard_mat.set_shader_parameter("albedo_tex", load(_tree_textures[0 if tree_variant < 0 else (_tree_textures.size() - 1 if tree_variant > _tree_textures.size() - 1 else tree_variant)]))
+	billboard_mat.set_shader_parameter("alpha_scissor_threshold", ALPHA_SCISSOR_THRESHOLD)
+	billboard_mat.set_shader_parameter("color_overlay_enabled", false)
+	tree_billboard.material_override = billboard_mat
+	add_child(tree_billboard)
+	_update_marker()
 
 	shadow_plane = MeshInstance3D.new()
 	shadow_plane.name = "ShadowPlane"
@@ -206,7 +250,7 @@ func _update_status_label(text: String) -> void:
 	_last_status_text = text
 	if status_label:
 		if shadow_bounds_debug:
-			var side: int = clamp(shadow_resolution, 1, 512)
+			var side: int = max(1, min(512, shadow_resolution))
 			var mask_size := float(side) * world_spacing
 			status_label.text = text + " | bounds: (" + str(world_origin.x) + ", " + str(world_origin.y) + ") size=" + str(mask_size)
 		else:
@@ -225,10 +269,17 @@ func _update_sun_orientation() -> void:
 	sun_light.look_at(target, up)
 
 func _update_marker() -> void:
-	if not tree_marker or not sphere_mesh:
+	if not tree_billboard:
 		return
-	sphere_mesh.radius = max(canopy_width * 0.5, 0.5)
-	tree_marker.global_position = tree_position + Vector3(0.0, tree_height * 0.5, 0.0)
+	var tex_path: String = _tree_textures[0 if tree_variant < 0 else (_tree_textures.size() - 1 if tree_variant > _tree_textures.size() - 1 else tree_variant)]
+	var img: Image = Image.new()
+	img.load_from_file(tex_path)
+	if not img.is_empty():
+		var aspect := float(img.get_width()) / float(img.get_height())
+		var bb_mesh := tree_billboard.mesh
+		if bb_mesh:
+			bb_mesh.size = Vector2(canopy_width, canopy_width / aspect)
+	tree_billboard.global_position = tree_position + Vector3(0.0, tree_height * 0.5, 0.0)
 
 func _values_changed() -> bool:
 	if _last_tree_position != tree_position: return true
@@ -274,14 +325,24 @@ func _pack_float(value: float) -> PackedByteArray:
 	return ba
 
 func _pack_settings() -> PackedByteArray:
-	var side: int = clamp(shadow_resolution, 1, 512)
-	var strength: float = clamp(shadow_strength, 0.0, 1.0)
+	var side: int = max(1, min(512, shadow_resolution))
+	var strength: float = max(0.0, min(1.0, shadow_strength))
+	var tex_path: String = _tree_textures[0 if tree_variant < 0 else (_tree_textures.size() - 1 if tree_variant > _tree_textures.size() - 1 else tree_variant)]
+	var tex_resource = load(tex_path)
+	var tex_w: int = 64
+	var tex_h: int = 64
+	var img: Image = Image.new()
+	img.load_from_file(tex_path)
+	if not img.is_empty():
+		tex_w = img.get_width()
+		tex_h = img.get_height()
+
 	var values := [
 		world_origin.x, world_origin.y, world_spacing, float(side),
 		sun_direction.x, sun_direction.y, sun_direction.z,
 		tree_height, shadow_length_scale, strength,
 		tree_position.x, tree_position.z, canopy_width,
-		0.0, 0.0, 0.0
+		float(tex_w), float(tex_h), 0.0, 0.0
 	]
 	var ba := PackedByteArray()
 	for v in values:
@@ -300,7 +361,7 @@ func _upscale_nearest(img: Image, target: int) -> Image:
 func _update_shadow_plane_bounds() -> void:
 	if not shadow_plane or not shadow_plane_mesh:
 		return
-	var side: int = clamp(shadow_resolution, 1, 512)
+	var side: int = max(1, min(512, shadow_resolution))
 	if world_spacing <= 0:
 		world_spacing = 0.25
 	var mask_world_size := float(side) * world_spacing
@@ -324,7 +385,7 @@ func _shadow_update_rendering_uniforms() -> void:
 	shadow_shader_material.set_shader_parameter("shadow_color", tree_shadow_color)
 	shadow_shader_material.set_shader_parameter("shadow_opacity", tree_shadow_opacity)
 	shadow_shader_material.set_shader_parameter("mask_origin", world_origin)
-	shadow_shader_material.set_shader_parameter("mask_size", float(clamp(shadow_resolution, 1, 512)) * world_spacing)
+	shadow_shader_material.set_shader_parameter("mask_size", float(max(1, min(512, shadow_resolution))) * world_spacing)
 
 func _regenerate_shadow() -> void:
 	if not _gpu_ok:
@@ -336,7 +397,7 @@ func _regenerate_shadow() -> void:
 
 	_cleanup_dynamic_resources()
 
-	var side: int = clamp(shadow_resolution, 1, 512)
+	var side: int = max(1, min(512, shadow_resolution))
 
 	var tex_format := RDTextureFormat.new()
 	tex_format.format = RenderingDevice.DATA_FORMAT_R8G8B8A8_UNORM
@@ -349,6 +410,8 @@ func _regenerate_shadow() -> void:
 		print("ERROR: Failed to create shadow texture")
 		_update_status_label("Texture creation failed")
 		return
+
+	_load_tree_texture()
 
 	var ba := _pack_settings()
 	shadow_uniform_buffer = rendering_device.uniform_buffer_create(ba.size(), ba)
@@ -367,7 +430,12 @@ func _regenerate_shadow() -> void:
 	tu.binding = 2
 	tu.add_id(shadow_texture)
 
-	shadow_set = rendering_device.uniform_set_create([ub, tu], shadow_shader, 0)
+	var ttu := RDUniform.new()
+	ttu.uniform_type = RenderingDevice.UNIFORM_TYPE_TEXTURE
+	ttu.binding = 3
+	ttu.add_id(tree_texture_rd)
+
+	shadow_set = rendering_device.uniform_set_create([ub, tu, ttu], shadow_shader, 0)
 	if not shadow_set.is_valid():
 		print("ERROR: Failed to create uniform set")
 		_update_status_label("Uniform set creation failed")
@@ -488,6 +556,9 @@ func _cleanup_dynamic_resources() -> void:
 	if shadow_uniform_buffer.is_valid():
 		rendering_device.free_rid(shadow_uniform_buffer)
 		shadow_uniform_buffer = RID()
+	if tree_texture_rd.is_valid():
+		rendering_device.free_rid(tree_texture_rd)
+		tree_texture_rd = RID()
 
 func _cleanup_all_resources() -> void:
 	_cleanup_dynamic_resources()
@@ -504,7 +575,7 @@ func _process(_delta: float) -> void:
 	if not _initialized:
 		return
 	_update_preview()
-	if tree_marker and sphere_mesh:
+	if tree_billboard:
 		if _last_tree_position != tree_position or _last_tree_height != tree_height or _last_canopy_width != canopy_width:
 			_update_marker()
 	if sun_light:
@@ -513,6 +584,10 @@ func _process(_delta: float) -> void:
 	if _last_bounds_debug != shadow_bounds_debug:
 		_last_bounds_debug = shadow_bounds_debug
 		_update_status_label(_last_status_text)
+	if _last_tree_variant != tree_variant:
+		_last_tree_variant = tree_variant
+		_dirty = true
+		_shadow_dirty = true
 	var needs_regen := _gpu_ok and (_dirty or _values_changed())
 	if needs_regen:
 		_update_shadow_plane_bounds()
