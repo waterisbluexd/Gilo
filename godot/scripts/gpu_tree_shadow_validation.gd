@@ -248,11 +248,11 @@ func _update_billboard_material() -> void:
 	if _texture_cache.has(tex_path):
 		var tex_resource = _texture_cache[tex_path]
 		if tex_resource:
-			var mat = tree_billboard.get_surface_material(0)
+			var mat = tree_billboard.get_surface_override_material(0)
 			if not mat:
 				mat = ShaderMaterial.new()
 				mat.shader = load("res://shaders/tree_billboard.gdshader")
-				tree_billboard.set_surface_material(0, mat)
+				tree_billboard.set_surface_override_material(0, mat)
 			mat.set_shader_parameter("albedo_tex", tex_resource)
 			mat.set_shader_parameter("alpha_scissor_threshold", ALPHA_SCISSOR_THRESHOLD)
 			mat.set_shader_parameter("color_overlay_enabled", false)
@@ -515,6 +515,8 @@ func _process(_delta: float) -> void:
 	if _last_tree_variant != tree_variant:
 		_last_tree_variant = tree_variant
 		_load_tree_texture()
+		_dirty = true
+	if _values_changed():
 		_dirty = true
 	if _dirty:
 		_update_shadow_plane_bounds()
