@@ -56,7 +56,7 @@ var _last_spacing: float
 var _last_shadows_enabled: bool
 var _last_shadow_color: Color
 var _last_shadow_opacity: float
-var _last_preview_enabled: bool
+var _last_bounds_debug: bool
 
 const PACK_SCALE := 1000.0
 const SHADOW_PREVIEW_SIZE := 256
@@ -137,7 +137,7 @@ func _build_scene() -> void:
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 	camera.size = 32.0
 	camera.global_position = Vector3(8.0, 12.0, 8.0)
-	camera.look_at(Vector3.UP)
+	camera.look_at(Vector3.ZERO, Vector3.UP)
 	camera.set_current(true)
 
 	sun_light = DirectionalLight3D.new()
@@ -215,9 +215,10 @@ func _update_sun_orientation() -> void:
 		return
 	if sun_direction.length() < 0.001:
 		return
-	var target := tree_position - sun_direction.normalized()
+	var sun_dir := sun_direction.normalized()
+	var target := tree_position - sun_dir
 	var up := Vector3.UP
-	if abs(sun_direction.y) > 0.999:
+	if abs(sun_dir.y) > 0.999:
 		up = Vector3.FORWARD
 	sun_light.look_at(target, up)
 
@@ -471,8 +472,9 @@ func _diagnose_mask(side: int) -> void:
 	s += " err=" + str(disp_err) + " dir_ok=" + str(direction_ok)
 	last_diagnostics = s
 	_update_status_label("Shadow: " + str(non_zero) + " px, max=" + str(max_intensity) + " dir_ok=" + str(direction_ok))
-
 func _cleanup_dynamic_resources() -> void:
+	if not rendering_device:
+		return
 	if shadow_set.is_valid():
 		rendering_device.free_rid(shadow_set)
 		shadow_set = RID()
@@ -485,6 +487,8 @@ func _cleanup_dynamic_resources() -> void:
 
 func _cleanup_all_resources() -> void:
 	_cleanup_dynamic_resources()
+	if not rendering_device:
+		return
 	if shadow_pipeline.is_valid():
 		rendering_device.free_rid(shadow_pipeline)
 		shadow_pipeline = RID()
@@ -502,24 +506,25 @@ func _process(_delta: float) -> void:
 	if sun_light:
 		if _last_sun_direction != sun_direction:
 			_update_sun_orientation()
+	if _last_bounds_debug != shadow_bounds_debug:
+		_last_bounds_debug = shadow_bounds_debug
+		if status_label:
+			var current_text := status_label.text
+			_update_status_label(current_text)
+	var needs_regen := _gpu_ok and (_dirty or _values_changed())
+	if needs_regen:
+		_update_shadow_plane_bounds()
+		_regenerate_shadow()
+		_dirty = false
+		_remember_values()
 	if _shadow_dirty or _shadow_rendering_changed():
 		_shadow_update_rendering_uniforms()
 		_shadow_dirty = false
 		_remember_rendering_values()
-	if _gpu_ok and (_dirty or _values_changed()):
-		_update_shadow_plane_bounds()
-		_regenerate_shadow()
-		_shadow_update_rendering_uniforms()
-		_dirty = false
-		_remember_values()
 
 func _update_preview() -> void:
 	if preview_rect:
-		if _last_preview_enabled != preview_enabled:
-			preview_rect.visible = preview_enabled and _shadow_image != null
-			_last_preview_enabled = preview_enabled
-		else:
-			preview_rect.visible = preview_enabled and _shadow_image != null
+		preview_rect.visible = preview_enabled and _shadow_image != null
 
 func _notification(what: int) -> void:
 	if what == Node.NOTIFICATION_EXIT_TREE:
@@ -527,4 +532,3 @@ func _notification(what: int) -> void:
 		if rendering_device:
 			rendering_device.free()
 			rendering_device = null
-
