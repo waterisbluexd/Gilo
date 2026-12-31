@@ -57,6 +57,7 @@ var _last_shadows_enabled: bool
 var _last_shadow_color: Color
 var _last_shadow_opacity: float
 var _last_bounds_debug: bool
+var _last_status_text: String = ""
 
 const PACK_SCALE := 1000.0
 const SHADOW_PREVIEW_SIZE := 256
@@ -202,6 +203,7 @@ func _build_scene() -> void:
 	_update_status_label("Initializing...")
 
 func _update_status_label(text: String) -> void:
+	_last_status_text = text
 	if status_label:
 		if shadow_bounds_debug:
 			var side: int = clamp(shadow_resolution, 1, 512)
@@ -216,7 +218,7 @@ func _update_sun_orientation() -> void:
 	if sun_direction.length() < 0.001:
 		return
 	var sun_dir := sun_direction.normalized()
-	var target := tree_position - sun_dir
+	var target := sun_light.global_position - sun_dir
 	var up := Vector3.UP
 	if abs(sun_dir.y) > 0.999:
 		up = Vector3.FORWARD
@@ -316,7 +318,8 @@ func _shadow_update_texture_uniform() -> void:
 func _shadow_update_rendering_uniforms() -> void:
 	if not shadow_shader_material:
 		return
-	var sun_here := tree_shadows_enabled and sun_direction.y > 0.001
+	var sun_valid := sun_direction.length() > 0.001
+	var sun_here := tree_shadows_enabled and sun_valid and sun_direction.y > 0.001
 	shadow_shader_material.set_shader_parameter("shadow_enabled", sun_here)
 	shadow_shader_material.set_shader_parameter("shadow_color", tree_shadow_color)
 	shadow_shader_material.set_shader_parameter("shadow_opacity", tree_shadow_opacity)
@@ -472,6 +475,7 @@ func _diagnose_mask(side: int) -> void:
 	s += " err=" + str(disp_err) + " dir_ok=" + str(direction_ok)
 	last_diagnostics = s
 	_update_status_label("Shadow: " + str(non_zero) + " px, max=" + str(max_intensity) + " dir_ok=" + str(direction_ok))
+
 func _cleanup_dynamic_resources() -> void:
 	if not rendering_device:
 		return
@@ -508,9 +512,7 @@ func _process(_delta: float) -> void:
 			_update_sun_orientation()
 	if _last_bounds_debug != shadow_bounds_debug:
 		_last_bounds_debug = shadow_bounds_debug
-		if status_label:
-			var current_text := status_label.text
-			_update_status_label(current_text)
+		_update_status_label(_last_status_text)
 	var needs_regen := _gpu_ok and (_dirty or _values_changed())
 	if needs_regen:
 		_update_shadow_plane_bounds()
