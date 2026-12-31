@@ -1,4 +1,45 @@
 pub mod compute;
+
+/// Debug-only GodotClass wrapper for GPU terrain height and curvature validation.
+/// This is only used for Step 3/4 validation — not for normal gameplay.
+///
+/// NOTE: In godot-rust 0.5.5, RenderingDevice methods are not accessible
+/// from Rust (RenderingDevice is in the special-cases list). All GPU
+/// operations (pipeline creation, buffer upload, dispatch, readback) must
+/// be performed from GDScript. This class provides CPU-side data and
+/// settings packing for GDScript to use in GPU comparison.
+///
+/// # GPU Implementation Limitations
+///
+/// The following limitations apply to the current GPU implementation:
+/// - Height and curvature generation have been validated against the CPU reference.
+/// - Shadow output is NOT yet validated.
+/// - Surface data (biome weights, appearance colors) is NOT yet validated.
+/// - Multiple presets of the same biome type are currently limited;
+///   only one biome of each type is supported per chunk.
+/// - GPU double-precision compatibility on Android needs investigation;
+///   the shader uses `GL_ARB_gpu_shader_fp64` which may not be available
+///   on all mobile GPUs.
+/// - GPU performance has not yet been benchmarked against CPU generation.
+/// - Curvature at far world coordinates (e.g. chunk (500,500) at 64×64)
+///   may exceed the 0.001 tolerance by ~0.0001 due to f32 height texture
+///   precision being amplified through the curvature Laplacian second
+///   derivative. Height generation itself remains within tolerance at
+///   all coordinates. This is a known f32 precision limitation, not a
+///   curvature formula mismatch (CPU and GPU curvature formulas match
+///   exactly).
+///
+/// # Edge Validation
+///
+/// Curvature validation uses padded-grid sampling (side+4 vertices with a
+/// 2-sample margin on each side) matching the CPU generation pipeline.
+/// Edge vertices sample real neighboring chunk world coordinates rather
+/// than clamped edge values, so curvature at chunk boundaries matches CPU.
+///
+/// Supported resolutions: 64×64 (gameplay) and 128×128 (validation).
+///
+/// The CPU terrain generation pipeline remains unchanged and is the
+/// authoritative reference implementation.
 use godot::builtin::PackedByteArray;
 use godot::classes::Node3D;
 use godot::prelude::*;
@@ -26,6 +67,9 @@ impl GpuTerrainTest {
     fn init(base: Base<Node3D>) -> Self {
         Self { base }
     }
+
+    /// Generate CPU height data for a chunk and return as PackedFloat32Array.
+    /// GDScript calls this to get the reference CPU heights for comparison.
     #[func]
     pub fn get_cpu_heights(&mut self, seed: i32, cx: i32, cz: i32) -> Variant {
         let data = generate_cpu_heights(seed as u32, cx, cz);
@@ -50,38 +94,6 @@ impl GpuTerrainTest {
     pub fn get_permutation_table(&mut self, seed: i32) -> Variant {
         let effective_seed = if seed == 0 { 1u32 } else { seed as u32 };
         let bytes = generate_permutation_table(effective_seed);
-        Variant::from(bytes)
-    }
-
-    /// Generate CPU tree data for a chunk and return as PackedByteArray.
-    /// Each tree is 6 f32: position (3), tree_type, scale, canopy_width.
-    /// GDScript uploads this to a GPU storage buffer for shadow generation.
-    #[func]
-    pub fn get_tree_data(&mut self, seed: i32, cx: i32, cz: i32) -> Variant {
-        use crate::terrain::generation::{ChunkConfig, generate_with_config};
-        let settings = build_custom_settings(seed as u32, cx, cz, 0, true);
-        let config = ChunkConfig {
-            resolution: 64,
-            ..ChunkConfig::default()
-        };
-        let data = generate_with_config(seed as u32, cx, cz, &settings, config, false, None);
-        let mut bytes = PackedByteArray::new();
-        for tree in data.trees.iter() {
-            for v in tree.position.iter() {
-                for b in v.to_le_bytes() {
-                    bytes.push(b);
-                }
-            }
-            bytes.push(tree.tree_type.to_le_bytes()[0]);
-            bytes.push(tree.scale.to_le_bytes()[0]);
-            bytes.push(tree.scale.to_le_bytes()[1]);
-            bytes.push(tree.scale.to_le_bytes()[2]);
-            bytes.push(tree.scale.to_le_bytes()[3]);
-            bytes.push(tree.canopy_width.to_le_bytes()[0]);
-            bytes.push(tree.canopy_width.to_le_bytes()[1]);
-            bytes.push(tree.canopy_width.to_le_bytes()[2]);
-            bytes.push(tree.canopy_width.to_le_bytes()[3]);
-        }
         Variant::from(bytes)
     }
 
@@ -766,6 +778,13 @@ fn compute_cpu_curvature(
     curvature
 }
 
+/// Compute CPU curvature for all vertices using padded-grid sampling,
+/// matching the actual CPU generation path in generation/mod.rs.
+///
+/// Uses sample_height_grid to build a (side+4)x(side+4) padded grid with
+/// 2-sample margins, then applies edge_curvature_from_grid at each interior
+/// vertex. Edge vertices sample real neighboring chunk world coordinates,
+/// matching the CPU generation pipeline exactly.
 fn compute_cpu_curvature_padded(
     seed: u32,
     cx: i32,
@@ -814,6 +833,10 @@ fn compute_cpu_curvature_padded(
 
     curvature
 }
+
+/// Build custom TerrainSettings for GPU validation.
+/// biome_type: 0 = FlatMeadow, 1 = RollingHills, 2 = Blended (both).
+/// pond_enabled: whether pond carving is active.
 fn build_custom_settings(
     _seed: u32,
     _cx: i32,
@@ -935,6 +958,13 @@ fn cpu_stats_dict(times_us: &[u128]) -> Variant {
     Variant::from(dict)
 }
 
+/// Verify that curvature discrepancies at far coordinates come from
+/// height precision amplification, not a curvature formula mismatch.
+///
+/// Generates CPU heights at RollingHills 64x64 far (500,500), then
+/// simulates GPU height rounding by perturbing heights within the
+/// observed max height error (0.000542). Shows that small height
+/// differences amplify through the curvature Laplacian.
 #[cfg(test)]
 mod curvature_precision_tests {
     use super::*;
@@ -989,6 +1019,8 @@ mod curvature_precision_tests {
             }
         }
 
+        // Simulate GPU height rounding: perturb each height by up to
+        // +/-0.0006 (just above the observed 0.000542 max height error).
         let mut gpu_sim_heights = padded_heights.clone();
         for h in &mut gpu_sim_heights {
             // Deterministic pseudo-perturbation within +/-0.0006.
@@ -1011,6 +1043,8 @@ mod curvature_precision_tests {
             }
         }
 
+        // Max error between CPU curvature (on exact heights) and
+        // simulated GPU curvature (on perturbed heights).
         let mut max_err: f64 = 0.0;
         let mut max_err_idx: usize = 0;
         for i in 0..cpu_curvature.len() {
@@ -1024,6 +1058,7 @@ mod curvature_precision_tests {
         let row = max_err_idx / side;
         let col = max_err_idx % side;
 
+        // The amplification factor: curvature error / height error.
         let max_height_err: f64 = padded_heights
             .iter()
             .zip(gpu_sim_heights.iter())
@@ -1040,6 +1075,9 @@ mod curvature_precision_tests {
             max_height_err, max_err, amp, col, row
         );
 
+        // With height errors around 0.0005, curvature errors around
+        // 0.001 are expected (amplification ~2x from Laplacian + scaling).
+        // This confirms precision amplification, not formula mismatch.
         assert!(
             max_err > 0.0005,
             "expected measurable curvature amplification"

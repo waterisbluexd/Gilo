@@ -19,147 +19,111 @@ const PALETTES := [
 
 @export var terrain_mat: ShaderMaterial
 @export var prop_mats: Array[ShaderMaterial] = []
-@export var seed: int = 42
-@export var cx: int = 0
-@export var cz: int = 0
-@export var resolution: int = 64
-@export var shadow_strength: float = 0.5
-@export var max_shadow_len: float = 20.0
-@export var shadow_tex_res: int = 128
-@export var shadow_length_scale: float = 2.0
+@export var sun_light: DirectionalLight3D
+@export var windmill_blades: Node3D
+@export var pixel_seed := 217605
+@export var water_plane_size := 4096.0
 
-var rendering_device: RenderingDevice
-var shadow_shader: RID
-var shadow_pipeline: RID
-var shadow_buffer: RID
-var shadow_texture: RID
-var shadow_set: RID
-var settings_buffer: RID
+const WATER_SHADER := preload("res://shaders/water.gdshader")
 
-var _shadow_dirty := true
-var _last_seed: int = -1
-var _last_cx: int = -1
-var _last_cz: int = -1
-var _last_res: int = -1
+var water_plane: MeshInstance3D
+var water_material: ShaderMaterial
+var water_settings: Resource
+var water_camera: Camera3D
+var _water_level_synced := false
+var _last_water_level := 0.0
+
+var _last_sun_dir: Vector3
+var _last_sun_color: Color
+var _last_sun_energy: float
+var _last_biome_palette: PackedVector3Array
+var _last_biome_influence: PackedFloat32Array
 
 func _ready() -> void:
-	rendering_device = RenderingServer.create_local_rendering_device()
-	_init_shadow_shader()
-
-func _init_shadow_shader() -> void:
-	var shader_file := RDShaderFile.new()
-	shader_file = load("res://shaders/compute/tree_shadow.glsl")
-	if not shader_file:
-		print("ERROR: Could not load terrain shadow shader")
-		return
-
-	var spirv := shader_file.get_spirv()
-	if spirv.compile_error_compute != "":
-		print("ERROR: Shadow shader compile error: ", spirv.compile_error_compute)
-		return
-
-	shadow_shader = rendering_device.shader_create_from_spirv(spirv)
-	if not shadow_shader.is_valid():
-		print("ERROR: Failed to create shadow shader")
-		return
-
-	shadow_pipeline = rendering_device.compute_pipeline_create(shadow_shader)
-	if not shadow_pipeline.is_valid():
-		print("ERROR: Failed to create shadow pipeline")
-		return
-
-	shadow_buffer = rendering_device.storage_buffer_create(256 * 6 * 4, PackedByteArray())
-	if not shadow_buffer.is_valid():
-		print("ERROR: Failed to create shadow buffer")
-		return
-
-	settings_buffer = rendering_device.uniform_buffer_create(64, PackedByteArray())
-	if not settings_buffer.is_valid():
-		print("ERROR: Failed to create settings buffer")
-		return
-
-	var tex_format := RDTextureFormat.new()
-	tex_format.format = RenderingDevice.DATA_FORMAT_R32_SFLOAT
-	tex_format.width = shadow_tex_res
-	tex_format.height = shadow_tex_res
-	tex_format.usage_bits = RenderingDevice.TEXTURE_USAGE_STORAGE_BIT | RenderingDevice.TEXTURE_USAGE_CAN_COPY_FROM_BIT
-
-	shadow_texture = rendering_device.texture_create(tex_format, RDTextureView.new())
-	if not shadow_texture.is_valid():
-		print("ERROR: Failed to create shadow texture")
-		return
-
-	var tree_buf_uniform := make_uniform(RenderingDevice.UNIFORM_TYPE_STORAGE_BUFFER, 0, shadow_buffer)
-	var settings_uniform := make_uniform(RenderingDevice.UNIFORM_TYPE_UNIFORM_BUFFER, 1, settings_buffer)
-	var shadow_img := make_uniform(RenderingDevice.UNIFORM_TYPE_IMAGE, 2, shadow_texture)
-
-	shadow_set = rendering_device.uniform_set_create(
-		[tree_buf_uniform, settings_uniform, shadow_img], shadow_shader, 0
+	_init()
+	var img := Image.create(5, PALETTES.size(), false, Image.FORMAT_RGB8)
+	for y in PALETTES.size():
+		for x in 5:
+			img.set_pixel(x, y, Color(PALETTES[y][x]))
+	var tex := ImageTexture.create_from_image(img)
+	var off := Vector3(
+		fmod(pixel_seed * 0.137, 97.0),
+		fmod(pixel_seed * 0.291, 89.0),
+		fmod(pixel_seed * 0.373, 83.0)
 	)
-	if not shadow_set.is_valid():
-		print("ERROR: Failed to create shadow uniform set")
+	var chunk_manager := get_node_or_null("Meshes/GiloChunkManager")
+	if chunk_manager:
+		var chunk_terrain_mat := chunk_manager.get("terrain_material") as ShaderMaterial
+		if chunk_terrain_mat:
+			chunk_terrain_mat.set_shader_parameter("seed_off", off)
+		var config: Variant = chunk_manager.get("config")
+		if config:
+			water_settings = config.get("water_settings") as Resource
+	if terrain_mat:
+		terrain_mat.set_shader_parameter("seed_off", off)
+	for m in prop_mats:
+		if m:
+			m.set_shader_parameter("palette_tex", tex)
+			m.set_shader_parameter("seed_off", off)
+	_setup_water_plane()
+	_sync_sunlight()
+	_sync_biome_palette()
+
+func _process(delta: float) -> void:
+	if windmill_blades and not Engine.is_editor_hint():
+		windmill_blades.rotate_object_local(Vector3.BACK, delta * 0.9)
+	if not Engine.is_editor_hint():
+		_update_water_plane()
+	_sync_sunlight()
+	_sync_biome_palette()
+
+func _setup_water_plane() -> void:
+	if not target_viewport:
 		return
-
-	print("GPU shadow system initialized")
-
-func _sync_shadow_map(seed: i32, cx: i32, cz: i32, gpu_test: Object) -> void:
-	if not rendering_device or not shadow_pipeline:
+	water_camera = target_viewport.get_camera_3d()
+	if not water_camera:
 		return
+	var plane_mesh := PlaneMesh.new()
+	plane_mesh.size = Vector2.ONE * water_plane_size
+	water_plane = MeshInstance3D.new()
+	water_plane.name = "GeneratedWaterPlane"
+	water_plane.mesh = plane_mesh
+	water_plane.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	water_material = ShaderMaterial.new()
+	water_material.shader = WATER_SHADER
+	water_material.render_priority = 2
+	water_plane.material_override = water_material
+	target_viewport.add_child(water_plane)
+	_sync_water_settings()
+	_update_water_plane()
 
-	var tree_bytes := gpu_test.get_tree_data(seed, cx, cz)
-	if tree_bytes.size() == 0:
+func _sync_water_settings() -> void:
+	if not water_material or not water_plane:
 		return
+	var enabled := true
+	if water_settings:
+		enabled = bool(water_settings.get("enabled"))
+	if water_plane.visible != enabled:
+		water_plane.visible = enabled
+	var water_level := _water_value("water_level", 0.3)
+	if not _water_level_synced or not is_equal_approx(water_level, _last_water_level):
+		water_material.set_shader_parameter("water_level", water_level)
+		_last_water_level = water_level
+		_water_level_synced = true
 
-	shadow_buffer = rendering_device.storage_buffer_create(tree_bytes.size(), tree_bytes)
-	if not shadow_buffer.is_valid():
-		print("ERROR: Failed to create shadow buffer")
+func _water_value(property: StringName, fallback: float) -> float:
+	if not water_settings:
+		return fallback
+	return float(water_settings.get(property))
+
+func _sync_sunlight() -> void:
+	if not sun_light:
 		return
+	var dir: Vector3 = sun_light.global_transform.basis.z.normalized()
+	var color: Color = sun_light.light_color
+	var energy: float = sun_light.light_energy
 
-	var cx_f := float(cx)
-	var cz_f := float(cz)
-	var world_x := cx_f * 32.0
-	var world_z := cz_f * 32.0
-
-	var settings_bytes := PackedByteArray()
-
-	settings_bytes.append_array(_f32f_pack(world_x))      # origin.x
-	settings_bytes.append_array(_f32f_pack(world_z))      # origin.z
-	settings_bytes.append_array(_f32f_pack(float(shadow_tex_res)))  # shadow_side
-	settings_bytes.append_array(_f32f_pack(0.5))          # sun_elevation
-	settings_bytes.append_array(_f32f_pack(0.0))          # sun_dir.x
-	settings_bytes.append_array(_f32f_pack(1.0))          # sun_dir.y
-	settings_bytes.append_array(_f32f_pack(0.0))          # sun_dir.z
-	settings_bytes.append_array(_f32f_pack(shadow_strength))  # shadow_strength
-	settings_bytes.append_array(_f32f_pack(max_shadow_len)) # max_shadow_len
-
-	settings_buffer = rendering_device.uniform_buffer_create(settings_bytes.size(), settings_bytes)
-	if not settings_buffer.is_valid():
-		print("ERROR: Failed to create settings buffer")
-		return
-
-	var tree_buf_uniform := make_uniform(RenderingDevice.UNIFORM_TYPE_STORAGE_BUFFER, 0, shadow_buffer)
-	var settings_uniform := make_uniform(RenderingDevice.UNIFORM_TYPE_UNIFORM_BUFFER, 1, settings_buffer)
-	var shadow_img := make_uniform(RenderingDevice.UNIFORM_TYPE_IMAGE, 2, shadow_texture)
-
-	shadow_set = rendering_device.uniform_set_create(
-		[tree_buf_uniform, settings_uniform, shadow_img], shadow_shader, 0
-	)
-	if not shadow_set.is_valid():
-		print("ERROR: Failed to create shadow uniform set")
-		return
-
-	var groups_x := ceili(float(shadow_tex_res) / 8.0)
-	var groups_y := ceili(float(shadow_tex_res) / 8.0)
-
-	var list := rendering_device.compute_list_begin()
-	rendering_device.compute_list_bind_compute_pipeline(list, shadow_pipeline)
-	rendering_device.compute_list_bind_uniform_set(list, shadow_set, 0)
-	rendering_device.compute_list_dispatch(list, groups_x, groups_y, 1)
-	rendering_device.compute_list_end()
-	rendering_device.submit()
-	rendering_device.sync()
-
-func _apply_shadow_to_terrain() -> void:
+	# Find the actual terrain material (prefer chunk manager's)
 	var target_mat: ShaderMaterial = null
 	var chunk_manager := get_node_or_null("Meshes/GiloChunkManager")
 	if chunk_manager:
@@ -171,38 +135,122 @@ func _apply_shadow_to_terrain() -> void:
 	if not target_mat:
 		return
 
-	target_mat.set_shader_parameter("shadow_map", shadow_texture)
-	target_mat.set_shader_parameter("shadow_scale", 32.0)
-	target_mat.set_shader_parameter("shadow_origin", Vector2(cx * 32.0, cz * 32.0))
-	target_mat.set_shader_parameter("shadow_strength", shadow_strength)
+	# Cached change detection - only update when values change
+	if dir != _last_sun_dir:
+		target_mat.set_shader_parameter("sun_dir", dir)
+		_last_sun_dir = dir
+	if color != _last_sun_color:
+		target_mat.set_shader_parameter("sun_color", color)
+		_last_sun_color = color
+	if energy != _last_sun_energy:
+		target_mat.set_shader_parameter("sun_energy", energy)
+		_last_sun_energy = energy
 
-func _sync_shadow() -> void:
-	if not shadow_texture:
+func _sync_biome_palette() -> void:
+	if not terrain_mat:
 		return
-
+	var target_mat: ShaderMaterial = null
 	var chunk_manager := get_node_or_null("Meshes/GiloChunkManager")
-	if not chunk_manager:
+	if chunk_manager:
+		var chunk_mat := chunk_manager.get("terrain_material") as ShaderMaterial
+		if chunk_mat:
+			target_mat = chunk_mat
+	if not target_mat:
+		target_mat = terrain_mat
+	if not target_mat:
 		return
 
-	var gpu_test := get_node_or_null("GpuTerrainTest")
-	if not gpu_test:
+	# Build biome palette array from chunk config biomes in order
+	var config: Variant = get_chunk_config(chunk_manager)
+	if not config:
 		return
 
-	if _shadow_dirty:
-		_sync_shadow_map(seed, cx, cz, gpu_test)
-		_shadow_dirty = false
-		_apply_shadow_to_terrain()
+	var palettes := PackedVector3Array()
+	var influences := PackedFloat32Array()
 
-func make_uniform(type: RenderingDevice.UniformType, binding: int, id: RID) -> RDUniform:
-	var uniform := RDUniform.new()
-	uniform.uniform_type = type
-	uniform.binding = binding
-	uniform.add_id(id)
-	return uniform
+	# Default palette colors (matches Rust GrassPalette::default)
+	var default_palette := [
+		Color(0.427, 0.459, 0.192, 1),  # deep
+		Color(0.502, 0.561, 0.200, 1),  # shade
+		Color(0.565, 0.596, 0.137, 1),  # olive
+		Color(0.647, 0.639, 0.110, 1),  # base_tone
+		Color(0.745, 0.698, 0.188, 1),  # light
+		Color(0.827, 0.773, 0.267, 1),  # sun
+		Color(0.914, 0.890, 0.690, 1),  # flower
+	]
 
-func _f32f_pack(v: float) -> PackedByteArray:
-	var b := v.to_le_bytes()
-	var result := PackedByteArray()
-	for b_val in b:
-		result.push_back(b_val)
-	return result
+	for i in range(4):
+		if i < config.biomes.size():
+			var biome_resource: Variant = config.biomes[i]
+			var biome_settings: Variant = get_biome_settings(biome_resource)
+			if biome_settings:
+				var influence: float = float(biome_settings.get("color_influence"))
+				var deep_color: Variant = biome_settings.get("deep_color")
+				var shade_color: Variant = biome_settings.get("shade_color")
+				var olive_color: Variant = biome_settings.get("olive_color")
+				var base_tone_color: Variant = biome_settings.get("base_tone_color")
+				var light_color: Variant = biome_settings.get("light_color")
+				var sun_color: Variant = biome_settings.get("sun_color")
+				var flower_color: Variant = biome_settings.get("flower_color")
+				palettes.push_back(Vector3(deep_color.r, deep_color.g, deep_color.b))
+				palettes.push_back(Vector3(shade_color.r, shade_color.g, shade_color.b))
+				palettes.push_back(Vector3(olive_color.r, olive_color.g, olive_color.b))
+				palettes.push_back(Vector3(base_tone_color.r, base_tone_color.g, base_tone_color.b))
+				palettes.push_back(Vector3(light_color.r, light_color.g, light_color.b))
+				palettes.push_back(Vector3(sun_color.r, sun_color.g, sun_color.b))
+				palettes.push_back(Vector3(flower_color.r, flower_color.g, flower_color.b))
+				influences.push_back(influence)
+			else:
+				for c in default_palette:
+					palettes.push_back(Vector3(c.r, c.g, c.b))
+				influences.push_back(0.0)
+		else:
+			for c in default_palette:
+				palettes.push_back(Vector3(c.r, c.g, c.b))
+				influences.push_back(0.0)
+
+	# Cached change detection
+	if palettes != _last_biome_palette:
+		target_mat.set_shader_parameter("biome_palette", palettes)
+		_last_biome_palette = palettes
+	if influences != _last_biome_influence:
+		target_mat.set_shader_parameter("biome_influence", influences)
+		_last_biome_influence = influences
+
+func get_chunk_config(manager: Node) -> Variant:
+	if not manager:
+		return null
+	var config: Variant = manager.get("config")
+	return config
+
+func get_biome_settings(biome_resource: Variant) -> Variant:
+	if not biome_resource:
+		return null
+	var biome_settings: Variant = biome_resource.get("biome_settings")
+	if biome_settings:
+		return biome_settings
+	return null
+
+func _update_water_plane() -> void:
+	if not water_plane or not water_camera:
+		return
+	_sync_water_settings()
+	var snapped_x: float = roundf(water_camera.global_position.x / 8.0) * 8.0
+	var snapped_z: float = roundf(water_camera.global_position.z / 8.0) * 8.0
+	water_plane.global_rotation = Vector3.ZERO
+	water_plane.global_position = Vector3(
+		snapped_x,
+		_water_value("water_level", 0.3),
+		snapped_z
+	)
+
+func _init() -> void:
+	RenderingServer.set_debug_generate_wireframes(true)
+
+@export var target_viewport: SubViewport
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_P:
+		var vp: Viewport = target_viewport if target_viewport else get_viewport()
+		vp.debug_draw = (vp.debug_draw + 1) % 5
+		print("Debug draw mode: ", vp.debug_draw)

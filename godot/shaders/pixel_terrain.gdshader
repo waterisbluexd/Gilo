@@ -8,13 +8,8 @@ render_mode unshaded, cull_back, fog_disabled;
 #include "res://shaders/terrain/shade.gdshaderinc"
 #include "res://shaders/terrain/shadow.gdshaderinc"
 #include "res://shaders/terrain/sunlight.gdshaderinc"
-#include "res://shaders/terrain/terrain_shadow.gdshaderinc"
 
 uniform bool convert_srgb_to_linear = false;
-uniform sampler2D shadow_map : filter_nearest;
-uniform float shadow_scale = 1.0;
-uniform vec2 shadow_origin = vec2(0.0, 0.0);
-uniform float shadow_strength = 0.5;
 
 varying vec3 world_position;
 varying vec3 world_normal;
@@ -94,9 +89,10 @@ void fragment() {
 
     float light_level = 1.0;
 
-    // Terrain shadow (baked) and tree shadow (GPU-generated) are separate channels.
+    // Terrain shadow (baked) and tree shadow (baked) are separate channels.
     float terrain_shadow = baked_shadow(terrain_aux.x);
-    float tree_shadow = sample_shadow(world_position.xz);
+    float tree_shadow = baked_shadow(terrain_aux.y);
 
-    ALBEDO = base_color * light_level * terrain_shadow * tree_shadow;
+    ALBEDO = base_color * tree_shadow;
     ROUGHNESS = 1.0;
+}
