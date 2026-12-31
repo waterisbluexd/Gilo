@@ -27,9 +27,12 @@ var shadow_set: RID
 var _shadow_image: Image
 
 var preview_rect: TextureRect
-var preview_visible := true
+var status_label: Label
 
+var _gpu_ok := false
 var _dirty := true
+var _initialized := false
+
 var _last_tree_position: Vector3
 var _last_canopy_width: float
 var _last_tree_height: float
@@ -40,88 +43,156 @@ var _last_scale: float
 var _last_origin: Vector2
 var _last_spacing: float
 
-const PACK_SCALE = 1000.0
+const PACK_SCALE := 1000.0
+const SHADOW_PREVIEW_SIZE := 256
 
 func _ready() -> void:
+	print("[ShadowValidation] Starting GPU tree-shadow validation scene")
+	# Build the visible scene first so something always displays,
+	# even if GPU initialization fails.
+	_build_scene()
+	_init_gpu()
+	if _gpu_ok:
+		_regenerate_shadow()
+		_remember_values()
+		_dirty = false
+	_ready_finalize()
+	_initialized = true
+
+func _ready_finalize() -> void:
+	if not _gpu_ok:
+		print("[ShadowValidation] GPU unavailable; shadow preview disabled.")
+		_update_preview()
+
+func _init_gpu() -> void:
+	# 1. Create the local RenderingDevice.
 	rendering_device = RenderingServer.create_local_rendering_device()
 	if not rendering_device:
-		print("ERROR: RenderingDevice not available (headless / no display). GPU shadow validation cannot run.")
+		print("[ShadowValidation] ERROR: RenderingDevice not available (headless / no display).")
 		return
-	_init_shader()
-	_build_scene()
-	_regenerate_shadow()
+	print("[ShadowValidation] RenderingDevice created")
 
-func _init_shader() -> void:
+	# 2. Load the imported compute shader.
 	var shader_file := load("res://shaders/compute/tree_shadow_validation.glsl")
 	if not shader_file:
-		print("ERROR: Could not load tree_shadow_validation.glsl")
+		print("[ShadowValidation] ERROR: Could not load tree_shadow_validation.glsl")
 		return
+
+	# 3. Check shader compilation errors.
 	var spirv = shader_file.get_spirv()
 	if spirv.compile_error_compute != "":
-		print("ERROR: Shadow shader compile error: ", spirv.compile_error_compute)
+		print("[ShadowValidation] ERROR: Shadow shader compile error: ", spirv.compile_error_compute)
 		return
 
+	# 4. Create the shader RID.
 	shadow_shader = rendering_device.shader_create_from_spirv(spirv)
 	if not shadow_shader.is_valid():
-		print("ERROR: Failed to create shadow shader")
+		print("[ShadowValidation] ERROR: Failed to create shadow shader RID")
 		return
+	print("[ShadowValidation] Shadow shader RID created")
 
+	# 5. Create the compute pipeline.
 	shadow_pipeline = rendering_device.compute_pipeline_create(shadow_shader)
 	if not shadow_pipeline.is_valid():
-		print("ERROR: Failed to create shadow pipeline")
+		print("[ShadowValidation] ERROR: Failed to create shadow compute pipeline")
 		return
+	print("[ShadowValidation] Compute pipeline created")
 
-	print("GPU tree-shadow validation shader initialized")
+	_gpu_ok = true
+	print("[ShadowValidation] GPU initialization complete")
 
 func _build_scene() -> void:
-	# Ground plane
+	# Ground plane (always visible).
 	var ground := MeshInstance3D.new()
 	ground.name = "GroundPlane"
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(64.0, 64.0)
 	ground.mesh = plane
 	var gm := StandardMaterial3D.new()
-	gm.albedo_color = Color(0.2, 0.35, 0.2)
+	gm.albedo_color = Color(0.18, 0.32, 0.18)
 	ground.material_override = gm
 	add_child(ground)
 
-	# Sunlight reference
+	# Simple environment so the view is not an empty gray.
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color(0.10, 0.12, 0.16)
+	var we := WorldEnvironment.new()
+	we.environment = env
+	add_child(we)
+
+	# Camera: add to tree BEFORE look_at, make current, orthographic.
+	var camera := Camera3D.new()
+	camera.name = "ValidationCamera"
+	add_child(camera)
+	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	camera.size = 32.0
+	camera.global_position = Vector3(8.0, 12.0, 8.0)
+	camera.look_at(Vector3(0.0, 0.0, 0.0), Vector3.UP)
+	camera.set_current(true)
+
+	# Sunlight reference: add to tree BEFORE look_at, orient with sun_direction,
+	# disable Godot automatic shadows so they do not interfere with the GPU mask.
 	var sun := DirectionalLight3D.new()
 	sun.name = "SunLight"
-	sun.look_at(tree_position + sun_direction, Vector3.UP)
 	add_child(sun)
+	sun.shadow_enabled = false
+	# sun_direction points toward the sun; light looks opposite (toward scene).
+	sun.look_at(tree_position - sun_direction, Vector3.UP)
 
-	# Tree marker (canopy representation)
+	# Tree marker (canopy representation): position after add_child.
 	var tree_marker := MeshInstance3D.new()
 	tree_marker.name = "TreeMarker"
 	var sphere := SphereMesh.new()
-	sphere.radius = canopy_width * 0.5
+	sphere.radius = max(canopy_width * 0.5, 0.5)
 	tree_marker.mesh = sphere
-	tree_marker.global_position = tree_position + Vector3(0.0, tree_height * 0.5, 0.0)
-	var tm := StandardMaterial3D.new()
-	tm.albedo_color = Color(0.1, 0.5, 0.1)
-	tree_marker.material_override = tm
 	add_child(tree_marker)
+	var tm := StandardMaterial3D.new()
+	tm.albedo_color = Color(0.1, 0.6, 0.1)
+	tree_marker.material_override = tm
+	tree_marker.global_position = tree_position + Vector3(0.0, tree_height * 0.5, 0.0)
 
-	# Camera
-	var camera := Camera3D.new()
-	camera.name = "ValidationCamera"
-	camera.global_position = Vector3(12.0, 12.0, 12.0)
-	camera.look_at(Vector3(0.0, 0.0, 0.0))
-	add_child(camera)
-
-	# 2D preview layer
+	# 2D preview layer (stays on top of the 3D scene).
 	var layer := CanvasLayer.new()
 	layer.name = "PreviewLayer"
+	add_child(layer)
+
 	var rect := TextureRect.new()
 	rect.name = "ShadowPreview"
 	rect.stretch_mode = TextureRect.STRETCH_SCALE
-	rect.min_size = Vector2(256, 256)
-	rect.custom_minimum_size = Vector2(256, 256)
+	rect.custom_minimum_size = Vector2(SHADOW_PREVIEW_SIZE, SHADOW_PREVIEW_SIZE)
+	rect.size = Vector2(SHADOW_PREVIEW_SIZE, SHADOW_PREVIEW_SIZE)
+	rect.anchor_left = 0.0
+	rect.anchor_top = 0.0
+	rect.anchor_right = 0.0
+	rect.anchor_bottom = 0.0
+	rect.offset_left = 16.0
+	rect.offset_top = 16.0
+	rect.offset_right = 16.0 + SHADOW_PREVIEW_SIZE
+	rect.offset_bottom = 16.0 + SHADOW_PREVIEW_SIZE
 	layer.add_child(rect)
-	add_child(layer)
 	preview_rect = rect
 	preview_rect.visible = preview_enabled
+
+	# Status label.
+	var label := Label.new()
+	label.name = "StatusLabel"
+	label.custom_minimum_size = Vector2(300, 24)
+	label.anchor_left = 0.0
+	label.anchor_top = 0.0
+	label.anchor_right = 0.0
+	label.anchor_bottom = 0.0
+	label.offset_left = 16.0
+	label.offset_top = 16.0 + SHADOW_PREVIEW_SIZE + 8.0
+	label.offset_right = 16.0 + 300.0
+	label.offset_bottom = 16.0 + SHADOW_PREVIEW_SIZE + 8.0 + 24.0
+	layer.add_child(label)
+	status_label = label
+	_update_status_label("Initializing...")
+
+func _update_status_label(text: String) -> void:
+	if status_label:
+		status_label.text = text
 
 func _values_changed() -> bool:
 	if _last_tree_position != tree_position: return true
@@ -157,10 +228,16 @@ func _pack_float(value: float) -> PackedByteArray:
 
 func _pack_settings() -> PackedByteArray:
 	# Build settings as contiguous 4-byte scaled ints (std140: 4-byte aligned).
+	# Order MUST match the GLSL uniform block exactly:
+	#   origin_x, origin_z, spacing, side, sun_x, sun_y, sun_z,
+	#   tree_height, shadow_length_scale, shadow_strength,
+	#   tree_x, tree_z, canopy_width, pad0, pad1, pad2
+	var side_scaled := int(clamp(shadow_resolution, 1, 512)) * PACK_SCALE
+	var strength: float = clamp(shadow_strength, 0.0, 1.0)
 	var values := [
-		world_origin.x, world_origin.y, world_spacing, float(shadow_resolution),
+		world_origin.x, world_origin.y, world_spacing, float(side_scaled),
 		sun_direction.x, sun_direction.y, sun_direction.z,
-		tree_height, shadow_length_scale, shadow_strength,
+		tree_height, shadow_length_scale, strength,
 		tree_position.x, tree_position.z, canopy_width,
 		0.0, 0.0, 0.0
 	]
@@ -173,12 +250,33 @@ func _pack_settings() -> PackedByteArray:
 		ba.push_back(bytes[3])
 	return ba
 
+func _upscale_nearest(img: Image, target: int) -> Image:
+	# Nearest-neighbor upscale so the mask stays crisp when magnified.
+	var src_w := img.get_width()
+	var src_h := img.get_height()
+	var out := Image.create(target, target, false, Image.FORMAT_RGBA8)
+	var sx := target / src_w
+	var sy := target / src_h
+	for y in range(target):
+		var sy_src := y / sy
+		for x in range(target):
+			var sx_src := x / sx
+			out.set_pixel(x, y, img.get_pixel(sx_src, sy_src))
+	return out
+
 func _regenerate_shadow() -> void:
-	if not rendering_device or not shadow_pipeline:
+	if not _gpu_ok:
+		_update_status_label("GPU unavailable")
 		return
-	_cleanup_resources()
+	if not rendering_device or not shadow_pipeline:
+		_update_status_label("GPU not ready")
+		return
+
+	_cleanup_dynamic_resources()
 
 	var side: int = clamp(shadow_resolution, 1, 512)
+
+	# 6. Create the output texture.
 	var tex_format := RDTextureFormat.new()
 	tex_format.format = RenderingDevice.DATA_FORMAT_R8G8B8A8_UNORM
 	tex_format.width = side
@@ -187,15 +285,21 @@ func _regenerate_shadow() -> void:
 
 	shadow_texture = rendering_device.texture_create(tex_format, RDTextureView.new())
 	if not shadow_texture.is_valid():
-		print("ERROR: Failed to create shadow texture")
+		print("[ShadowValidation] ERROR: Failed to create shadow texture")
+		_update_status_label("Texture creation failed")
 		return
+	print("[ShadowValidation] Shadow texture created:", side, "x", side)
 
+	# 7. Create the settings buffer.
 	var ba := _pack_settings()
 	shadow_uniform_buffer = rendering_device.uniform_buffer_create(ba.size(), ba)
 	if not shadow_uniform_buffer.is_valid():
-		print("ERROR: Failed to create uniform buffer")
+		print("[ShadowValidation] ERROR: Failed to create uniform buffer")
+		_update_status_label("Uniform buffer creation failed")
 		return
+	print("[ShadowValidation] Uniform buffer created:", ba.size(), "bytes")
 
+	# 8. Create the uniform set.
 	var ub := RDUniform.new()
 	ub.uniform_type = RenderingDevice.UNIFORM_TYPE_UNIFORM_BUFFER
 	ub.binding = 1
@@ -208,9 +312,12 @@ func _regenerate_shadow() -> void:
 
 	shadow_set = rendering_device.uniform_set_create([ub, tu], shadow_shader, 0)
 	if not shadow_set.is_valid():
-		print("ERROR: Failed to create uniform set")
+		print("[ShadowValidation] ERROR: Failed to create uniform set")
+		_update_status_label("Uniform set creation failed")
 		return
+	print("[ShadowValidation] Uniform set created")
 
+	# 9. Dispatch the compute shader.
 	var groups_x := ceili(float(side) / 8.0)
 	var groups_y := ceili(float(side) / 8.0)
 
@@ -219,34 +326,60 @@ func _regenerate_shadow() -> void:
 	rendering_device.compute_list_bind_uniform_set(list, shadow_set, 0)
 	rendering_device.compute_list_dispatch(list, groups_x, groups_y, 1)
 	rendering_device.compute_list_end()
+
+	# 10. Synchronize and read back the result for validation.
 	rendering_device.submit()
 	rendering_device.sync()
 
 	# GPU readback (validation-only path, not for production).
 	_shadow_image = Image.create_from_data(side, side, false, Image.FORMAT_RGBA8, rendering_device.texture_get_data(shadow_texture, 0))
-	var tex := ImageTexture.create_from_image(_shadow_image)
+	# Diagnostic: confirm the GPU produced a non-blank shadow silhouette.
+	var non_zero := 0
+	for y in range(side):
+		for x in range(side):
+			if _shadow_image.get_pixel(x, y).r > 0.01:
+				non_zero += 1
+	print("[ShadowValidation] Mask non-zero pixels: ", non_zero, " / ", side * side)
+	# Upscale with nearest neighbor so the mask stays crisp at preview size.
+	var preview_image := _upscale_nearest(_shadow_image, SHADOW_PREVIEW_SIZE)
+	var tex := ImageTexture.create_from_image(preview_image)
 	if preview_rect:
 		preview_rect.texture = tex
 
-	print("Shadow regenerated: res=", side, " tree=", tree_position, " sun=", sun_direction)
+	print("[ShadowValidation] Shadow regenerated: res=", side, " tree=", tree_position, " sun=", sun_direction)
+	_update_status_label("Shadow generated: " + str(side) + "x" + str(side))
 
-func _cleanup_resources() -> void:
-	var rids := [shadow_uniform_buffer, shadow_texture, shadow_set]
-	for rid in rids:
-		if rid.is_valid():
-			rendering_device.free_rid(rid)
-	shadow_uniform_buffer = RID()
-	shadow_texture = RID()
-	shadow_set = RID()
+func _cleanup_dynamic_resources() -> void:
+	# Free the per-regeneration resources in dependency order.
+	# The shader and pipeline are created once in _init_gpu and freed on exit.
+	if shadow_set.is_valid():
+		rendering_device.free_rid(shadow_set)
+		shadow_set = RID()
+	if shadow_texture.is_valid():
+		rendering_device.free_rid(shadow_texture)
+		shadow_texture = RID()
+	if shadow_uniform_buffer.is_valid():
+		rendering_device.free_rid(shadow_uniform_buffer)
+		shadow_uniform_buffer = RID()
+
+func _cleanup_all_resources() -> void:
+	_cleanup_dynamic_resources()
+	if shadow_pipeline.is_valid():
+		rendering_device.free_rid(shadow_pipeline)
+		shadow_pipeline = RID()
+	if shadow_shader.is_valid():
+		rendering_device.free_rid(shadow_shader)
+		shadow_shader = RID()
 
 func _process(delta: float) -> void:
-	if not rendering_device:
+	if not _initialized:
 		return
-	if _dirty or _values_changed():
+	_update_preview()
+	# Regenerate only when relevant settings change; never every frame.
+	if _gpu_ok and (_dirty or _values_changed()):
 		_regenerate_shadow()
 		_dirty = false
 		_remember_values()
-	_update_preview()
 
 func _update_preview() -> void:
 	if preview_rect:
@@ -254,7 +387,7 @@ func _update_preview() -> void:
 
 func _notification(what: int) -> void:
 	if what == Node.NOTIFICATION_EXIT_TREE:
-		_cleanup_resources()
+		_cleanup_all_resources()
 		if rendering_device:
 			rendering_device.free()
 			rendering_device = null
