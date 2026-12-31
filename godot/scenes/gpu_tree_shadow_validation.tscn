@@ -4,6 +4,7 @@
 
 [node name="GpuTreeShadowValidation" type="Node3D" unique_id=819585882]
 script = ExtResource("1")
-sun_direction = Vector3(-1.425, 1.365, 1.84)
+sun_direction = Vector3(0.5, 1.115, 0.3)
 tree_shadow_color = Color(0, 0, 0, 1)
 tree_shadow_opacity = 1.0
+use_gpu = true

@@ -18,6 +18,10 @@ extends Node3D
 
 @export var tree_variant: int = 0
 
+@export var use_gpu: bool = false
+
+@export var run_parity_test: bool = false
+
 var preview_rect: TextureRect
 var status_label: Label
 
@@ -30,6 +34,10 @@ var _shadow_image: Image
 
 var tree_billboard: MeshInstance3D
 var sun_light: DirectionalLight3D
+
+# GPU compute baker
+var shadow_baker
+var _baker_initialized: bool = false
 
 @export var last_diagnostics: String = ""
 
@@ -75,7 +83,16 @@ func _ready() -> void:
 		_update_shadow_plane_bounds()
 		_load_tree_texture()
 		_update_billboard_material()
+		if use_gpu:
+			var baker_script = load("res://scripts/tree_shadow_baker.gd")
+			shadow_baker = baker_script.new()
+			if shadow_baker.init_gpu():
+				_baker_initialized = true
+			else:
+				shadow_baker = null
+				print("GPU not available, falling back to CPU")
 		_regenerate_shadow()
+		_shadow_update_rendering_uniforms()
 		_remember_values()
 		_remember_rendering_values()
 		_dirty = false
@@ -118,6 +135,7 @@ func _load_tree_texture() -> void:
 	img.decompress()
 	img.convert(Image.FORMAT_RGBA8)
 	_texture_images[tex_path] = img
+	_update_billboard_material()
 
 func _build_scene() -> void:
 	var ground := MeshInstance3D.new()
@@ -234,6 +252,32 @@ func _get_texture_aspect() -> float:
 			if not img.is_empty():
 				return float(img.get_width()) / float(img.get_height())
 	return 1.0
+
+func _compute_shadow_params() -> Dictionary:
+	# Shared sun projection for CPU and GPU backends.
+	# Returns: shadow_dir (away from sun), shadow_len, cw_world, sun_h, sun_v
+	var sun_dir_raw := Vector3(sun_direction.x, sun_direction.y, sun_direction.z)
+	var sun_len: float = sun_dir_raw.length()
+	var sun_dir := sun_dir_raw
+	if sun_len > 0.001:
+		sun_dir = sun_dir_raw / sun_len
+	var sun_xz := Vector2(sun_dir.x, sun_dir.z)
+	var sun_h: float = sun_xz.length()
+	var sun_v: float = abs(sun_dir.y)
+	var shadow_len: float = tree_height * (sun_h / max(sun_v, 0.001)) * shadow_length_scale
+	var max_len: float = max(canopy_width, tree_height) * 4.0
+	shadow_len = clamp(shadow_len, 0.0, max_len)
+	var shadow_dir := Vector2(1.0, 0.0)
+	if sun_h > 0.001:
+		shadow_dir = -sun_xz.normalized()
+	var result := {
+		"shadow_dir": shadow_dir,
+		"shadow_len": shadow_len,
+		"cw_world": canopy_width,
+		"sun_h": sun_h,
+		"sun_v": sun_v,
+	}
+	return result
 
 func _update_billboard_mesh() -> void:
 	if not tree_billboard:
@@ -358,9 +402,12 @@ func _update_shadow_plane_bounds() -> void:
 	shadow_plane.global_position = Vector3(mask_center.x, SHADOW_PLANE_Y_OFFSET, mask_center.y)
 
 func _shadow_update_texture_uniform() -> void:
-	if not shadow_shader_material or not shadow_image_texture:
+	if not shadow_shader_material:
 		return
-	shadow_shader_material.set_shader_parameter("shadow_mask", shadow_image_texture)
+	if use_gpu and shadow_baker and shadow_baker.shadow_mask_tex_rid.is_valid():
+		shadow_shader_material.set_shader_parameter("shadow_mask", shadow_baker.shadow_mask_tex_rid)
+	elif shadow_image_texture:
+		shadow_shader_material.set_shader_parameter("shadow_mask", shadow_image_texture)
 
 func _shadow_update_rendering_uniforms() -> void:
 	if not shadow_shader_material:
@@ -455,17 +502,47 @@ func _compute_shadow_mask() -> Image:
 	return mask
 
 func _regenerate_shadow() -> void:
-	var mask: Image = _compute_shadow_mask()
-	_shadow_image = mask
+	if use_gpu and shadow_baker and shadow_baker.gpu_available:
+		_regenerate_shadow_gpu()
+	else:
+		var mask: Image = _compute_shadow_mask()
+		_shadow_image = mask
+		shadow_image_texture = ImageTexture.create_from_image(_shadow_image)
+		_shadow_update_texture_uniform()
+		var preview_image := _upscale_nearest(_shadow_image, SHADOW_PREVIEW_SIZE)
+		var preview_tex := ImageTexture.create_from_image(preview_image)
+		if preview_rect:
+			preview_rect.texture = preview_tex
+		_update_status_label("Shadow generated: " + str(_shadow_image.get_width()) + "x" + str(_shadow_image.get_height()))
 
+func _regenerate_shadow_gpu() -> void:
+	if not shadow_baker or not shadow_baker.gpu_available:
+		return
+	var side: int = max(1, min(512, shadow_resolution))
+	shadow_baker.update_resolution(side)
+	var params := _compute_shadow_params()
+	var shadow_dir: Vector2 = params["shadow_dir"]
+	var shadow_len: float = params["shadow_len"]
+	var cw_world: float = params["cw_world"]
+	var tree_data := PackedFloat32Array()
+	tree_data.push_back(tree_position.x)
+	tree_data.push_back(tree_position.z)
+	tree_data.push_back(shadow_dir.x)
+	tree_data.push_back(shadow_dir.y)
+	tree_data.push_back(shadow_len)
+	tree_data.push_back(canopy_width)
+	tree_data.push_back(float(tree_variant))
+	tree_data.push_back(shadow_strength)
+	shadow_baker.update_settings(world_origin, world_spacing, shadow_strength, shadow_length_scale, tree_data)
+	shadow_baker.dispatch()
+	var mask_img: Image = shadow_baker.readback_mask(side)
+	_shadow_image = mask_img
 	shadow_image_texture = ImageTexture.create_from_image(_shadow_image)
 	_shadow_update_texture_uniform()
-
 	var preview_image := _upscale_nearest(_shadow_image, SHADOW_PREVIEW_SIZE)
 	var preview_tex := ImageTexture.create_from_image(preview_image)
 	if preview_rect:
 		preview_rect.texture = preview_tex
-
 	_update_status_label("Shadow generated: " + str(_shadow_image.get_width()) + "x" + str(_shadow_image.get_height()))
 
 func _diagnose_mask() -> void:
@@ -548,15 +625,67 @@ func _diagnose_mask() -> void:
 	s += " err=" + str(disp_err) + " dir_ok=" + str(direction_ok)
 	last_diagnostics = s
 	_update_status_label("Shadow: " + str(non_zero) + " px, max=" + str(max_intensity) + " dir_ok=" + str(direction_ok))
-	shadow_shader_material.set_shader_parameter("shadow_color", tree_shadow_color)
-	shadow_shader_material.set_shader_parameter("shadow_opacity", tree_shadow_opacity)
-	shadow_shader_material.set_shader_parameter("mask_origin", world_origin)
-	shadow_shader_material.set_shader_parameter("mask_size", float(max(1, min(512, shadow_resolution))) * world_spacing)
+
+func _run_parity_test() -> void:
+	if not use_gpu or not shadow_baker or not shadow_baker.gpu_available:
+		print("Parity test requires GPU mode")
+		return
+	var sun_dirs := [
+		Vector3(0.5, 1.0, 0.3),
+		Vector3(-0.5, 1.0, 0.3),
+		Vector3(0.0, 1.0, 0.0),
+		Vector3(0.0, 5.0, 0.0),
+		Vector3(0.5, 0.2, 0.3),
+	]
+	var total_mismatches: int = 0
+	var total_tested: int = 0
+	for variant in range(3):
+		tree_variant = variant
+		_load_tree_texture()
+		for sun_dir in sun_dirs:
+			sun_direction = sun_dir
+			_values_changed()
+			_dirty = true
+			var cpu_mask: Image = _compute_shadow_mask()
+			shadow_baker.update_resolution(shadow_resolution)
+			var params := _compute_shadow_params()
+			var shadow_dir: Vector2 = params["shadow_dir"]
+			var shadow_len: float = params["shadow_len"]
+			var cw_world: float = params["cw_world"]
+			var tree_data := PackedFloat32Array()
+			tree_data.push_back(tree_position.x)
+			tree_data.push_back(tree_position.z)
+			tree_data.push_back(shadow_dir.x)
+			tree_data.push_back(shadow_dir.y)
+			tree_data.push_back(shadow_len)
+			tree_data.push_back(canopy_width)
+			tree_data.push_back(float(tree_variant))
+			tree_data.push_back(shadow_strength)
+			shadow_baker.update_settings(world_origin, world_spacing, shadow_strength, shadow_length_scale, tree_data)
+			shadow_baker.dispatch()
+			var gpu_mask: Image = shadow_baker.readback_mask(shadow_resolution)
+			var side: int = max(1, min(512, shadow_resolution))
+			var mismatches: int = 0
+			for y in range(side):
+				for x in range(side):
+					var c_cpu: Color = cpu_mask.get_pixel(x, y)
+					var c_gpu: Color = gpu_mask.get_pixel(x, y)
+					if abs(c_cpu.r - c_gpu.r) > 1.0 / 255.0:
+						mismatches += 1
+			total_mismatches += mismatches
+			total_tested += 1
+			if mismatches > 0:
+				print("Parity mismatch: variant=" + str(variant) + " sun=" + str(sun_dir) + " mismatches=" + str(mismatches))
+	print("Parity test complete: tested=" + str(total_tested) + " mismatches=" + str(total_mismatches))
 
 func _process(_delta: float) -> void:
 	if not _initialized:
 		return
 	_update_preview()
+	if run_parity_test and shadow_baker and shadow_baker.gpu_available:
+		_run_parity_test()
+		run_parity_test = false
+		return
 	if tree_billboard:
 		if _last_tree_position != tree_position or _last_tree_height != tree_height or _last_canopy_width != canopy_width or _last_tree_variant != tree_variant:
 			_update_marker()
