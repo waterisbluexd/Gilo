@@ -2,12 +2,13 @@
 
 importer="glsl"
 type="RDShaderFile"
-uid="uid://tree_shadow_real_glsl_v1"
-path="res://.godot/imported/tree_shadow_real.glsl-00000000000000000000000000000000.res"
+uid="uid://bagbj8gbnurjy"
+path="res://.godot/imported/tree_shadow_real.glsl-fe705e46486f3ec38b06f990865244cd.res"
 
 [deps]
 
 source_file="res://shaders/compute/tree_shadow_real.glsl"
-dest_files=["res://.godot/imported/tree_shadow_real.glsl-00000000000000000000000000000000.res"]
+dest_files=["res://.godot/imported/tree_shadow_real.glsl-fe705e46486f3ec38b06f990865244cd.res"]
 
 [params]
+
