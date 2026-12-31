@@ -18,6 +18,12 @@ extends Node3D
 @export var world_origin: Vector2 = Vector2(-16.0, -16.0)
 @export var world_spacing: float = 0.25
 
+# Shadow rendering controls.
+@export var tree_shadows_enabled: bool = true
+@export var tree_shadow_color: Color = Color(0.2, 0.25, 0.18)
+@export var tree_shadow_opacity: float = 0.45
+@export var shadow_bounds_debug: bool = false
+
 var rendering_device: RenderingDevice
 var shadow_shader: RID
 var shadow_pipeline: RID
@@ -29,12 +35,19 @@ var _shadow_image: Image
 var preview_rect: TextureRect
 var status_label: Label
 
+# Shadow rendering surface and material.
+var shadow_plane: MeshInstance3D
+var shadow_shader_material: ShaderMaterial
+var _shadow_shader_resource
+var shadow_image_texture: ImageTexture
+
 # Read-only diagnostic snapshot from the last mask readback (validation only).
 @export var last_diagnostics: String = ""
 
 var _gpu_ok := false
 var _dirty := true
 var _initialized := false
+var _shadow_dirty := true
 
 var _last_tree_position: Vector3
 var _last_canopy_width: float
@@ -45,9 +58,13 @@ var _last_strength: float
 var _last_scale: float
 var _last_origin: Vector2
 var _last_spacing: float
+var _last_shadows_enabled: bool
+var _last_shadow_color: Color
+var _last_shadow_opacity: float
 
 const PACK_SCALE := 1000.0
 const SHADOW_PREVIEW_SIZE := 256
+const SHADOW_PLANE_Y_OFFSET := 0.01
 
 func _ready() -> void:
 	print("[ShadowValidation] Starting GPU tree-shadow validation scene")
@@ -100,6 +117,20 @@ func _init_gpu() -> void:
 		print("[ShadowValidation] ERROR: Failed to create shadow compute pipeline")
 		return
 	print("[ShadowValidation] Compute pipeline created")
+
+	# 6. Load the spatial shadow rendering shader and build material.
+	_shadow_shader_resource = load("res://shaders/terrain/tree_shadow.gdshader")
+	if not _shadow_shader_resource:
+		print("[ShadowValidation] ERROR: Could not load tree_shadow.gdshader")
+		return
+	shadow_shader_material = ShaderMaterial.new()
+	shadow_shader_material.shader = _shadow_shader_resource
+	shadow_shader_material.set_shader_parameter("shadow_enabled", tree_shadows_enabled)
+	shadow_shader_material.set_shader_parameter("shadow_color", tree_shadow_color)
+	shadow_shader_material.set_shader_parameter("shadow_opacity", tree_shadow_opacity)
+	shadow_shader_material.set_shader_parameter("mask_origin", world_origin)
+	shadow_shader_material.set_shader_parameter("mask_size", float(shadow_resolution) * world_spacing)
+	print("[ShadowValidation] Shadow rendering material created")
 
 	_gpu_ok = true
 	print("[ShadowValidation] GPU initialization complete")
@@ -155,6 +186,26 @@ func _build_scene() -> void:
 	tree_marker.material_override = tm
 	tree_marker.global_position = tree_position + Vector3(0.0, tree_height * 0.5, 0.0)
 
+	# Ground-aligned shadow rendering surface (single shared plane, slightly above ground).
+	var mask_side: int = clamp(shadow_resolution, 1, 512)
+	var mask_world_size := float(mask_side) * world_spacing
+	var shadow_plane_mesh := PlaneMesh.new()
+	shadow_plane_mesh.size = Vector2(mask_world_size, mask_world_size)
+	shadow_plane = MeshInstance3D.new()
+	shadow_plane.name = "ShadowPlane"
+	shadow_plane.mesh = shadow_plane_mesh
+	add_child(shadow_plane)
+	# Disable shadow casting on the shadow surface so it does not interfere.
+	shadow_plane.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Center the plane over the mask bounds.
+	var mask_center := world_origin + Vector2(mask_world_size * 0.5, mask_world_size * 0.5)
+	shadow_plane.global_position = Vector3(mask_center.x, SHADOW_PLANE_Y_OFFSET, mask_center.y)
+
+	# Assign shadow material once the GPU path is ready; material is created in _init_gpu.
+	if shadow_shader_material:
+		shadow_plane.set_surface_material_override(0, shadow_shader_material)
+		_shadow_update_texture_uniform()
+
 	# 2D preview layer (stays on top of the 3D scene).
 	var layer := CanvasLayer.new()
 	layer.name = "PreviewLayer"
@@ -209,6 +260,12 @@ func _values_changed() -> bool:
 	if _last_spacing != world_spacing: return true
 	return false
 
+func _shadow_rendering_changed() -> bool:
+	if _last_shadows_enabled != tree_shadows_enabled: return true
+	if _last_shadow_color != tree_shadow_color: return true
+	if _last_shadow_opacity != tree_shadow_opacity: return true
+	return false
+
 func _remember_values() -> void:
 	_last_tree_position = tree_position
 	_last_canopy_width = canopy_width
@@ -219,6 +276,9 @@ func _remember_values() -> void:
 	_last_scale = shadow_length_scale
 	_last_origin = world_origin
 	_last_spacing = world_spacing
+	_last_shadows_enabled = tree_shadows_enabled
+	_last_shadow_color = tree_shadow_color
+	_last_shadow_opacity = tree_shadow_opacity
 
 func _pack_float(value: float) -> PackedByteArray:
 	var i := int(value * PACK_SCALE)
@@ -262,6 +322,26 @@ func _upscale_nearest(img: Image, target: int) -> Image:
 	var out := img.duplicate()
 	out.resize(target, target, Image.INTERPOLATE_NEAREST)
 	return out
+
+func _shadow_update_texture_uniform() -> void:
+	# Update the shadow mask texture uniform on the rendering material.
+	# This is a rendering-only update; no compute dispatch occurs here.
+	if not shadow_shader_material or not shadow_image_texture:
+		return
+	shadow_shader_material.set_shader_parameter("shadow_mask", shadow_image_texture)
+
+func _shadow_update_rendering_uniforms() -> void:
+	# Update color/opacity/enable on the rendering material only.
+	# No compute mask regeneration is needed for these changes.
+	if not shadow_shader_material:
+		return
+	# Below-horizon sunlight: hide the projected shadow.
+	var sun_here := tree_shadows_enabled and sun_direction.y > 0.001
+	shadow_shader_material.set_shader_parameter("shadow_enabled", sun_here)
+	shadow_shader_material.set_shader_parameter("shadow_color", tree_shadow_color)
+	shadow_shader_material.set_shader_parameter("shadow_opacity", tree_shadow_opacity)
+	shadow_shader_material.set_shader_parameter("mask_origin", world_origin)
+	shadow_shader_material.set_shader_parameter("mask_size", float(clamp(shadow_resolution, 1, 512)) * world_spacing)
 
 func _regenerate_shadow() -> void:
 	if not _gpu_ok:
@@ -334,11 +414,16 @@ func _regenerate_shadow() -> void:
 	_shadow_image = Image.create_from_data(side, side, false, Image.FORMAT_RGBA8, rendering_device.texture_get_data(shadow_texture, 0))
 	# Validation-only diagnostics on the readback mask.
 	_diagnose_mask(side)
-	# Upscale with nearest neighbor so the mask stays crisp at preview size.
+
+	# Upload the mask to a regular ImageTexture for the rendering material.
+	shadow_image_texture = ImageTexture.create_from_image(_shadow_image)
+	_shadow_update_texture_uniform()
+
+	# Upscale with nearest neighbor so the 2D preview stays crisp.
 	var preview_image := _upscale_nearest(_shadow_image, SHADOW_PREVIEW_SIZE)
-	var tex := ImageTexture.create_from_image(preview_image)
+	var preview_tex := ImageTexture.create_from_image(preview_image)
 	if preview_rect:
-		preview_rect.texture = tex
+		preview_rect.texture = preview_tex
 
 	print("[ShadowValidation] Shadow regenerated: res=", side, " tree=", tree_position, " sun=", sun_direction)
 	_update_status_label("Shadow generated: " + str(side) + "x" + str(side))
@@ -435,7 +520,6 @@ func _diagnose_mask(side: int) -> void:
 	_update_status_label("Shadow: " + str(non_zero) + " px, max=" + str(max_intensity) + " dir_ok=" + str(direction_ok))
 
 func _cleanup_dynamic_resources() -> void:
-	# Free the per-regeneration resources in dependency order.
 	# The shader and pipeline are created once in _init_gpu and freed on exit.
 	if shadow_set.is_valid():
 		rendering_device.free_rid(shadow_set)
@@ -460,6 +544,10 @@ func _process(delta: float) -> void:
 	if not _initialized:
 		return
 	_update_preview()
+	# Shadow rendering updates (color/opacity/enable) do not regenerate the mask.
+	if _shadow_dirty and shadow_shader_material:
+		_shadow_update_rendering_uniforms()
+		_shadow_dirty = false
 	# Regenerate only when relevant settings change; never every frame.
 	if _gpu_ok and (_dirty or _values_changed()):
 		_regenerate_shadow()
@@ -476,4 +564,3 @@ func _notification(what: int) -> void:
 		if rendering_device:
 			rendering_device.free()
 			rendering_device = null
-

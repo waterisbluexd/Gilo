@@ -4,3 +4,4 @@
 
 [node name="GpuTreeShadowValidation" type="Node3D" unique_id=819585882]
 script = ExtResource("1")
+sun_direction = Vector3(1.91, 1.965, 0.3)
