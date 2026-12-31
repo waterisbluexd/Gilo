@@ -21,7 +21,7 @@ extends Node3D
 # Shadow rendering controls.
 @export var tree_shadows_enabled: bool = true
 @export var tree_shadow_color: Color = Color(0.2, 0.25, 0.18)
-@export var tree_shadow_opacity: float = 0.45
+@export_range(0.0, 1.0, 0.01) var tree_shadow_opacity: float = 0.45
 @export var shadow_bounds_debug: bool = false
 
 var rendering_device: RenderingDevice
@@ -37,9 +37,15 @@ var status_label: Label
 
 # Shadow rendering surface and material.
 var shadow_plane: MeshInstance3D
+var shadow_plane_mesh: PlaneMesh
 var shadow_shader_material: ShaderMaterial
 var _shadow_shader_resource
 var shadow_image_texture: ImageTexture
+
+# Canopy marker and sun light references.
+var tree_marker: MeshInstance3D
+var sphere_mesh: SphereMesh
+var sun_light: DirectionalLight3D
 
 # Read-only diagnostic snapshot from the last mask readback (validation only).
 @export var last_diagnostics: String = ""
@@ -68,14 +74,21 @@ const SHADOW_PLANE_Y_OFFSET := 0.01
 
 func _ready() -> void:
 	print("[ShadowValidation] Starting GPU tree-shadow validation scene")
-	# Build the visible scene first so something always displays,
-	# even if GPU initialization fails.
 	_build_scene()
 	_init_gpu()
 	if _gpu_ok:
+		shadow_plane.set_surface_override_material(0, shadow_shader_material)
+		_update_shadow_plane_bounds()
 		_regenerate_shadow()
+		_shadow_update_texture_uniform()
+		_shadow_update_rendering_uniforms()
 		_remember_values()
+		_remember_rendering_values()
 		_dirty = false
+		_shadow_dirty = false
+	else:
+		shadow_plane.visible = false
+		print("[ShadowValidation] GPU unavailable; shadow plane hidden.")
 	_ready_finalize()
 	_initialized = true
 
@@ -125,11 +138,6 @@ func _init_gpu() -> void:
 		return
 	shadow_shader_material = ShaderMaterial.new()
 	shadow_shader_material.shader = _shadow_shader_resource
-	shadow_shader_material.set_shader_parameter("shadow_enabled", tree_shadows_enabled)
-	shadow_shader_material.set_shader_parameter("shadow_color", tree_shadow_color)
-	shadow_shader_material.set_shader_parameter("shadow_opacity", tree_shadow_opacity)
-	shadow_shader_material.set_shader_parameter("mask_origin", world_origin)
-	shadow_shader_material.set_shader_parameter("mask_size", float(shadow_resolution) * world_spacing)
 	print("[ShadowValidation] Shadow rendering material created")
 
 	_gpu_ok = true
@@ -167,44 +175,34 @@ func _build_scene() -> void:
 
 	# Sunlight reference: add to tree BEFORE look_at, orient with sun_direction,
 	# disable Godot automatic shadows so they do not interfere with the GPU mask.
-	var sun := DirectionalLight3D.new()
-	sun.name = "SunLight"
-	add_child(sun)
-	sun.shadow_enabled = false
+	sun_light = DirectionalLight3D.new()
+	sun_light.name = "SunLight"
+	add_child(sun_light)
+	sun_light.shadow_enabled = false
 	# sun_direction points toward the sun; light looks opposite (toward scene).
-	sun.look_at(tree_position - sun_direction, Vector3.UP)
+	sun_light.look_at(tree_position - sun_direction, Vector3.UP)
 
 	# Tree marker (canopy representation): position after add_child.
-	var tree_marker := MeshInstance3D.new()
+	tree_marker = MeshInstance3D.new()
 	tree_marker.name = "TreeMarker"
-	var sphere := SphereMesh.new()
-	sphere.radius = max(canopy_width * 0.5, 0.5)
-	tree_marker.mesh = sphere
-	add_child(tree_marker)
+	sphere_mesh = SphereMesh.new()
+	sphere_mesh.radius = max(canopy_width * 0.5, 0.5)
+	tree_marker.mesh = sphere_mesh
 	var tm := StandardMaterial3D.new()
 	tm.albedo_color = Color(0.1, 0.6, 0.1)
 	tree_marker.material_override = tm
+	add_child(tree_marker)
 	tree_marker.global_position = tree_position + Vector3(0.0, tree_height * 0.5, 0.0)
 
 	# Ground-aligned shadow rendering surface (single shared plane, slightly above ground).
-	var mask_side: int = clamp(shadow_resolution, 1, 512)
-	var mask_world_size := float(mask_side) * world_spacing
-	var shadow_plane_mesh := PlaneMesh.new()
-	shadow_plane_mesh.size = Vector2(mask_world_size, mask_world_size)
 	shadow_plane = MeshInstance3D.new()
 	shadow_plane.name = "ShadowPlane"
+	shadow_plane_mesh = PlaneMesh.new()
+	shadow_plane_mesh.size = Vector2(32.0, 32.0)
 	shadow_plane.mesh = shadow_plane_mesh
 	add_child(shadow_plane)
 	# Disable shadow casting on the shadow surface so it does not interfere.
 	shadow_plane.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	# Center the plane over the mask bounds.
-	var mask_center := world_origin + Vector2(mask_world_size * 0.5, mask_world_size * 0.5)
-	shadow_plane.global_position = Vector3(mask_center.x, SHADOW_PLANE_Y_OFFSET, mask_center.y)
-
-	# Assign shadow material once the GPU path is ready; material is created in _init_gpu.
-	if shadow_shader_material:
-		shadow_plane.set_surface_material_override(0, shadow_shader_material)
-		_shadow_update_texture_uniform()
 
 	# 2D preview layer (stays on top of the 3D scene).
 	var layer := CanvasLayer.new()
@@ -246,7 +244,12 @@ func _build_scene() -> void:
 
 func _update_status_label(text: String) -> void:
 	if status_label:
-		status_label.text = text
+		if shadow_bounds_debug:
+			var side: int = clamp(shadow_resolution, 1, 512)
+			var mask_size := float(side) * world_spacing
+			status_label.text = text + " | bounds: (" + str(world_origin.x) + ", " + str(world_origin.y) + ") size=" + str(mask_size)
+		else:
+			status_label.text = text
 
 func _values_changed() -> bool:
 	if _last_tree_position != tree_position: return true
@@ -276,6 +279,8 @@ func _remember_values() -> void:
 	_last_scale = shadow_length_scale
 	_last_origin = world_origin
 	_last_spacing = world_spacing
+
+func _remember_rendering_values() -> void:
 	_last_shadows_enabled = tree_shadows_enabled
 	_last_shadow_color = tree_shadow_color
 	_last_shadow_opacity = tree_shadow_opacity
@@ -316,12 +321,23 @@ func _pack_settings() -> PackedByteArray:
 
 func _upscale_nearest(img: Image, target: int) -> Image:
 	# Nearest-neighbor upscale so the mask stays crisp when magnified.
-	# Uses Godot's built-in resizer (width, height, interpolator), which
-	# handles arbitrary target sizes safely (no division by zero,
-	# no out-of-bounds pixel access).
 	var out := img.duplicate()
 	out.resize(target, target, Image.INTERPOLATE_NEAREST)
 	return out
+
+func _update_shadow_plane_bounds() -> void:
+	# Synchronize the shadow plane mesh size and position with the mask bounds.
+	if not shadow_plane or not shadow_plane_mesh:
+		return
+	var side: int = clamp(shadow_resolution, 1, 512)
+	if world_spacing <= 0:
+		world_spacing = 0.25
+	var mask_world_size := float(side) * world_spacing
+	if mask_world_size <= 0:
+		return
+	shadow_plane_mesh.size = Vector2(mask_world_size, mask_world_size)
+	var mask_center := world_origin + Vector2(mask_world_size * 0.5, mask_world_size * 0.5)
+	shadow_plane.global_position = Vector3(mask_center.x, SHADOW_PLANE_Y_OFFSET, mask_center.y)
 
 func _shadow_update_texture_uniform() -> void:
 	# Update the shadow mask texture uniform on the rendering material.
@@ -494,13 +510,12 @@ func _diagnose_mask(side: int) -> void:
 
 	var direction_ok: bool = true
 	if sun_h > 0.001 and non_zero > 4:
-		# Centroid should be displaced from tree base along -sun_xz.
 		var exp_dir := -sun_xz.normalized()
 		var obs_dir := Vector2(cx - (tree_position.x - ox) / sp, cy - (tree_position.z - oz) / sp)
 		if obs_dir.length() > 1.0:
 			obs_dir = obs_dir.normalized()
 			var dot: float = exp_dir.dot(obs_dir)
-			direction_ok = dot > 0.5  # allow discretization tolerance
+			direction_ok = dot > 0.5
 
 	print("[ShadowValidation] Diagnostic: non_zero=", non_zero, "/", side * side,
 		" max_intensity=", max_intensity,
@@ -520,7 +535,6 @@ func _diagnose_mask(side: int) -> void:
 	_update_status_label("Shadow: " + str(non_zero) + " px, max=" + str(max_intensity) + " dir_ok=" + str(direction_ok))
 
 func _cleanup_dynamic_resources() -> void:
-	# The shader and pipeline are created once in _init_gpu and freed on exit.
 	if shadow_set.is_valid():
 		rendering_device.free_rid(shadow_set)
 		shadow_set = RID()
@@ -544,10 +558,18 @@ func _process(delta: float) -> void:
 	if not _initialized:
 		return
 	_update_preview()
+	# Update canopy marker position/size when tree properties change.
+	if tree_marker and sphere_mesh:
+		sphere_mesh.radius = max(canopy_width * 0.5, 0.5)
+		tree_marker.global_position = tree_position + Vector3(0.0, tree_height * 0.5, 0.0)
+	# Update sun light orientation.
+	if sun_light:
+		sun_light.look_at(tree_position - sun_direction, Vector3.UP)
 	# Shadow rendering updates (color/opacity/enable) do not regenerate the mask.
-	if _shadow_dirty and shadow_shader_material:
+	if _shadow_dirty or _shadow_rendering_changed():
 		_shadow_update_rendering_uniforms()
 		_shadow_dirty = false
+		_remember_rendering_values()
 	# Regenerate only when relevant settings change; never every frame.
 	if _gpu_ok and (_dirty or _values_changed()):
 		_regenerate_shadow()
@@ -564,3 +586,4 @@ func _notification(what: int) -> void:
 		if rendering_device:
 			rendering_device.free()
 			rendering_device = null
+
