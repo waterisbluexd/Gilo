@@ -1,6 +1,6 @@
 [gd_scene format=4 uid="uid://cj1vh7wwq5wsu"]
 
-[ext_resource type="Texture2D" path="res://resources/models/houses/hovels/Hovel_type_medium_4_T_Hovel_type_medium_4 Export_BC.png" id="1_hasr5"]
+[ext_resource type="Texture2D" path="res://assets/models/buildings/houses/Hovel_type_medium_4_T_Hovel_type_medium_4 Export_BC.png" id="1_hasr5"]
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_twcdh"]
 resource_name = "Hovel_type_medium_4 Export_Atlas"

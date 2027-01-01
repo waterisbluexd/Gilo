@@ -1,0 +1,75 @@
+[gd_resource type="GiloTreeSettings" format=3 uid="uid://6vr2tc6x1tsq"]
+
+[ext_resource type="Texture2D" uid="uid://cy0p6cdcaynle" path="res://assets/textures/trees/Tree_type_1.png" id="1_t1"]
+[ext_resource type="Texture2D" uid="uid://dxawlo7lgc14w" path="res://assets/textures/trees/Tree_type_2.png" id="2_t2"]
+[ext_resource type="Texture2D" uid="uid://i461n1ba7l6w" path="res://assets/textures/trees/Tree_type_3.png" id="3_t3"]
+[ext_resource type="Shader" uid="uid://cmvrfy6kargqx" path="res://trees/rendering/tree_billboard.gdshader" id="4_shader"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_oak"]
+render_priority = 0
+shader = ExtResource("4_shader")
+shader_parameter/albedo_tex = ExtResource("1_t1")
+shader_parameter/alpha_scissor_threshold = 0.5
+shader_parameter/color_overlay_enabled = true
+shader_parameter/albedo_color = Color(0.35503757, 0.4292809, 0.12746447, 1)
+shader_parameter/color_overlay_strength = 0.999999977648
+shader_parameter/tree_wind_enabled = true
+shader_parameter/tree_wind_strength = 0.050000002375
+shader_parameter/tree_wind_speed = 2.0
+shader_parameter/dithering_enabled = false
+shader_parameter/color_levels = 32.0
+shader_parameter/dither_strength = 0.0
+
+[sub_resource type="GiloTreeVariant" id="GiloTreeVariant_oak"]
+material = SubResource("ShaderMaterial_oak")
+min_scale = 1.4500000000000002
+max_scale = 1.63
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_pine"]
+render_priority = 0
+shader = ExtResource("4_shader")
+shader_parameter/albedo_tex = ExtResource("3_t3")
+shader_parameter/alpha_scissor_threshold = 0.5
+shader_parameter/color_overlay_enabled = true
+shader_parameter/albedo_color = Color(0.9379539, 0.69242746, 0.24188715, 1)
+shader_parameter/color_overlay_strength = 0.999999977648
+shader_parameter/tree_wind_enabled = true
+shader_parameter/tree_wind_strength = 0.050000002375
+shader_parameter/tree_wind_speed = 2.0
+shader_parameter/dithering_enabled = true
+shader_parameter/color_levels = 16.0
+shader_parameter/dither_strength = 0.5
+
+[sub_resource type="GiloTreeVariant" id="GiloTreeVariant_pine"]
+material = SubResource("ShaderMaterial_pine")
+spawn_weight = 0.1
+min_scale = 1.2100000000000002
+max_scale = 1.57
+use_silhouette_mesh = true
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_third"]
+render_priority = 0
+shader = ExtResource("4_shader")
+shader_parameter/albedo_tex = ExtResource("2_t2")
+shader_parameter/alpha_scissor_threshold = 0.5
+shader_parameter/color_overlay_enabled = true
+shader_parameter/albedo_color = Color(1, 1, 1, 1)
+shader_parameter/color_overlay_strength = 0.3
+shader_parameter/tree_wind_enabled = true
+shader_parameter/tree_wind_strength = 0.050000002375
+shader_parameter/tree_wind_speed = 2.0
+shader_parameter/dithering_enabled = true
+shader_parameter/color_levels = 16.0
+shader_parameter/dither_strength = 0.5
+
+[sub_resource type="GiloTreeVariant" id="GiloTreeVariant_third"]
+material = SubResource("ShaderMaterial_third")
+spawn_weight = 0.0
+
+[resource]
+forest_patch_size = 206.0
+forest_edge_softness = 0.1
+forest_min_spacing = 1.5
+forest_size_variation = 0.18
+tree_shadow_radius = 7.0
+variants = Array[GiloTreeVariant]([SubResource("GiloTreeVariant_oak"), SubResource("GiloTreeVariant_pine"), SubResource("GiloTreeVariant_third")])

@@ -59,9 +59,9 @@ const ALPHA_SCISSOR_THRESHOLD := 0.5
 const PACK_SCALE := 1000.0
 
 var _tree_textures: Array = [
-	"res://resources/textures/Plants_trees/Tree_type_1.png",
-	"res://resources/textures/Plants_trees/Tree_type_3.png",
-	"res://resources/textures/Plants_trees/Tree_type_2.png"
+	"res://assets/textures/trees/Tree_type_1.png",
+	"res://assets/textures/trees/Tree_type_3.png",
+	"res://assets/textures/trees/Tree_type_2.png"
 ]
 
 var _texture_cache: Dictionary = {}

@@ -1,6 +1,6 @@
 [gd_scene format=4 uid="uid://ja58b1xxfqtm"]
 
-[ext_resource type="Texture2D" uid="uid://dyxmj1jfgx115" path="res://resources/models/houses/hovels/Hovel_type_small_1_T_Hovel_type_small_1 Export_BC.png" id="1_bk6po"]
+[ext_resource type="Texture2D" uid="uid://dyxmj1jfgx115" path="res://assets/models/buildings/houses/Hovel_type_small_1_T_Hovel_type_small_1 Export_BC.png" id="1_bk6po"]
 [ext_resource type="Shader" uid="uid://dck324gb6ix8m" path="res://buildings/pixel_outline.gdshader" id="2_hbpee"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_to7jk"]
