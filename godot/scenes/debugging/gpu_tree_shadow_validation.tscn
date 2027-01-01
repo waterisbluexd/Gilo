@@ -1,6 +1,6 @@
 [gd_scene format=3 uid="uid://dt3jg31v7onxs"]
 
-[ext_resource type="Script" uid="uid://cevp2nojexy64" path="res://debugging/gpu_tree_shadow_validation.gd" id="1"]
+[ext_resource type="Script" uid="uid://cevp2nojexy64" path="res://scripts/debugging/gpu_tree_shadow_validation.gd" id="1"]
 
 [node name="GpuTreeShadowValidation" type="Node3D" unique_id=819585882]
 script = ExtResource("1")

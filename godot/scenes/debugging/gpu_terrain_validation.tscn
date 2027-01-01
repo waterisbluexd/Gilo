@@ -1,6 +1,6 @@
 [gd_scene format=3 uid="uid://bxr1g5fhal1si"]
 
-[ext_resource type="Script" uid="uid://dtympd1brenel" path="res://debugging/gpu_terrain_validation.gd" id="gpudesc"]
+[ext_resource type="Script" uid="uid://dtympd1brenel" path="res://scripts/debugging/gpu_terrain_validation.gd" id="gpudesc"]
 
 [node name="GpuTerrainValidation" type="Node3D" unique_id=316331516]
 script = ExtResource("gpudesc")
