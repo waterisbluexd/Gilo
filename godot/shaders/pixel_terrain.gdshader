@@ -11,6 +11,7 @@ render_mode unshaded, cull_back, fog_disabled;
 uniform bool convert_srgb_to_linear = false;
 uniform bool tree_shadows_enabled = true;
 uniform bool gpu_tree_shadows_enabled = false;
+uniform int tree_shadow_debug_mode = 0;
 uniform sampler2D gpu_tree_shadow_mask : filter_nearest;
 uniform vec2 gpu_tree_shadow_origin = vec2(0.0);
 uniform vec2 gpu_tree_shadow_size = vec2(64.0);
@@ -95,25 +96,42 @@ void fragment() {
 
     float light_level = 1.0;
 
-    // Terrain shadow (baked) and tree shadow (baked) are separate channels.
+    // Terrain and tree shadows remain separate data channels.
     float terrain_shadow = baked_shadow(terrain_aux.x);
-    float tree_shadow = baked_shadow(terrain_aux.y);
+    bool shadow_debug_output = false;
 
-    if (!tree_shadows_enabled) {
-        tree_shadow = 1.0;
-    } else if (gpu_tree_shadows_enabled) {
-        vec2 gpu_uv = (world_position.xz - gpu_tree_shadow_origin)
-            / gpu_tree_shadow_size;
-        float gpu_in_bounds = (gpu_uv.x >= 0.0 && gpu_uv.x <= 1.0
-            && gpu_uv.y >= 0.0 && gpu_uv.y <= 1.0) ? 1.0 : 0.0;
-        vec2 gpu_uv_clamped = clamp(gpu_uv, 0.0, 1.0);
-        float gpu_mask = texture(gpu_tree_shadow_mask, gpu_uv_clamped).r;
-        float gpu_amount = gpu_mask * gpu_tree_shadow_opacity * gpu_in_bounds;
-        base_color = mix(base_color, base_color * gpu_tree_shadow_color,
-            gpu_amount);
-        tree_shadow = 1.0;
+    if (tree_shadows_enabled) {
+        float shadow_mask = 0.0;
+
+        if (gpu_tree_shadows_enabled) {
+            vec2 gpu_uv = (world_position.xz - gpu_tree_shadow_origin)
+                / gpu_tree_shadow_size;
+            float gpu_in_bounds = (gpu_uv.x >= 0.0 && gpu_uv.x <= 1.0
+                && gpu_uv.y >= 0.0 && gpu_uv.y <= 1.0) ? 1.0 : 0.0;
+            vec2 gpu_uv_clamped = clamp(gpu_uv, 0.0, 1.0);
+            shadow_mask = texture(gpu_tree_shadow_mask, gpu_uv_clamped).r
+                * gpu_in_bounds;
+
+            if (tree_shadow_debug_mode == 2) {
+                base_color = vec3(shadow_mask);
+                shadow_debug_output = true;
+            }
+        } else {
+            shadow_mask = clamp(terrain_aux.y, 0.0, 1.0);
+
+            if (tree_shadow_debug_mode == 1) {
+                base_color = vec3(shadow_mask);
+                shadow_debug_output = true;
+            }
+        }
+
+        if (!shadow_debug_output) {
+            float shadow_amount = shadow_mask * gpu_tree_shadow_opacity;
+            vec3 shadow_tint = gpu_tree_shadow_color;
+            base_color = mix(base_color, shadow_tint, shadow_amount);
+        }
     }
 
-    ALBEDO = base_color * tree_shadow;
+    ALBEDO = base_color;
     ROUGHNESS = 1.0;
 }

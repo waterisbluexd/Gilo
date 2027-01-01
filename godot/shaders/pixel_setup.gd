@@ -20,9 +20,11 @@ const PALETTES := [
 @export var terrain_mat: ShaderMaterial
 @export var prop_mats: Array[ShaderMaterial] = []
 @export var tree_shadows_enabled: bool = true
+@export_enum("CPU", "GPU") var tree_shadow_backend: int = 1
 @export var gpu_tree_shadows_enabled: bool = true
 @export var tree_shadow_color: Color = Color(0.2, 0.25, 0.18)
 @export_range(0.0, 1.0, 0.01) var tree_shadow_opacity: float = 0.45
+@export_enum("Normal", "CPU grayscale", "GPU grayscale") var tree_shadow_debug_mode: int = 0
 @export var tree_shadow_sun_direction: Vector3 = Vector3(1.435, 1.185, -0.02)
 @export var sun_light: DirectionalLight3D
 @export var windmill_blades: Node3D
@@ -52,6 +54,15 @@ var _chunk_shadow_queue: Array = []
 var _chunk_shadow_keys: Dictionary = {}
 var _chunk_shadow_materials: Dictionary = {}
 var _chunk_shadow_timer: float = 0.0
+var _chunk_shadow_scan_timer: float = 0.0
+
+var _chunk_shadow_original_materials: Dictionary = {}
+var _gpu_init_attempted: bool = false
+var _last_tree_shadow_backend: int = -1
+var _last_tree_shadows_enabled: bool = true
+var _last_tree_shadow_color: Color
+var _last_tree_shadow_opacity: float = -1.0
+var _last_tree_shadow_debug_mode: int = -1
 
 const GPU_TREE_TEXTURES: Array[String] = [
 	"res://resources/textures/Plants_trees/Tree_type_1.png",
@@ -278,9 +289,13 @@ func _input(event: InputEvent) -> void:
 		print("Debug draw mode: ", vp.debug_draw)
 
 func _init_production_gpu_tree_shadows() -> void:
-	if not gpu_tree_shadows_enabled:
+	if not tree_shadows_enabled or tree_shadow_backend == 0:
 		_sync_production_tree_shadow_parameters()
 		return
+
+	if _gpu_init_attempted:
+		return
+	_gpu_init_attempted = true
 
 	var baker_script = load("res://scripts/tree_shadow_baker.gd")
 	if not baker_script:
@@ -314,13 +329,22 @@ func _warn_gpu_tree_shadow_fallback(reason: String) -> void:
 	_gpu_fallback_warned = true
 	_gpu_tree_shadows_active = false
 	_gpu_textures_uploaded = false
+	tree_shadow_backend = 0
 	push_warning("Gilo: GPU tree shadows unavailable (" + reason + "); using CPU shadows.")
 	if _tree_shadow_baker:
 		_tree_shadow_baker.shutdown()
 		_tree_shadow_baker = null
+	_restore_all_chunk_shadow_materials()
 	_sync_production_tree_shadow_parameters()
 
 func _sync_production_tree_shadow_parameters() -> void:
+	var gpu_active: bool = (
+		tree_shadows_enabled
+		and tree_shadow_backend == 1
+		and gpu_tree_shadows_enabled
+		and _gpu_tree_shadows_active
+	)
+
 	var chunk_manager := get_node_or_null("Meshes/GiloChunkManager")
 	var target_mat: ShaderMaterial = null
 	if chunk_manager:
@@ -330,56 +354,98 @@ func _sync_production_tree_shadow_parameters() -> void:
 
 	if target_mat:
 		target_mat.set_shader_parameter("tree_shadows_enabled", tree_shadows_enabled)
-		target_mat.set_shader_parameter("gpu_tree_shadows_enabled",
-			tree_shadows_enabled and gpu_tree_shadows_enabled and _gpu_tree_shadows_active)
+		target_mat.set_shader_parameter("gpu_tree_shadows_enabled", gpu_active)
+		target_mat.set_shader_parameter("tree_shadow_debug_mode", tree_shadow_debug_mode)
 		target_mat.set_shader_parameter("gpu_tree_shadow_color", tree_shadow_color)
 		target_mat.set_shader_parameter("gpu_tree_shadow_opacity", tree_shadow_opacity)
 
 	for mat in _chunk_shadow_materials.values():
 		if mat:
 			mat.set_shader_parameter("tree_shadows_enabled", tree_shadows_enabled)
-			mat.set_shader_parameter("gpu_tree_shadows_enabled",
-				tree_shadows_enabled and gpu_tree_shadows_enabled and _gpu_tree_shadows_active)
+			mat.set_shader_parameter("gpu_tree_shadows_enabled", gpu_active)
+			mat.set_shader_parameter("tree_shadow_debug_mode", tree_shadow_debug_mode)
 			mat.set_shader_parameter("gpu_tree_shadow_color", tree_shadow_color)
 			mat.set_shader_parameter("gpu_tree_shadow_opacity", tree_shadow_opacity)
 
+func _restore_all_chunk_shadow_materials() -> void:
+	var chunk_manager := get_node_or_null("Meshes/GiloChunkManager")
+	if chunk_manager:
+		for key in _chunk_shadow_materials.keys():
+			for node in chunk_manager.get_children():
+				if node is MeshInstance3D:
+					var node_key := _chunk_node_key(node)
+					if node_key == key:
+						var original = _chunk_shadow_original_materials.get(key, null)
+						if original:
+							node.set_material_override(original)
+						else:
+							node.set_material_override(null)
+	_chunk_shadow_materials.clear()
+	_chunk_shadow_queue.clear()
+
+func _chunk_node_key(node: Node) -> String:
+	var parts := String(node.name).split("_")
+	if parts.size() >= 3:
+		return str(int(parts[1])) + ":" + str(int(parts[2]))
+	return ""
+
 func _update_production_tree_shadows(delta: float) -> void:
+	if (
+		_last_tree_shadow_backend != tree_shadow_backend
+		or _last_tree_shadows_enabled != tree_shadows_enabled
+	):
+		_last_tree_shadow_backend = tree_shadow_backend
+		_last_tree_shadows_enabled = tree_shadows_enabled
+		if not tree_shadows_enabled or tree_shadow_backend == 0:
+			_restore_all_chunk_shadow_materials()
+		elif tree_shadow_backend == 1 and not _gpu_init_attempted:
+			_gpu_init_attempted = false
+			_gpu_fallback_warned = false
+			_gpu_tree_shadows_active = false
+			_init_production_gpu_tree_shadows()
+
 	_sync_production_tree_shadow_parameters()
-	if not tree_shadows_enabled or not gpu_tree_shadows_enabled:
-		return
-	if not _gpu_tree_shadows_active or not _gpu_textures_uploaded or not _tree_shadow_baker:
+	if (
+		not tree_shadows_enabled
+		or tree_shadow_backend == 0
+		or not _gpu_tree_shadows_active
+	):
 		return
 
 	var chunk_manager := get_node_or_null("Meshes/GiloChunkManager")
 	if not chunk_manager:
 		return
 
-	var active_keys: Dictionary = {}
-	for node in chunk_manager.get_children():
-		if node is MeshInstance3D and String(node.name).begins_with("Chunk_"):
-			var parts := String(node.name).split("_")
-			if parts.size() >= 3:
-				var chunk_x := int(parts[1])
-				var chunk_z := int(parts[2])
-				var key := str(chunk_x) + ":" + str(chunk_z)
-				active_keys[key] = true
-				if not _chunk_shadow_materials.has(key):
-					var queued := false
-					for pending in _chunk_shadow_queue:
-						if pending["key"] == key:
-							queued = true
-							break
-					if not queued:
-						_chunk_shadow_queue.append({
-							"key": key,
-							"node": node,
-							"chunk_x": chunk_x,
-							"chunk_z": chunk_z,
-						})
+	_chunk_shadow_scan_timer -= delta
+	if _chunk_shadow_scan_timer <= 0.0:
+		_chunk_shadow_scan_timer = 0.5
+		var active_keys: Dictionary = {}
+		for node in chunk_manager.get_children():
+			if node is MeshInstance3D and String(node.name).begins_with("Chunk_"):
+				var parts := String(node.name).split("_")
+				if parts.size() >= 3:
+					var chunk_x := int(parts[1])
+					var chunk_z := int(parts[2])
+					var key := str(chunk_x) + ":" + str(chunk_z)
+					active_keys[key] = true
+					if not _chunk_shadow_materials.has(key):
+						var already_queued := false
+						for pending in _chunk_shadow_queue:
+							if pending["key"] == key:
+								already_queued = true
+								break
+						if not already_queued:
+							_chunk_shadow_queue.append({
+								"key": key,
+								"node": node,
+								"chunk_x": chunk_x,
+								"chunk_z": chunk_z,
+							})
 
-	for key in _chunk_shadow_materials.keys():
-		if not active_keys.has(key):
-			_chunk_shadow_materials.erase(key)
+		for key in _chunk_shadow_materials.keys():
+			if not active_keys.has(key):
+				_chunk_shadow_materials.erase(key)
+				_chunk_shadow_original_materials.erase(key)
 
 	_chunk_shadow_timer -= delta
 	if _chunk_shadow_timer <= 0.0:
@@ -467,7 +533,10 @@ func _bake_production_chunk_shadow(chunk_manager: Node, pending: Dictionary) -> 
 	mat.set_shader_parameter("gpu_tree_shadow_size", Vector2(side * spacing, side * spacing))
 	mat.set_shader_parameter("gpu_tree_shadow_color", tree_shadow_color)
 	mat.set_shader_parameter("gpu_tree_shadow_opacity", tree_shadow_opacity)
-	node.set_surface_override_material(0, mat)
+	mat.set_shader_parameter("tree_shadow_debug_mode", tree_shadow_debug_mode)
+	var original = node.get_material_override()
+	_chunk_shadow_original_materials[key] = original
+	node.set_material_override(mat)
 	_chunk_shadow_materials[key] = mat
 
 func _notification(what: int) -> void:
