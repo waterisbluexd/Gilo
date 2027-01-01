@@ -1,4 +1,3 @@
-
 shader_type spatial;
 render_mode unshaded, cull_back, fog_disabled;
 
@@ -10,6 +9,13 @@ render_mode unshaded, cull_back, fog_disabled;
 #include "res://shaders/terrain/sunlight.gdshaderinc"
 
 uniform bool convert_srgb_to_linear = false;
+uniform bool tree_shadows_enabled = true;
+uniform bool gpu_tree_shadows_enabled = false;
+uniform sampler2D gpu_tree_shadow_mask : filter_nearest;
+uniform vec2 gpu_tree_shadow_origin = vec2(0.0);
+uniform vec2 gpu_tree_shadow_size = vec2(64.0);
+uniform vec3 gpu_tree_shadow_color = vec3(0.2, 0.25, 0.18);
+uniform float gpu_tree_shadow_opacity = 0.45;
 
 varying vec3 world_position;
 varying vec3 world_normal;
@@ -92,6 +98,21 @@ void fragment() {
     // Terrain shadow (baked) and tree shadow (baked) are separate channels.
     float terrain_shadow = baked_shadow(terrain_aux.x);
     float tree_shadow = baked_shadow(terrain_aux.y);
+
+    if (!tree_shadows_enabled) {
+        tree_shadow = 1.0;
+    } else if (gpu_tree_shadows_enabled) {
+        vec2 gpu_uv = (world_position.xz - gpu_tree_shadow_origin)
+            / gpu_tree_shadow_size;
+        float gpu_in_bounds = (gpu_uv.x >= 0.0 && gpu_uv.x <= 1.0
+            && gpu_uv.y >= 0.0 && gpu_uv.y <= 1.0) ? 1.0 : 0.0;
+        vec2 gpu_uv_clamped = clamp(gpu_uv, 0.0, 1.0);
+        float gpu_mask = texture(gpu_tree_shadow_mask, gpu_uv_clamped).r;
+        float gpu_amount = gpu_mask * gpu_tree_shadow_opacity * gpu_in_bounds;
+        base_color = mix(base_color, base_color * gpu_tree_shadow_color,
+            gpu_amount);
+        tree_shadow = 1.0;
+    }
 
     ALBEDO = base_color * tree_shadow;
     ROUGHNESS = 1.0;

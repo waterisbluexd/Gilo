@@ -323,6 +323,32 @@ impl INode3D for GiloChunkManager {
 #[godot_api]
 impl GiloChunkManager {
     #[func]
+    pub fn get_shadow_trees(&mut self, chunk_x: i32, chunk_z: i32) -> PackedFloat32Array {
+        let key = crate::terrain::streaming::cache::TreeCacheKey {
+            seed: self.active_seed,
+            coord: crate::terrain::streaming::cache::ChunkCoordKey {
+                x: chunk_x,
+                z: chunk_z,
+            },
+        };
+        let Some(trees) = self.tree_cache.get(key) else {
+            return PackedFloat32Array::new();
+        };
+
+        let mut data = PackedFloat32Array::new();
+        data.resize(trees.len() * 5);
+        for (i, tree) in trees.iter().enumerate() {
+            let base = i * 5;
+            data[base] = tree.position[0];
+            data[base + 1] = tree.position[2];
+            data[base + 2] = tree.scale;
+            data[base + 3] = tree.canopy_width;
+            data[base + 4] = tree.tree_type as f32;
+        }
+        data
+    }
+
+    #[func]
     pub fn get_terrain_min_height(&self) -> f32 {
         self.terrain_min_height
     }
