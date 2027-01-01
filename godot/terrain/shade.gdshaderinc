@@ -1,7 +1,7 @@
 #ifndef SHADE_INCLUDE
 #define SHADE_INCLUDE
 
-#include "res://shaders/pixel_common.gdshaderinc"
+#include "res://terrain/pixel_common.gdshaderinc"
 
 uniform float shade_amount : hint_range(0.0, 1.0, 0.01) = 0.15;
 uniform float dither_influence : hint_range(0.0, 0.5, 0.01) = 0.0;

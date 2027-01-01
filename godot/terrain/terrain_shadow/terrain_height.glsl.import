@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://djwvbyicbulvs"
+path="res://.godot/imported/terrain_height.glsl-c12a08274a44e57ae362d89b05dc3615.res"
+
+[deps]
+
+source_file="res://terrain/terrain_shadow/terrain_height.glsl"
+dest_files=["res://.godot/imported/terrain_height.glsl-c12a08274a44e57ae362d89b05dc3615.res"]
+
+[params]
+

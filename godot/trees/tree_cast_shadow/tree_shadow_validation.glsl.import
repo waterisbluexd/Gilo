@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://hfsnvfelljxy"
+path="res://.godot/imported/tree_shadow_validation.glsl-206156e03b9fc6f1ac0ddaf25a397c68.res"
+
+[deps]
+
+source_file="res://trees/tree_cast_shadow/tree_shadow_validation.glsl"
+dest_files=["res://.godot/imported/tree_shadow_validation.glsl-206156e03b9fc6f1ac0ddaf25a397c68.res"]
+
+[params]
+

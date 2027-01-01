@@ -1,6 +1,6 @@
 shader_type spatial;
 render_mode unshaded, cull_back;
-#include "res://shaders/pixel_common.gdshaderinc"
+#include "res://terrain/pixel_common.gdshaderinc"
 
 uniform ivec3 part_palette = ivec3(8, 4, 4);
 uniform vec3 light_dir = vec3(-0.52, 0.78, 0.34);

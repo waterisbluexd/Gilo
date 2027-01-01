@@ -1,7 +1,7 @@
 #ifndef TERRAIN_SHADOW_INCLUDE
 #define TERRAIN_SHADOW_INCLUDE
 
-#include "res://shaders/pixel_common.gdshaderinc"
+#include "res://terrain/pixel_common.gdshaderinc"
 
 uniform float shadow_scale;
 uniform vec2 shadow_origin;

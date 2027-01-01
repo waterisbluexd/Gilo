@@ -2,12 +2,12 @@
 shader_type spatial;
 render_mode unshaded, cull_back, fog_disabled;
 
-#include "res://shaders/pixel_common.gdshaderinc"
-#include "res://shaders/terrain/grass.gdshaderinc"
-#include "res://shaders/terrain/rock.gdshaderinc"
-#include "res://shaders/terrain/shade.gdshaderinc"
-#include "res://shaders/terrain/shadow.gdshaderinc"
-#include "res://shaders/terrain/sunlight.gdshaderinc"
+#include "res://terrain/pixel_common.gdshaderinc"
+#include "res://terrain/grass.gdshaderinc"
+#include "res://terrain/rock.gdshaderinc"
+#include "res://terrain/shade.gdshaderinc"
+#include "res://terrain/shadow.gdshaderinc"
+#include "res://terrain/sunlight.gdshaderinc"
 
 uniform bool convert_srgb_to_linear = false;
 

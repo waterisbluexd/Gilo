@@ -158,7 +158,7 @@ func dispatch(resources: Array[RID], settings_bytes: PackedByteArray, perm_bytes
 		seed_val: int, cx: int, cz: int, biome_type: int, pond_enabled: bool, resolution: int) -> String:
 	var shaders: Array[RID] = []
 	var pipelines: Array[RID] = []
-	for path in ["res://shaders/compute/terrain_height.glsl", "res://shaders/compute/terrain_curvature.glsl"]:
+	for path in ["res://terrain/terrain_shadow/terrain_height.glsl", "res://terrain/terrain_shadow/terrain_curvature.glsl"]:
 		var file: RDShaderFile = load(path)
 		if file == null:
 			return "ERROR: Could not load " + path
@@ -344,7 +344,7 @@ func run_gpu_batch_dispatch(seed_val: int, cx: int, cz: int, biome_type: int, po
 	var pipelines := []
 
 	# Create shaders and pipelines (included in end-to-end timing).
-	for path in ["res://shaders/compute/terrain_height.glsl", "res://shaders/compute/terrain_curvature.glsl"]:
+	for path in ["res://terrain/terrain_shadow/terrain_height.glsl", "res://terrain/terrain_shadow/terrain_curvature.glsl"]:
 		var file: RDShaderFile = load(path)
 		if file == null:
 			continue
