@@ -19,6 +19,7 @@
 [ext_resource type="PackedScene" uid="uid://ja58b1xxfqtm" path="res://scenes/models_scenes/houses/hovels/hovel_type_small_1.tscn" id="18_yc10j"]
 [ext_resource type="PackedScene" uid="uid://dfymtags8rbs2" path="res://scenes/models_scenes/houses/hovels/hovel_type_small_2.tscn" id="19_jscy8"]
 [ext_resource type="GiloTreeSettings" uid="uid://6vr2tc6x1tsq" path="res://resources/preset/terrain/gilo_tree_settings.tres" id="19_treess"]
+[ext_resource type="Script" uid="uid://c7ivpkrlr2r7p" path="res://scripts/production_tree_shadow_manager.gd" id="shadow_manager"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_tefeu"]
 shader = ExtResource("5_tefeu")
@@ -67,11 +68,11 @@ glow_enabled = true
 [node name="Main" type="Node3D" unique_id=1680021949 node_paths=PackedStringArray("sun_light", "target_viewport")]
 script = ExtResource("1_tefeu")
 terrain_mat = ExtResource("2_0ld40")
-tree_shadows_enabled = false
-tree_shadow_backend = 0
-tree_shadow_opacity = 1.0
 sun_light = NodePath("Lighting/DirectionalLight3D")
 target_viewport = NodePath("Render/SubViewportContainer/SubViewport")
+
+[node name="ProductionTreeShadowManager" type="Node" parent="." unique_id=29218157]
+script = ExtResource("shadow_manager")
 
 [node name="UI" type="Node" parent="." unique_id=1471856563]
 

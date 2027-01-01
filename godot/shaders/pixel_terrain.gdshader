@@ -15,8 +15,8 @@ uniform int tree_shadow_debug_mode = 0;
 uniform sampler2D gpu_tree_shadow_mask : filter_nearest;
 uniform vec2 gpu_tree_shadow_origin = vec2(0.0);
 uniform vec2 gpu_tree_shadow_size = vec2(64.0);
-uniform vec3 gpu_tree_shadow_color = vec3(0.2, 0.25, 0.18);
-uniform float gpu_tree_shadow_opacity = 0.45;
+uniform vec3 tree_shadow_color = vec3(1.0);
+uniform float tree_shadow_opacity = 1.0;
 
 varying vec3 world_position;
 varying vec3 world_normal;
@@ -126,9 +126,11 @@ void fragment() {
         }
 
         if (!shadow_debug_output) {
-            float shadow_amount = shadow_mask * gpu_tree_shadow_opacity;
-            vec3 shadow_tint = gpu_tree_shadow_color;
-            base_color = mix(base_color, shadow_tint, shadow_amount);
+            float effective_mask = clamp(shadow_mask * tree_shadow_opacity, 0.0, 1.0);
+            float tree_shadow = baked_shadow(effective_mask);
+            vec3 tinted_factor = mix(vec3(1.0), tree_shadow_color,
+                effective_mask);
+            base_color *= tree_shadow * tinted_factor;
         }
     }
 

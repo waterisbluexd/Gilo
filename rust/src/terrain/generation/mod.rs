@@ -119,35 +119,51 @@ pub fn generate_with_config(
     let mut tree_shadow = vec![0.0_f32; side * side];
     let darkness = settings.forest.shadow_darkness as f32;
     if radius > 0.0 && darkness > 0.0 {
+        let sun_dir = [-0.45_f64, 0.62_f64, -0.55_f64];
+        let sun_xz_len = (sun_dir[0] * sun_dir[0] + sun_dir[2] * sun_dir[2]).sqrt();
+        let sun_v = sun_dir[1].abs().max(0.001);
+        let shadow_dir = [-sun_dir[0] / sun_xz_len, -sun_dir[2] / sun_xz_len];
+        let shadow_perp = [-shadow_dir[1], shadow_dir[0]];
+
         for tree in shadow_trees.iter() {
             let tx = tree.position[0] as f64;
             let tz = tree.position[2] as f64;
             let scale = tree.scale as f64;
-            let r = radius * scale.clamp(0.5, 2.0);
-            let r2 = r * r;
-            let c0 = ((tx - r - origin_x) / spacing).floor() as isize;
-            let c1 = ((tx + r - origin_x) / spacing).ceil() as isize;
-            let r0 = ((tz - r - origin_z) / spacing).floor() as isize;
-            let r1 = ((tz + r - origin_z) / spacing).ceil() as isize;
+            let tree_height = scale * 6.0;
+            let mut shadow_len = tree_height * (sun_xz_len / sun_v);
+            let width = tree.canopy_width as f64;
+            let max_len = width.max(tree_height) * 4.0;
+            shadow_len = shadow_len.clamp(0.0, max_len);
+
+            if shadow_len <= 0.0 || width <= 0.0 {
+                continue;
+            }
+
+            let c0 = ((tx - width - origin_x) / spacing).floor() as isize;
+            let c1 = ((tx + shadow_len + width - origin_x) / spacing).ceil() as isize;
+            let r0 = ((tz - width - origin_z) / spacing).floor() as isize;
+            let r1 = ((tz + shadow_len + width - origin_z) / spacing).ceil() as isize;
             let c0 = c0.clamp(0, side as isize - 1) as usize;
             let c1 = c1.clamp(0, side as isize - 1) as usize;
             let r0 = r0.clamp(0, side as isize - 1) as usize;
             let r1 = r1.clamp(0, side as isize - 1) as usize;
+
             for row in r0..=r1 {
                 for col in c0..=c1 {
-                    let index = row * side + col;
                     let vx = origin_x + col as f64 * spacing;
                     let vz = origin_z + row as f64 * spacing;
                     let dx = vx - tx;
                     let dz = vz - tz;
-                    let d2 = dx * dx + dz * dz;
-                    if d2 <= r2 {
-                        let d = d2.sqrt();
-                        let influence = 1.0 - d / r;
-                        let influence = (influence * influence) as f32; // smooth fade
-                        let contribution = influence * darkness * scale as f32 * 0.5;
-                        tree_shadow[index] = (tree_shadow[index] + contribution).clamp(0.0, 1.0);
+                    let along = dx * shadow_dir[0] + dz * shadow_dir[1];
+                    let perp = dx * shadow_perp[0] + dz * shadow_perp[1];
+
+                    if along < 0.0 || along > shadow_len || perp.abs() > width * 0.5 {
+                        continue;
                     }
+
+                    let contribution = darkness * scale as f32 * 0.5;
+                    let index = row * side + col;
+                    tree_shadow[index] = (tree_shadow[index] + contribution).clamp(0.0, 1.0);
                 }
             }
         }
