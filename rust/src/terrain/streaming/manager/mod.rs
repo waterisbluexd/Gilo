@@ -323,6 +323,17 @@ impl INode3D for GiloChunkManager {
 #[godot_api]
 impl GiloChunkManager {
     #[func]
+    pub fn set_tree_shadow_sun_direction(&mut self, direction: Vector3) {
+        if let Some(config) = self.config.as_mut() {
+            if let Some(mut tree_settings) = config.bind_mut().tree_settings.clone() {
+                let mut bound = tree_settings.bind_mut();
+                bound.tree_shadow_sun_direction = direction;
+            }
+        }
+        self.apply_settings_change(true);
+    }
+
+    #[func]
     pub fn get_shadow_trees(&mut self, chunk_x: i32, chunk_z: i32) -> PackedFloat32Array {
         let key = crate::terrain::streaming::cache::TreeCacheKey {
             seed: self.active_seed,

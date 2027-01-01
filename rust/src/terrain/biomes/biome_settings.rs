@@ -339,6 +339,9 @@ impl std::hash::Hash for ForestSettings {
         self.wind_speed.to_bits().hash(state);
         self.wind_direction_x.to_bits().hash(state);
         self.wind_direction_z.to_bits().hash(state);
+        self.shadow_sun_direction_x.to_bits().hash(state);
+        self.shadow_sun_direction_y.to_bits().hash(state);
+        self.shadow_sun_direction_z.to_bits().hash(state);
         self.shadow_radius.to_bits().hash(state);
         self.shadow_darkness.to_bits().hash(state);
         self.shadow_distance.to_bits().hash(state);
@@ -448,6 +451,9 @@ pub struct ForestSettings {
     pub wind_speed: f64,
     pub wind_direction_x: f64,
     pub wind_direction_z: f64,
+    pub shadow_sun_direction_x: f64,
+    pub shadow_sun_direction_y: f64,
+    pub shadow_sun_direction_z: f64,
     pub shadow_radius: f64,
     pub shadow_darkness: f64,
     pub shadow_distance: f64,
@@ -481,6 +487,9 @@ impl Default for ForestSettings {
             wind_speed: 2.0,
             wind_direction_x: 1.0,
             wind_direction_z: 0.0,
+            shadow_sun_direction_x: -0.45,
+            shadow_sun_direction_y: 0.62,
+            shadow_sun_direction_z: -0.55,
             shadow_radius: 3.0,
             shadow_darkness: 0.6,
             shadow_distance: 200.0,
@@ -531,6 +540,16 @@ impl ForestSettings {
         self.wind_speed = self.wind_speed.clamp(0.0, 20.0);
         self.wind_direction_x = self.wind_direction_x.clamp(-1.0, 1.0);
         self.wind_direction_z = self.wind_direction_z.clamp(-1.0, 1.0);
+
+        let sun_len = (self.shadow_sun_direction_x * self.shadow_sun_direction_x
+            + self.shadow_sun_direction_y * self.shadow_sun_direction_y
+            + self.shadow_sun_direction_z * self.shadow_sun_direction_z)
+            .sqrt();
+        if sun_len > 0.001 {
+            self.shadow_sun_direction_x /= sun_len;
+            self.shadow_sun_direction_y /= sun_len;
+            self.shadow_sun_direction_z /= sun_len;
+        }
         self.shadow_radius = self.shadow_radius.clamp(0.5, 32.0);
         self.shadow_darkness = self.shadow_darkness.clamp(0.0, 1.0);
         self.shadow_distance = self.shadow_distance.clamp(10.0, 10000.0);

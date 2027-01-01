@@ -265,6 +265,7 @@ view_margin_chunks = 2
 max_stream_radius_chunks = 96
 config = SubResource("GiloTerrainConfig_tefeu")
 profiling_enabled = true
+gpu_terrain = true
 
 [node name="House_example" type="Node" parent="." unique_id=433550656]
 

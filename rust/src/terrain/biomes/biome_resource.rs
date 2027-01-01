@@ -476,20 +476,8 @@ pub struct GiloTreeSettings {
     pub tree_shadow_darkness: f64,
     #[export(range = (10.0, 10000.0, 10.0))]
     pub tree_shadow_distance: f64,
-    #[export(range = (4.0, 64.0, 1.0))]
-    pub vegetation_batch_size: f64,
-    #[export]
-    pub vegetation_batching_enabled: bool,
-    #[export]
-    pub vegetation_lod_enabled: bool,
-    #[export(range = (10.0, 10000.0, 10.0))]
-    pub vegetation_lod0_distance: f64,
-    #[export(range = (10.0, 10000.0, 10.0))]
-    pub vegetation_lod1_distance: f64,
-    #[export(range = (10.0, 10000.0, 10.0))]
-    pub vegetation_lod2_distance: f64,
-    #[export(range = (0.0, 10000.0, 10.0))]
-    pub vegetation_wind_max_distance: f64,
+    #[export(range = (0.0, 1.0, 0.01))]
+    pub tree_shadow_sun_direction: Vector3,
     #[export]
     pub variants: Array<Gd<GiloTreeVariant>>,
 }
@@ -526,16 +514,10 @@ impl IResource for GiloTreeSettings {
             tree_wind_speed: d.wind_speed,
             tree_wind_direction_x: d.wind_direction_x,
             tree_wind_direction_z: d.wind_direction_z,
+            tree_shadow_sun_direction: Vector3::new(-0.45, 0.62, -0.55),
             tree_shadow_radius: d.shadow_radius,
             tree_shadow_darkness: d.shadow_darkness,
             tree_shadow_distance: d.shadow_distance,
-            vegetation_batch_size: d.vegetation_batch_size,
-            vegetation_batching_enabled: d.vegetation_batching_enabled,
-            vegetation_lod_enabled: d.vegetation_lod_enabled,
-            vegetation_lod0_distance: d.vegetation_lod0_distance,
-            vegetation_lod1_distance: d.vegetation_lod1_distance,
-            vegetation_lod2_distance: d.vegetation_lod2_distance,
-            vegetation_wind_max_distance: d.vegetation_wind_max_distance,
             variants,
         }
     }
@@ -550,6 +532,7 @@ impl GiloTreeSettings {
         if variants.is_empty() {
             variants = super::biome_settings::ForestSettings::default().variants;
         }
+        let defaults = super::biome_settings::ForestSettings::default();
         super::biome_settings::ForestSettings {
             trees_enabled: self.trees_enabled,
             coverage: self.forest_coverage,
@@ -568,16 +551,19 @@ impl GiloTreeSettings {
             wind_speed: self.tree_wind_speed,
             wind_direction_x: self.tree_wind_direction_x,
             wind_direction_z: self.tree_wind_direction_z,
+            shadow_sun_direction_x: self.tree_shadow_sun_direction.x as f64,
+            shadow_sun_direction_y: self.tree_shadow_sun_direction.y as f64,
+            shadow_sun_direction_z: self.tree_shadow_sun_direction.z as f64,
             shadow_radius: self.tree_shadow_radius,
             shadow_darkness: self.tree_shadow_darkness,
             shadow_distance: self.tree_shadow_distance,
-            vegetation_batch_size: self.vegetation_batch_size,
-            vegetation_batching_enabled: self.vegetation_batching_enabled,
-            vegetation_lod_enabled: self.vegetation_lod_enabled,
-            vegetation_lod0_distance: self.vegetation_lod0_distance,
-            vegetation_lod1_distance: self.vegetation_lod1_distance,
-            vegetation_lod2_distance: self.vegetation_lod2_distance,
-            vegetation_wind_max_distance: self.vegetation_wind_max_distance,
+            vegetation_batch_size: defaults.vegetation_batch_size,
+            vegetation_batching_enabled: defaults.vegetation_batching_enabled,
+            vegetation_lod_enabled: defaults.vegetation_lod_enabled,
+            vegetation_lod0_distance: defaults.vegetation_lod0_distance,
+            vegetation_lod1_distance: defaults.vegetation_lod1_distance,
+            vegetation_lod2_distance: defaults.vegetation_lod2_distance,
+            vegetation_wind_max_distance: defaults.vegetation_wind_max_distance,
             variants,
         }
         .sanitized()

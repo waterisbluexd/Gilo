@@ -119,7 +119,11 @@ pub fn generate_with_config(
     let mut tree_shadow = vec![0.0_f32; side * side];
     let darkness = settings.forest.shadow_darkness as f32;
     if radius > 0.0 && darkness > 0.0 {
-        let sun_dir = [-0.45_f64, 0.62_f64, -0.55_f64];
+        let sun_dir = [
+            settings.forest.shadow_sun_direction_x,
+            settings.forest.shadow_sun_direction_y,
+            settings.forest.shadow_sun_direction_z,
+        ];
         let sun_xz_len = (sun_dir[0] * sun_dir[0] + sun_dir[2] * sun_dir[2]).sqrt();
         let sun_v = sun_dir[1].abs().max(0.001);
         let shadow_dir = [-sun_dir[0] / sun_xz_len, -sun_dir[2] / sun_xz_len];

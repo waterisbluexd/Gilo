@@ -1,11 +1,18 @@
 extends Node
 
+@export_category("Tree Shadows")
 @export var tree_shadows_enabled: bool = true
 @export_enum("CPU", "GPU") var tree_shadow_backend: int = 0
+@export var active_backend: String = "CPU"
 @export var tree_shadow_color: Color = Color(1.0, 1.0, 1.0)
 @export_range(0.0, 1.0, 0.01) var tree_shadow_opacity: float = 1.0
-@export_enum("Normal", "CPU grayscale", "GPU grayscale") var tree_shadow_debug_mode: int = 0
+@export_range(2.0, 8.0, 1.0) var tree_shadow_bands: float = 4.0
+@export_range(0.0, 1.0, 0.01) var tree_shadow_darkness: float = 0.65
+@export_range(0.0, 3.0, 0.01) var tree_shadow_strength: float = 1.0
 @export var tree_shadow_sun_direction: Vector3 = Vector3(-0.45, 0.62, -0.55)
+
+@export_category("Shadow Debug")
+@export_enum("Normal", "CPU grayscale", "GPU grayscale") var tree_shadow_debug_mode: int = 0
 
 const GPU_TREE_TEXTURES: Array[String] = [
 	"res://resources/textures/Plants_trees/Tree_type_1.png",
@@ -24,6 +31,7 @@ var _scan_timer: float = 0.0
 var _bake_timer: float = 0.0
 var _last_enabled: bool = true
 var _last_backend: int = 0
+var _last_sun_direction: Vector3 = Vector3(-0.45, 0.62, -0.55)
 
 func _ready() -> void:
 	_sync_shared_material()
@@ -31,6 +39,16 @@ func _ready() -> void:
 		_init_gpu()
 
 func _process(delta: float) -> void:
+	if _last_sun_direction != tree_shadow_sun_direction:
+		_last_sun_direction = tree_shadow_sun_direction
+		var chunk_manager := get_node_or_null("../Meshes/GiloChunkManager")
+		if chunk_manager:
+			chunk_manager.set_tree_shadow_sun_direction(tree_shadow_sun_direction)
+		_restore_all_chunk_materials()
+		_chunk_queue.clear()
+		if tree_shadow_backend == 1:
+			_scan_timer = 0.0
+
 	if _last_enabled != tree_shadows_enabled or _last_backend != tree_shadow_backend:
 		_last_enabled = tree_shadows_enabled
 		_last_backend = tree_shadow_backend
@@ -136,6 +154,9 @@ func _sync_shared_material() -> void:
 	material.set_shader_parameter("tree_shadow_debug_mode", tree_shadow_debug_mode)
 	material.set_shader_parameter("tree_shadow_color", tree_shadow_color)
 	material.set_shader_parameter("tree_shadow_opacity", tree_shadow_opacity)
+	material.set_shader_parameter("shadow_bands", tree_shadow_bands)
+	material.set_shader_parameter("shadow_darkness", tree_shadow_darkness)
+	material.set_shader_parameter("shadow_strength", tree_shadow_strength)
 
 	for chunk_material in _chunk_materials.values():
 		if chunk_material:
@@ -144,6 +165,9 @@ func _sync_shared_material() -> void:
 			chunk_material.set_shader_parameter("tree_shadow_debug_mode", tree_shadow_debug_mode)
 			chunk_material.set_shader_parameter("tree_shadow_color", tree_shadow_color)
 			chunk_material.set_shader_parameter("tree_shadow_opacity", tree_shadow_opacity)
+			chunk_material.set_shader_parameter("shadow_bands", tree_shadow_bands)
+			chunk_material.set_shader_parameter("shadow_darkness", tree_shadow_darkness)
+			chunk_material.set_shader_parameter("shadow_strength", tree_shadow_strength)
 
 func _chunk_key(node: Node) -> String:
 	var parts := String(node.name).split("_")
@@ -252,6 +276,9 @@ func _bake_chunk(chunk_manager: Node, pending: Dictionary) -> void:
 	chunk_material.set_shader_parameter("tree_shadow_debug_mode", tree_shadow_debug_mode)
 	chunk_material.set_shader_parameter("tree_shadow_color", tree_shadow_color)
 	chunk_material.set_shader_parameter("tree_shadow_opacity", tree_shadow_opacity)
+	chunk_material.set_shader_parameter("shadow_bands", tree_shadow_bands)
+	chunk_material.set_shader_parameter("shadow_darkness", tree_shadow_darkness)
+	chunk_material.set_shader_parameter("shadow_strength", tree_shadow_strength)
 
 	if not _chunk_original_materials.has(key):
 		_chunk_original_materials[key] = node.get_material_override()

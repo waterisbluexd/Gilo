@@ -81,7 +81,7 @@ void main() {
         float alpha = texelFetch(tree_alpha, ivec3(texel, layer), 0).a;
 
         if (alpha > 0.5) {
-            value = max(value, t.size_layer.w);
+            value = min(1.0, value + t.size_layer.w * alpha);
         }
     }
 
