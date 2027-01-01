@@ -154,9 +154,9 @@ func _sync_shared_material() -> void:
 	material.set_shader_parameter("tree_shadow_debug_mode", tree_shadow_debug_mode)
 	material.set_shader_parameter("tree_shadow_color", tree_shadow_color)
 	material.set_shader_parameter("tree_shadow_opacity", tree_shadow_opacity)
-	material.set_shader_parameter("shadow_bands", tree_shadow_bands)
-	material.set_shader_parameter("shadow_darkness", tree_shadow_darkness)
-	material.set_shader_parameter("shadow_strength", tree_shadow_strength)
+	material.set_shader_parameter("tree_shadow_bands", tree_shadow_bands)
+	material.set_shader_parameter("tree_shadow_darkness", tree_shadow_darkness)
+	material.set_shader_parameter("tree_shadow_strength", tree_shadow_strength)
 
 	for chunk_material in _chunk_materials.values():
 		if chunk_material:
@@ -165,9 +165,9 @@ func _sync_shared_material() -> void:
 			chunk_material.set_shader_parameter("tree_shadow_debug_mode", tree_shadow_debug_mode)
 			chunk_material.set_shader_parameter("tree_shadow_color", tree_shadow_color)
 			chunk_material.set_shader_parameter("tree_shadow_opacity", tree_shadow_opacity)
-			chunk_material.set_shader_parameter("shadow_bands", tree_shadow_bands)
-			chunk_material.set_shader_parameter("shadow_darkness", tree_shadow_darkness)
-			chunk_material.set_shader_parameter("shadow_strength", tree_shadow_strength)
+			chunk_material.set_shader_parameter("tree_shadow_bands", tree_shadow_bands)
+			chunk_material.set_shader_parameter("tree_shadow_darkness", tree_shadow_darkness)
+			chunk_material.set_shader_parameter("tree_shadow_strength", tree_shadow_strength)
 
 func _chunk_key(node: Node) -> String:
 	var parts := String(node.name).split("_")
@@ -276,9 +276,9 @@ func _bake_chunk(chunk_manager: Node, pending: Dictionary) -> void:
 	chunk_material.set_shader_parameter("tree_shadow_debug_mode", tree_shadow_debug_mode)
 	chunk_material.set_shader_parameter("tree_shadow_color", tree_shadow_color)
 	chunk_material.set_shader_parameter("tree_shadow_opacity", tree_shadow_opacity)
-	chunk_material.set_shader_parameter("shadow_bands", tree_shadow_bands)
-	chunk_material.set_shader_parameter("shadow_darkness", tree_shadow_darkness)
-	chunk_material.set_shader_parameter("shadow_strength", tree_shadow_strength)
+	chunk_material.set_shader_parameter("tree_shadow_bands", tree_shadow_bands)
+	chunk_material.set_shader_parameter("tree_shadow_darkness", tree_shadow_darkness)
+	chunk_material.set_shader_parameter("tree_shadow_strength", tree_shadow_strength)
 
 	if not _chunk_original_materials.has(key):
 		_chunk_original_materials[key] = node.get_material_override()

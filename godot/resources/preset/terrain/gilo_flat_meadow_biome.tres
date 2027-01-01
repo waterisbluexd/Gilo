@@ -3,8 +3,6 @@
 [sub_resource type="GiloBiomeSettings" id="GiloBiomeSettings_tefeu"]
 threshold_max = 0.57
 tree_density = 0.62
-ground_strength = 0.0
-grass_variation_strength = 0.0
 
 [sub_resource type="GiloFlatMeadowSettings" id="GiloFlatMeadowSettings_o6xl0"]
 base_height = 6.5

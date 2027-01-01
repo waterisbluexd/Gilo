@@ -9,7 +9,17 @@ render_mode unshaded, cull_back, fog_disabled;
 #include "res://shaders/terrain/sunlight.gdshaderinc"
 
 uniform bool convert_srgb_to_linear = false;
+
+uniform bool terrain_shadows_enabled = true;
+uniform float terrain_shadow_bands : hint_range(2.0, 8.0, 1.0) = 4.0;
+uniform float terrain_shadow_darkness : hint_range(0.0, 1.0, 0.01) = 0.65;
+uniform float terrain_shadow_strength : hint_range(0.0, 3.0, 0.01) = 1.0;
+
 uniform bool tree_shadows_enabled = true;
+uniform float tree_shadow_bands : hint_range(2.0, 8.0, 1.0) = 4.0;
+uniform float tree_shadow_darkness : hint_range(0.0, 1.0, 0.01) = 0.45;
+uniform float tree_shadow_strength : hint_range(0.0, 3.0, 0.01) = 1.0;
+
 uniform bool gpu_tree_shadows_enabled = false;
 uniform int tree_shadow_debug_mode = 0;
 uniform sampler2D gpu_tree_shadow_mask : filter_nearest;
@@ -97,7 +107,13 @@ void fragment() {
     float light_level = 1.0;
 
     // Terrain and tree shadows remain separate data channels.
-    float terrain_shadow = baked_shadow(terrain_aux.x);
+    float terrain_shadow = baked_shadow(
+        terrain_aux.x,
+        terrain_shadow_bands,
+        terrain_shadow_darkness,
+        terrain_shadow_strength,
+        terrain_shadows_enabled
+    );
     float tree_shadow = 1.0;
 
     if (tree_shadows_enabled) {
@@ -127,7 +143,13 @@ void fragment() {
             || (gpu_tree_shadows_enabled && tree_shadow_debug_mode != 2)
             || (!gpu_tree_shadows_enabled && tree_shadow_debug_mode != 1)) {
             float effective_mask = clamp(shadow_mask * tree_shadow_opacity, 0.0, 1.0);
-            tree_shadow = baked_shadow(effective_mask);
+            tree_shadow = baked_shadow(
+                effective_mask,
+                tree_shadow_bands,
+                tree_shadow_darkness,
+                tree_shadow_strength,
+                tree_shadows_enabled
+            );
             float shadow_amount = clamp(1.0 - tree_shadow, 0.0, 1.0);
             vec3 shadow_tint = mix(vec3(1.0), tree_shadow_color, shadow_amount);
             base_color *= shadow_tint;
