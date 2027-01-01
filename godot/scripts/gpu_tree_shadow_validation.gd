@@ -74,6 +74,26 @@ var _tree_textures: Array = [
 
 var _texture_cache: Dictionary = {}
 var _texture_images: Dictionary = {}
+var _gpu_textures_uploaded: bool = false
+
+func _cache_tree_textures() -> bool:
+	for tex_path in _tree_textures:
+		if not _texture_cache.has(tex_path):
+			_texture_cache[tex_path] = load(tex_path)
+		var tex_resource = _texture_cache[tex_path]
+		if not tex_resource:
+			push_error("GPU shadow validation: Could not load tree texture: " + tex_path)
+			return false
+
+		var img: Image = tex_resource.get_image()
+		if not img or img.is_empty():
+			push_error("GPU shadow validation: Tree texture has no image data: " + tex_path)
+			return false
+		img = img.duplicate()
+		img.decompress()
+		img.convert(Image.FORMAT_RGBA8)
+		_texture_images[tex_path] = img
+	return true
 
 func _ready() -> void:
 	_init_shader()
@@ -81,6 +101,8 @@ func _ready() -> void:
 	if _shadow_shader_resource:
 		shadow_plane.set_surface_override_material(0, shadow_shader_material)
 		_update_shadow_plane_bounds()
+		if not _cache_tree_textures():
+			use_gpu = false
 		_load_tree_texture()
 		_update_billboard_material()
 		if use_gpu:
@@ -88,8 +110,22 @@ func _ready() -> void:
 			shadow_baker = baker_script.new()
 			if shadow_baker.init_gpu():
 				_baker_initialized = true
+				var tex_array: Array = []
+				for tex_path in _tree_textures:
+					tex_array.append(_texture_cache[tex_path])
+				if tex_array.size() == 3 and shadow_baker.upload_alpha_array(tex_array):
+					_gpu_textures_uploaded = true
+				else:
+					push_error(
+						"GPU shadow validation: Texture upload failed; "
+						+ "falling back to CPU."
+					)
+					shadow_baker.shutdown()
+					_baker_initialized = false
+					print("GPU texture upload failed, falling back to CPU")
 			else:
 				shadow_baker = null
+				_baker_initialized = false
 				print("GPU not available, falling back to CPU")
 		_regenerate_shadow()
 		_shadow_update_rendering_uniforms()
@@ -501,23 +537,41 @@ func _compute_shadow_mask() -> Image:
 
 	return mask
 
+func _set_cpu_fallback_mask(status_text: String) -> void:
+	var mask: Image = _compute_shadow_mask()
+	_shadow_image = mask
+	shadow_image_texture = ImageTexture.create_from_image(_shadow_image)
+	_shadow_update_texture_uniform()
+	var preview_image := _upscale_nearest(_shadow_image, SHADOW_PREVIEW_SIZE)
+	var preview_tex := ImageTexture.create_from_image(preview_image)
+	if preview_rect:
+		preview_rect.texture = preview_tex
+	_update_status_label(status_text)
+	_diagnose_mask()
+
+func _disable_gpu_and_fallback(status_text: String) -> void:
+	use_gpu = false
+	if shadow_baker:
+		shadow_baker.shutdown()
+		shadow_baker = null
+	_baker_initialized = false
+	_gpu_textures_uploaded = false
+	_set_cpu_fallback_mask(status_text)
+
 func _regenerate_shadow() -> void:
 	if use_gpu and shadow_baker and shadow_baker.gpu_available:
 		_regenerate_shadow_gpu()
 	else:
-		var mask: Image = _compute_shadow_mask()
-		_shadow_image = mask
-		shadow_image_texture = ImageTexture.create_from_image(_shadow_image)
-		_shadow_update_texture_uniform()
-		var preview_image := _upscale_nearest(_shadow_image, SHADOW_PREVIEW_SIZE)
-		var preview_tex := ImageTexture.create_from_image(preview_image)
-		if preview_rect:
-			preview_rect.texture = preview_tex
-		_update_status_label("Shadow generated: " + str(_shadow_image.get_width()) + "x" + str(_shadow_image.get_height()))
+		_set_cpu_fallback_mask("CPU shadow generated")
 
 func _regenerate_shadow_gpu() -> void:
 	if not shadow_baker or not shadow_baker.gpu_available:
+		_disable_gpu_and_fallback("CPU fallback: GPU baker unavailable")
 		return
+	if not _gpu_textures_uploaded:
+		_disable_gpu_and_fallback("CPU fallback: texture array upload missing")
+		return
+
 	var side: int = max(1, min(512, shadow_resolution))
 	shadow_baker.update_resolution(side)
 	var params := _compute_shadow_params()
@@ -534,8 +588,18 @@ func _regenerate_shadow_gpu() -> void:
 	tree_data.push_back(float(tree_variant))
 	tree_data.push_back(shadow_strength)
 	shadow_baker.update_settings(world_origin, world_spacing, shadow_strength, shadow_length_scale, tree_data)
-	shadow_baker.dispatch()
+
+	if not shadow_baker.dispatch():
+		push_error("GPU shadow validation: Dispatch prerequisites failed; falling back to CPU.")
+		_disable_gpu_and_fallback("CPU fallback: GPU dispatch unavailable")
+		return
+
 	var mask_img: Image = shadow_baker.readback_mask(side)
+	if not mask_img or mask_img.is_empty():
+		push_error("GPU shadow validation: GPU readback failed; falling back to CPU.")
+		_disable_gpu_and_fallback("CPU fallback: GPU readback failed")
+		return
+
 	_shadow_image = mask_img
 	shadow_image_texture = ImageTexture.create_from_image(_shadow_image)
 	_shadow_update_texture_uniform()
@@ -543,7 +607,8 @@ func _regenerate_shadow_gpu() -> void:
 	var preview_tex := ImageTexture.create_from_image(preview_image)
 	if preview_rect:
 		preview_rect.texture = preview_tex
-	_update_status_label("Shadow generated: " + str(_shadow_image.get_width()) + "x" + str(_shadow_image.get_height()))
+	_update_status_label("GPU shadow generated: " + str(side) + "x" + str(side))
+	_diagnose_mask()
 
 func _diagnose_mask() -> void:
 	if not _shadow_image:
@@ -717,4 +782,8 @@ func _update_preview() -> void:
 
 func _notification(what: int) -> void:
 	if what == Node.NOTIFICATION_EXIT_TREE:
-		pass
+		if shadow_baker:
+			shadow_baker.shutdown()
+			shadow_baker = null
+		_baker_initialized = false
+		_gpu_textures_uploaded = false

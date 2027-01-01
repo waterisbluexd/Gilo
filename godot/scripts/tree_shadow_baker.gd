@@ -80,35 +80,37 @@ func init_gpu() -> bool:
 
 func upload_alpha_array(tree_images: Array) -> bool:
 	if not gpu_available or not rendering_device:
+		push_error("TreeShadowBaker: RenderingDevice unavailable for texture upload.")
 		return false
 
 	if tree_images.is_empty():
+		push_error("TreeShadowBaker: No tree textures provided.")
 		return false
 
 	var images: Array[Image] = []
-
 	var common_w: int = -1
 	var common_h: int = -1
 
-	for texture in tree_images:
-		if not texture is Texture2D:
-			push_error("TreeShadowBaker: Expected Texture2D.")
+	for tex_resource in tree_images:
+		if not tex_resource is Texture2D:
+			push_error("TreeShadowBaker: Expected Texture2D resources in variant order.")
 			return false
 
-		var img: Image = texture.get_image()
-
+		var img: Image = tex_resource.get_image()
 		if not img or img.is_empty():
+			push_error("TreeShadowBaker: A tree texture has no image data.")
 			return false
 
-		if img.is_compressed():
-			if img.decompress() != OK:
-				return false
-
+		img = img.duplicate()
+		img.decompress()
 		img.clear_mipmaps()
 		img.convert(Image.FORMAT_RGBA8)
 
 		var w: int = img.get_width()
 		var h: int = img.get_height()
+		if w <= 0 or h <= 0:
+			push_error("TreeShadowBaker: A tree texture has invalid dimensions.")
+			return false
 
 		if common_w == -1:
 			common_w = w
@@ -129,53 +131,52 @@ func upload_alpha_array(tree_images: Array) -> bool:
 		rendering_device.free_rid(tree_sampler_rd)
 		tree_sampler_rd = RID()
 
-	var format := RDTextureFormat.new()
+	var tex_format := RDTextureFormat.new()
+	tex_format.texture_type = RenderingDevice.TEXTURE_TYPE_2D_ARRAY
+	tex_format.format = RenderingDevice.DATA_FORMAT_R8G8B8A8_UNORM
+	tex_format.width = common_w
+	tex_format.height = common_h
+	tex_format.depth = 1
+	tex_format.array_layers = images.size()
+	tex_format.mipmaps = 1
+	tex_format.usage_bits = RenderingDevice.TEXTURE_USAGE_SAMPLING_BIT
 
-	format.texture_type = RenderingDevice.TEXTURE_TYPE_2D_ARRAY
-	format.format = RenderingDevice.DATA_FORMAT_R8G8B8A8_UNORM
-	format.width = common_w
-	format.height = common_h
-	format.depth = 1
-	format.array_layers = images.size()
-	format.mipmaps = 1
+	if images.size() != 3:
+		push_error("TreeShadowBaker: Expected exactly three tree variants.")
+		return false
 
-	format.usage_bits = RenderingDevice.TEXTURE_USAGE_SAMPLING_BIT
-
-	var layer_data: Array[PackedByteArray] = []
-
+	var mip_data: Array[PackedByteArray] = []
 	for img in images:
-		layer_data.append(img.get_data())
+		mip_data.append(img.get_data())
 
 	tree_alpha_rd = rendering_device.texture_create(
-		format,
+		tex_format,
 		RDTextureView.new(),
-		layer_data
+		mip_data
 	)
 
 	if not tree_alpha_rd.is_valid():
-		push_error("TreeShadowBaker: Texture array creation failed.")
+		push_error("TreeShadowBaker: 2D texture array creation failed.")
+		_variant_count = 0
 		return false
 
 	var sampler_state := RDSamplerState.new()
-
 	sampler_state.mag_filter = RenderingDevice.SAMPLER_FILTER_NEAREST
 	sampler_state.min_filter = RenderingDevice.SAMPLER_FILTER_NEAREST
 	sampler_state.mip_filter = RenderingDevice.SAMPLER_FILTER_NEAREST
-
 	sampler_state.repeat_u = RenderingDevice.SAMPLER_REPEAT_MODE_CLAMP_TO_EDGE
 	sampler_state.repeat_v = RenderingDevice.SAMPLER_REPEAT_MODE_CLAMP_TO_EDGE
 
-	tree_sampler_rd = rendering_device.sampler_create(
-		sampler_state
-	)
+	tree_sampler_rd = rendering_device.sampler_create(sampler_state)
 
 	if not tree_sampler_rd.is_valid():
+		push_error("TreeShadowBaker: Sampler creation failed.")
 		rendering_device.free_rid(tree_alpha_rd)
 		tree_alpha_rd = RID()
+		_variant_count = 0
 		return false
 
 	_variant_count = images.size()
-
 	return true
 
 
@@ -319,29 +320,46 @@ func _ensure_uniform_set() -> bool:
 	return _uniform_set_rd.is_valid()
 
 
-func dispatch() -> void:
-	if not gpu_available or not rendering_device:
-		return
-
+func prerequisites_valid() -> bool:
+	if not gpu_available:
+		push_error("TreeShadowBaker: GPU baker is not initialized.")
+		return false
+	if not rendering_device:
+		push_error("TreeShadowBaker: RenderingDevice is unavailable.")
+		return false
+	if not compute_shader.is_valid():
+		push_error("TreeShadowBaker: Compute shader is invalid.")
+		return false
 	if not compute_pipeline.is_valid():
-		return
-
-	if not mask_output_rd.is_valid():
-		return
-
+		push_error("TreeShadowBaker: Compute pipeline is invalid.")
+		return false
 	if not tree_alpha_rd.is_valid():
-		return
-
+		push_error("TreeShadowBaker: Tree texture array is invalid.")
+		return false
+	if _variant_count < 1:
+		push_error("TreeShadowBaker: Tree texture array has no variants.")
+		return false
 	if not tree_sampler_rd.is_valid():
-		return
-
-	if _current_tree_data.size() % 8 != 0:
-		push_error("TreeShadowBaker: Invalid tree data stride.")
-		return
-
+		push_error("TreeShadowBaker: Tree texture sampler is invalid.")
+		return false
+	if not mask_output_rd.is_valid():
+		push_error("TreeShadowBaker: Output texture is invalid.")
+		return false
+	if _current_tree_data.size() <= 0 or _current_tree_data.size() % 8 != 0:
+		push_error("TreeShadowBaker: Tree data layout is invalid; expected 8 floats per tree.")
+		return false
 	if _current_spacing <= 0.0:
 		push_error("TreeShadowBaker: Invalid world spacing.")
-		return
+		return false
+	if _current_resolution <= 0:
+		push_error("TreeShadowBaker: Invalid output resolution.")
+		return false
+	return true
+
+
+func dispatch() -> bool:
+	if not prerequisites_valid():
+		return false
 
 	var side: int = _current_resolution
 
@@ -352,7 +370,12 @@ func dispatch() -> void:
 	)
 
 	if not _ensure_tree_buffer(tree_bytes.size()):
-		return
+		push_error("TreeShadowBaker: Storage buffer creation failed.")
+		return false
+
+	if not _tree_buffer_rd.is_valid():
+		push_error("TreeShadowBaker: Storage buffer is invalid.")
+		return false
 
 	if not tree_bytes.is_empty():
 		var update_error := rendering_device.buffer_update(
@@ -364,11 +387,15 @@ func dispatch() -> void:
 
 		if update_error != OK:
 			push_error("TreeShadowBaker: Buffer update failed.")
-			return
+			return false
 
 	if not _ensure_uniform_set():
 		push_error("TreeShadowBaker: Uniform set creation failed.")
-		return
+		return false
+
+	if not _uniform_set_rd.is_valid():
+		push_error("TreeShadowBaker: Uniform set is invalid.")
+		return false
 
 	var push_bytes := PackedByteArray()
 
@@ -412,6 +439,8 @@ func dispatch() -> void:
 
 	rendering_device.submit()
 	rendering_device.sync()
+
+	return true
 
 
 func readback_mask(side: int) -> Image:

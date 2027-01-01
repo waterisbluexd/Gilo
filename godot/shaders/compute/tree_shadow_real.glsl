@@ -12,7 +12,7 @@ layout(set = 0, binding = 0, std430) readonly buffer Trees {
     Tree trees[];
 };
 
-layout(set = 0, binding = 1) uniform sampler2D tree_alpha;
+layout(set = 0, binding = 1) uniform sampler2DArray tree_alpha;
 
 layout(set = 0, binding = 2, rgba8) uniform writeonly image2D mask_out;
 
@@ -50,11 +50,11 @@ void main() {
 
         int layer = int(t.size_layer.z);
 
-        if (layer < 0 || layer >= ts.z) {
+        if (len <= 0.0 || width <= 0.0) {
             continue;
         }
 
-        if (len <= 0.0 || width <= 0.0) {
+        if (layer < 0 || layer >= ts.z) {
             continue;
         }
 
@@ -78,7 +78,7 @@ void main() {
             int((1.0 - u) * float(ts.y - 1))
         );
 
-        float alpha = texelFetch(tree_alpha, texel, 0).a;
+        float alpha = texelFetch(tree_alpha, ivec3(texel, layer), 0).a;
 
         if (alpha > 0.5) {
             value = max(value, t.size_layer.w);
