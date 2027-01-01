@@ -7,7 +7,7 @@ extends Node
 @export var tree_shadow_color: Color = Color(1.0, 1.0, 1.0)
 @export_range(0.0, 1.0, 0.01) var tree_shadow_opacity: float = 1.0
 @export_range(2.0, 8.0, 1.0) var tree_shadow_bands: float = 4.0
-@export_range(0.0, 1.0, 0.01) var tree_shadow_darkness: float = 0.65
+@export_range(0.0, 1.0, 0.01) var tree_shadow_darkness: float = 0.45
 @export_range(0.0, 3.0, 0.01) var tree_shadow_strength: float = 1.0
 @export var tree_shadow_sun_direction: Vector3 = Vector3(-0.45, 0.62, -0.55)
 

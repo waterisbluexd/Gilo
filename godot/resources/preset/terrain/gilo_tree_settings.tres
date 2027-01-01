@@ -71,5 +71,5 @@ forest_patch_size = 206.0
 forest_edge_softness = 0.1
 forest_min_spacing = 1.5
 forest_size_variation = 0.18
-tree_shadow_radius = 7.0
+tree_shadow_sun_direction = Vector3(-1.1, 0.72, 0)
 variants = Array[GiloTreeVariant]([SubResource("GiloTreeVariant_oak"), SubResource("GiloTreeVariant_pine"), SubResource("GiloTreeVariant_third")])

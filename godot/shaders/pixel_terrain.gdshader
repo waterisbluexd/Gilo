@@ -98,7 +98,7 @@ void fragment() {
 
     // Terrain and tree shadows remain separate data channels.
     float terrain_shadow = baked_shadow(terrain_aux.x);
-    bool shadow_debug_output = false;
+    float tree_shadow = 1.0;
 
     if (tree_shadows_enabled) {
         float shadow_mask = 0.0;
@@ -114,26 +114,26 @@ void fragment() {
 
             if (tree_shadow_debug_mode == 2) {
                 base_color = vec3(shadow_mask);
-                shadow_debug_output = true;
             }
         } else {
             shadow_mask = clamp(terrain_aux.y, 0.0, 1.0);
 
             if (tree_shadow_debug_mode == 1) {
                 base_color = vec3(shadow_mask);
-                shadow_debug_output = true;
             }
         }
 
-        if (!shadow_debug_output) {
+        if ((tree_shadow_debug_mode == 0)
+            || (gpu_tree_shadows_enabled && tree_shadow_debug_mode != 2)
+            || (!gpu_tree_shadows_enabled && tree_shadow_debug_mode != 1)) {
             float effective_mask = clamp(shadow_mask * tree_shadow_opacity, 0.0, 1.0);
-            float tree_shadow = baked_shadow(effective_mask);
-            vec3 tinted_factor = mix(vec3(1.0), tree_shadow_color,
-                effective_mask);
-            base_color *= tree_shadow * tinted_factor;
+            tree_shadow = baked_shadow(effective_mask);
+            float shadow_amount = clamp(1.0 - tree_shadow, 0.0, 1.0);
+            vec3 shadow_tint = mix(vec3(1.0), tree_shadow_color, shadow_amount);
+            base_color *= shadow_tint;
         }
     }
 
-    ALBEDO = base_color;
+    ALBEDO = base_color * tree_shadow;
     ROUGHNESS = 1.0;
 }
