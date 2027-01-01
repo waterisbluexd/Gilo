@@ -134,6 +134,6 @@ void fragment() {
         }
     }
 
-    ALBEDO = base_color * tree_shadow;
+    ALBEDO = base_color * terrain_shadow * tree_shadow;
     ROUGHNESS = 1.0;
 }
