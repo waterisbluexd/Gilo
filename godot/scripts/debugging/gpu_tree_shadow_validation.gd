@@ -90,7 +90,7 @@ func _ready_finalize() -> void:
 	_update_preview()
 
 func _init_shader() -> void:
-	_shadow_shader_resource = load("res://trees/tree_cast_shadow/tree_shadow.gdshader")
+	_shadow_shader_resource = load("res://shaders/trees/tree_cast_shadow/tree_shadow.gdshader")
 	if not _shadow_shader_resource:
 		print("ERROR: Could not load tree_shadow.gdshader")
 		return
@@ -257,7 +257,7 @@ func _update_billboard_material() -> void:
 			var mat = tree_billboard.get_surface_override_material(0)
 			if not mat:
 				mat = ShaderMaterial.new()
-				mat.shader = load("res://trees/rendering/tree_billboard.gdshader")
+				mat.shader = load("res://shaders/trees/tree_billboard.gdshader")
 				tree_billboard.set_surface_override_material(0, mat)
 			mat.set_shader_parameter("albedo_tex", tex_resource)
 			mat.set_shader_parameter("alpha_scissor_threshold", ALPHA_SCISSOR_THRESHOLD)

@@ -3,7 +3,7 @@
 [ext_resource type="Texture2D" uid="uid://cy0p6cdcaynle" path="res://assets/textures/trees/Tree_type_1.png" id="1_t1"]
 [ext_resource type="Texture2D" uid="uid://dxawlo7lgc14w" path="res://assets/textures/trees/Tree_type_2.png" id="2_t2"]
 [ext_resource type="Texture2D" uid="uid://i461n1ba7l6w" path="res://assets/textures/trees/Tree_type_3.png" id="3_t3"]
-[ext_resource type="Shader" uid="uid://cmvrfy6kargqx" path="res://trees/rendering/tree_billboard.gdshader" id="4_shader"]
+[ext_resource type="Shader" uid="uid://cmvrfy6kargqx" path="res://shaders/trees/tree_billboard.gdshader" id="4_shader"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_oak"]
 render_priority = 0

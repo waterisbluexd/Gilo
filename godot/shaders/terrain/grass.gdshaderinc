@@ -1,4 +1,4 @@
-#include "res://terrain/pixel_common.gdshaderinc"
+#include "res://shaders/terrain/pixel_common.gdshaderinc"
 // Grass/band/clump/flower patch generation
 // Declares its own uniforms; takes world_pos and terrain_appearance as args
 

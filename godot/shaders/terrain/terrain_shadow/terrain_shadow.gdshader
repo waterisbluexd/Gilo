@@ -1,8 +1,8 @@
 shader_type spatial;
 render_mode unshaded, cull_back, fog_disabled;
 
-#include "res://terrain/pixel_common.gdshaderinc"
-#include "res://terrain/terrain_shadow.gdshaderinc"
+#include "res://shaders/terrain/pixel_common.gdshaderinc"
+#include "res://shaders/terrain/terrain_shadow.gdshaderinc"
 
 uniform sampler2D shadow_map : filter_nearest;
 uniform float shadow_scale = 1.0;

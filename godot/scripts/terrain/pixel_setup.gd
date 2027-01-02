@@ -24,7 +24,7 @@ const PALETTES := [
 @export var pixel_seed := 217605
 @export var water_plane_size := 4096.0
 
-const WATER_SHADER := preload("res://water/water.gdshader")
+const WATER_SHADER := preload("res://shaders/water/water.gdshader")
 
 var water_plane: MeshInstance3D
 var water_material: ShaderMaterial

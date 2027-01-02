@@ -2,7 +2,7 @@
 
 [ext_resource type="Texture2D" uid="uid://6tovoqvkcqs4" path="res://assets/models/farm/WindMill_endesga-32-8x.png" id="1_w874c"]
 [ext_resource type="Script" uid="uid://7fcubskyvt4l" path="res://scripts/buildings/wind_mill_blades.gd" id="2_5hftd"]
-[ext_resource type="Shader" uid="uid://dck324gb6ix8m" path="res://buildings/pixel_outline.gdshader" id="3_to7jk"]
+[ext_resource type="Shader" uid="uid://dck324gb6ix8m" path="res://shaders/ui/pixel_outline.gdshader" id="3_to7jk"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_sh4g2"]
 render_priority = 0

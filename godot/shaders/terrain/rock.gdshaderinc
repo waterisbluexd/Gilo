@@ -1,4 +1,4 @@
-#include "res://terrain/pixel_common.gdshaderinc"
+#include "res://shaders/terrain/pixel_common.gdshaderinc"
 // Rock color and weight
 // Takes terrain_data, terrain_appearance, world_pos; modifies shade inout
 // Returns rock_weight and rock_color

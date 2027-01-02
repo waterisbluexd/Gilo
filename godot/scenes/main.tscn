@@ -7,7 +7,7 @@
 [ext_resource type="Script" uid="uid://biq73jgafexx8" path="res://scripts/camera/camera_controller.gd" id="4_85g3d"]
 [ext_resource type="FontFile" uid="uid://c05qvvi3tfqgl" path="res://assets/fonts/Monocraft-ttf/weights/Monocraft-Light.ttf" id="4_tefeu"]
 [ext_resource type="FontFile" uid="uid://dxvs3otd2opo4" path="res://assets/fonts/Monocraft-ttf/weights/Monocraft-Bold.ttf" id="5_choun"]
-[ext_resource type="Shader" uid="uid://bbb6i4mwroxop" path="res://debugging/tilt_shift.gdshader" id="5_tefeu"]
+[ext_resource type="Shader" uid="uid://bbb6i4mwroxop" path="res://shaders/ui/tilt_shift.gdshader" id="5_tefeu"]
 [ext_resource type="FontFile" uid="uid://ca73ga6cp1bue" path="res://assets/fonts/Monocraft-ttf/weights/Monocraft-Bold-Italic.ttf" id="6_ya4ey"]
 [ext_resource type="FontFile" uid="uid://dmqyhe57sjmg4" path="res://assets/fonts/Monocraft-ttf/weights/Monocraft-Italic.ttf" id="7_eb6dy"]
 [ext_resource type="FontFile" uid="uid://dmdmw07pccfpk" path="res://assets/fonts/Monocraft-ttf/Monocraft.ttf" id="8_trceg"]

@@ -1,6 +1,6 @@
 [gd_resource type="ShaderMaterial" format=3 uid="uid://c01xq4i8thj75"]
 
-[ext_resource type="Shader" uid="uid://qt5o0pk4pw58" path="res://terrain/pixel_terrain.gdshader" id="1_aarwq"]
+[ext_resource type="Shader" uid="uid://qt5o0pk4pw58" path="res://shaders/terrain/pixel_terrain.gdshader" id="1_aarwq"]
 [ext_resource type="Texture2D" uid="uid://dfrxqunsaqucv" path="res://assets/textures/terrain/grass_stamps.png" id="2_uf7xj"]
 
 [resource]
