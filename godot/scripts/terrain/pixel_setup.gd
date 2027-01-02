@@ -148,7 +148,7 @@ func _sync_sunlight() -> void:
 		target_mat.set_shader_parameter("sun_energy", energy)
 		_last_sun_energy = energy
 
-func _get_default_palette_colors(target_mat: ShaderMaterial) -> Array[Vector3]:
+func _get_default_palette_colors() -> Array[Vector3]:
 	var colors: Array[Vector3] = []
 	if default_grass_palette != null:
 		colors.append(Vector3(default_grass_palette.deep.r, default_grass_palette.deep.g, default_grass_palette.deep.b))
@@ -159,11 +159,6 @@ func _get_default_palette_colors(target_mat: ShaderMaterial) -> Array[Vector3]:
 		colors.append(Vector3(default_grass_palette.sun.r, default_grass_palette.sun.g, default_grass_palette.sun.b))
 		colors.append(Vector3(default_grass_palette.flower.r, default_grass_palette.flower.g, default_grass_palette.flower.b))
 		return colors
-	if target_mat != null:
-		var pal: Variant = target_mat.get_shader_parameter("default_grass_palette")
-		if pal is PackedVector3Array and pal.size() == 7:
-			for i in range(7):
-				colors.append(pal[i])
 	return colors
 
 func _append_default_palette(palettes: PackedVector3Array, influences: PackedFloat32Array, colors: Array[Vector3]) -> void:
@@ -177,15 +172,9 @@ func _append_default_palette(palettes: PackedVector3Array, influences: PackedFlo
 func _sync_biome_palette() -> void:
 	if not terrain_mat:
 		return
-	var target_mat: ShaderMaterial = null
 	var chunk_manager := get_node_or_null("Meshes/GiloChunkManager")
-	if chunk_manager:
-		var chunk_mat := chunk_manager.get("terrain_material") as ShaderMaterial
-		if chunk_mat:
-			target_mat = chunk_mat
-	if not target_mat:
-		target_mat = terrain_mat
-	if not target_mat:
+	var target_mat := _get_active_terrain_material()
+	if target_mat == null:
 		return
 
 	# Build biome palette array from chunk config biomes in order
@@ -195,7 +184,7 @@ func _sync_biome_palette() -> void:
 
 	var palettes := PackedVector3Array()
 	var influences := PackedFloat32Array()
-	var default_colors := _get_default_palette_colors(target_mat)
+	var default_colors := _get_default_palette_colors()
 
 	for i in range(4):
 		if i < config.biomes.size():
