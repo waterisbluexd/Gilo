@@ -11,4 +11,3 @@ source_file="res://shaders/compute/terrain_curvature.glsl"
 dest_files=["res://.godot/imported/terrain_curvature.glsl-6d7776f5693c03d93e5937d0eed9606f.res"]
 
 [params]
-

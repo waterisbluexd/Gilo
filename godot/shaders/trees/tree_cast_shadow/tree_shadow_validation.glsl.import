@@ -11,4 +11,3 @@ source_file="res://shaders/trees/tree_cast_shadow/tree_shadow_validation.glsl"
 dest_files=["res://.godot/imported/tree_shadow_validation.glsl-bdf082d13ad8eab72f725a5b0e9f1413.res"]
 
 [params]
-
