@@ -2,6 +2,7 @@
 
 [ext_resource type="Script" uid="uid://dfpec7ysrd46u" path="res://scripts/terrain/pixel_setup.gd" id="1_tefeu"]
 [ext_resource type="Material" uid="uid://c01xq4i8thj75" path="res://resources/materials/terrain/pixel_terrainl.tres" id="2_0ld40"]
+[ext_resource type="GrassPalette" path="res://resources/palettes/grass_default_palette.tres" id="3_palette"]
 [ext_resource type="Script" uid="uid://c6icr6bfoh6h4" path="res://scripts/debugging/debug_output_panel.gd" id="3_tipki"]
 [ext_resource type="Script" uid="uid://kxft3veka84o" path="res://scripts/debugging/debug_tree_panel.gd" id="3_tree1"]
 [ext_resource type="Script" uid="uid://biq73jgafexx8" path="res://scripts/camera/camera_controller.gd" id="4_85g3d"]
@@ -67,6 +68,7 @@ glow_enabled = true
 [node name="Main" type="Node3D" unique_id=1680021949 node_paths=PackedStringArray("sun_light", "target_viewport")]
 script = ExtResource("1_tefeu")
 terrain_mat = ExtResource("2_0ld40")
+default_grass_palette = ExtResource("3_palette")
 sun_light = NodePath("Lighting/DirectionalLight3D")
 target_viewport = NodePath("Render/SubViewportContainer/SubViewport")
 

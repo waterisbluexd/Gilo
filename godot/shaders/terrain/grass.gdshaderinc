@@ -22,6 +22,17 @@ uniform float row_jitter : hint_range(0.0, 1.0, 0.01) = 0.1;
 
 uniform vec3 biome_palette[28];
 uniform float biome_influence[4];
+uniform vec3 default_grass_palette[7];
+
+vec3 default_palette_color(int index) {
+	if (index == 0) return default_grass_palette[0];
+	else if (index == 1) return default_grass_palette[1];
+	else if (index == 2) return default_grass_palette[2];
+	else if (index == 3) return default_grass_palette[3];
+	else if (index == 4) return default_grass_palette[4];
+	else if (index == 5) return default_grass_palette[5];
+	return default_grass_palette[6];
+}
 
 vec3 grass_color(vec3 world_pos, vec4 terrain_appearance) {
     // ---- Macro noise (regional variation: shifts coverage and hue) ----
@@ -70,76 +81,55 @@ vec3 grass_color(vec3 world_pos, vec4 terrain_appearance) {
         tone = 5;
     }
 
-    // ---- Base color from 7-color palette ----
-    vec3 pal_deep = vec3(0.427, 0.459, 0.192);
-    vec3 pal_shade = vec3(0.502, 0.561, 0.200);
-    vec3 pal_olive = vec3(0.565, 0.596, 0.137);
-    vec3 pal_base = vec3(0.647, 0.639, 0.110);
-    vec3 pal_light = vec3(0.745, 0.698, 0.188);
-    vec3 pal_sun = vec3(0.827, 0.773, 0.267);
-    vec3 pal_flower = vec3(0.914, 0.890, 0.690);
+    // ---- Base color from authoritative default palette ----
+    vec3 default_color = default_palette_color(tone);
 
-    vec3 default_color;
-    if (tone == 0) default_color = pal_deep;
-    else if (tone == 1) default_color = pal_shade;
-    else if (tone == 2) default_color = pal_olive;
-    else if (tone == 3) default_color = pal_base;
-    else if (tone == 4) default_color = pal_light;
-    else if (tone == 5) default_color = pal_sun;
-    else default_color = pal_flower;
-
-    // ---- Weighted blend of all biome palette colors for this tone ----
+    // ---- Biome blend with default palette for remaining influence ----
     float w0 = terrain_appearance.r;
     float w1 = terrain_appearance.g;
     float w2 = terrain_appearance.b;
     float w3 = max(1.0 - w0 - w1 - w2, 0.0);
 
-    float inf0 = biome_influence[0];
-    float inf1 = biome_influence[1];
-    float inf2 = biome_influence[2];
-    float inf3 = biome_influence[3];
+    float inf0 = clamp(biome_influence[0], 0.0, 1.0);
+    float inf1 = clamp(biome_influence[1], 0.0, 1.0);
+    float inf2 = clamp(biome_influence[2], 0.0, 1.0);
+    float inf3 = clamp(biome_influence[3], 0.0, 1.0);
 
     float w0i = w0 * inf0;
     float w1i = w1 * inf1;
     float w2i = w2 * inf2;
     float w3i = w3 * inf3;
-    float total_w = w0i + w1i + w2i + w3i;
+    float biome_weight = w0i + w1i + w2i + w3i;
+    float blend_influence = clamp(biome_weight, 0.0, 1.0);
 
-    vec3 blended_color;
-    if (total_w > 0.0) {
-        blended_color = (
+    vec3 blended_color = default_color;
+    vec3 biome_color = default_color;
+    if (blend_influence > 0.0 && biome_weight > 0.0) {
+        biome_color = (
             w0i * biome_palette[0 * 7 + tone] +
             w1i * biome_palette[1 * 7 + tone] +
             w2i * biome_palette[2 * 7 + tone] +
             w3i * biome_palette[3 * 7 + tone]
-        ) / total_w;
-    } else {
-        blended_color = default_color;
+        ) / biome_weight;
+        blended_color = mix(default_color, biome_color, blend_influence);
     }
 
     vec3 patch_color = blended_color;
 
     // ---- Macro tint (slight hue shift between regions) ----
     int next_tone = clamp(tone + 1, 0, 6);
-    vec3 default_next;
-    if (next_tone == 0) default_next = pal_deep;
-    else if (next_tone == 1) default_next = pal_shade;
-    else if (next_tone == 2) default_next = pal_olive;
-    else if (next_tone == 3) default_next = pal_base;
-    else if (next_tone == 4) default_next = pal_light;
-    else if (next_tone == 5) default_next = pal_sun;
-    else default_next = pal_flower;
+    vec3 default_next = default_palette_color(next_tone);
 
-    vec3 blended_next;
-    if (total_w > 0.0) {
-        blended_next = (
+    vec3 blended_next = default_next;
+    vec3 biome_next = default_next;
+    if (blend_influence > 0.0 && biome_weight > 0.0) {
+        biome_next = (
             w0i * biome_palette[0 * 7 + next_tone] +
             w1i * biome_palette[1 * 7 + next_tone] +
             w2i * biome_palette[2 * 7 + next_tone] +
             w3i * biome_palette[3 * 7 + next_tone]
-        ) / total_w;
-    } else {
-        blended_next = default_next;
+        ) / biome_weight;
+        blended_next = mix(default_next, biome_next, blend_influence);
     }
 
     patch_color = mix(patch_color, blended_next, hue_shift * 0.15);

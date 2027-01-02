@@ -18,6 +18,7 @@ const PALETTES := [
 ]
 
 @export var terrain_mat: ShaderMaterial
+@export var default_grass_palette: GrassPalette
 @export var prop_mats: Array[ShaderMaterial] = []
 @export var sun_light: DirectionalLight3D
 @export var windmill_blades: Node3D
@@ -67,6 +68,7 @@ func _ready() -> void:
 			m.set_shader_parameter("seed_off", off)
 	_setup_water_plane()
 	_sync_sunlight()
+	_sync_default_grass_palette()
 	_sync_biome_palette()
 
 func _process(delta: float) -> void:
@@ -146,6 +148,32 @@ func _sync_sunlight() -> void:
 		target_mat.set_shader_parameter("sun_energy", energy)
 		_last_sun_energy = energy
 
+func _get_default_palette_colors(target_mat: ShaderMaterial) -> Array[Vector3]:
+	var colors: Array[Vector3] = []
+	if default_grass_palette != null:
+		colors.append(Vector3(default_grass_palette.deep.r, default_grass_palette.deep.g, default_grass_palette.deep.b))
+		colors.append(Vector3(default_grass_palette.shade.r, default_grass_palette.shade.g, default_grass_palette.shade.b))
+		colors.append(Vector3(default_grass_palette.olive.r, default_grass_palette.olive.g, default_grass_palette.olive.b))
+		colors.append(Vector3(default_grass_palette.base_tone.r, default_grass_palette.base_tone.g, default_grass_palette.base_tone.b))
+		colors.append(Vector3(default_grass_palette.light.r, default_grass_palette.light.g, default_grass_palette.light.b))
+		colors.append(Vector3(default_grass_palette.sun.r, default_grass_palette.sun.g, default_grass_palette.sun.b))
+		colors.append(Vector3(default_grass_palette.flower.r, default_grass_palette.flower.g, default_grass_palette.flower.b))
+		return colors
+	if target_mat != null:
+		var pal: Variant = target_mat.get_shader_parameter("default_grass_palette")
+		if pal is PackedVector3Array and pal.size() == 7:
+			for i in range(7):
+				colors.append(pal[i])
+	return colors
+
+func _append_default_palette(palettes: PackedVector3Array, influences: PackedFloat32Array, colors: Array[Vector3]) -> void:
+	for i in range(7):
+		if i < colors.size():
+			palettes.append(colors[i])
+		else:
+			palettes.append(Vector3.ZERO)
+	influences.append(0.0)
+
 func _sync_biome_palette() -> void:
 	if not terrain_mat:
 		return
@@ -167,17 +195,7 @@ func _sync_biome_palette() -> void:
 
 	var palettes := PackedVector3Array()
 	var influences := PackedFloat32Array()
-
-	# Default palette colors (matches Rust GrassPalette::default)
-	var default_palette := [
-		Color(0.427, 0.459, 0.192, 1),  # deep
-		Color(0.502, 0.561, 0.200, 1),  # shade
-		Color(0.565, 0.596, 0.137, 1),  # olive
-		Color(0.647, 0.639, 0.110, 1),  # base_tone
-		Color(0.745, 0.698, 0.188, 1),  # light
-		Color(0.827, 0.773, 0.267, 1),  # sun
-		Color(0.914, 0.890, 0.690, 1),  # flower
-	]
+	var default_colors := _get_default_palette_colors(target_mat)
 
 	for i in range(4):
 		if i < config.biomes.size():
@@ -201,13 +219,9 @@ func _sync_biome_palette() -> void:
 				palettes.push_back(Vector3(flower_color.r, flower_color.g, flower_color.b))
 				influences.push_back(influence)
 			else:
-				for c in default_palette:
-					palettes.push_back(Vector3(c.r, c.g, c.b))
-				influences.push_back(0.0)
+				_append_default_palette(palettes, influences, default_colors)
 		else:
-			for c in default_palette:
-				palettes.push_back(Vector3(c.r, c.g, c.b))
-				influences.push_back(0.0)
+			_append_default_palette(palettes, influences, default_colors)
 
 	# Cached change detection
 	if palettes != _last_biome_palette:
@@ -216,6 +230,31 @@ func _sync_biome_palette() -> void:
 	if influences != _last_biome_influence:
 		target_mat.set_shader_parameter("biome_influence", influences)
 		_last_biome_influence = influences
+
+func _get_active_terrain_material() -> ShaderMaterial:
+	var chunk_manager := get_node_or_null("Meshes/GiloChunkManager")
+	if chunk_manager:
+		var chunk_mat := chunk_manager.get("terrain_material") as ShaderMaterial
+		if chunk_mat:
+			return chunk_mat
+	return terrain_mat
+
+func _sync_default_grass_palette() -> void:
+	if default_grass_palette == null:
+		push_error("pixel_setup: default_grass_palette is not assigned; terrain default palette is unavailable")
+		return
+	var target_mat := _get_active_terrain_material()
+	if target_mat == null:
+		return
+	var palette := PackedVector3Array()
+	palette.append(Vector3(default_grass_palette.deep.r, default_grass_palette.deep.g, default_grass_palette.deep.b))
+	palette.append(Vector3(default_grass_palette.shade.r, default_grass_palette.shade.g, default_grass_palette.shade.b))
+	palette.append(Vector3(default_grass_palette.olive.r, default_grass_palette.olive.g, default_grass_palette.olive.b))
+	palette.append(Vector3(default_grass_palette.base_tone.r, default_grass_palette.base_tone.g, default_grass_palette.base_tone.b))
+	palette.append(Vector3(default_grass_palette.light.r, default_grass_palette.light.g, default_grass_palette.light.b))
+	palette.append(Vector3(default_grass_palette.sun.r, default_grass_palette.sun.g, default_grass_palette.sun.b))
+	palette.append(Vector3(default_grass_palette.flower.r, default_grass_palette.flower.g, default_grass_palette.flower.b))
+	target_mat.set_shader_parameter("default_grass_palette", palette)
 
 func get_chunk_config(manager: Node) -> Variant:
 	if not manager:

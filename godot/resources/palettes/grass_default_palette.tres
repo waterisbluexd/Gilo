@@ -1,0 +1,10 @@
+[gd_resource type="GrassPalette" format=3]
+
+[resource]
+deep = Color(0.427, 0.459, 0.192, 1)
+shade = Color(0.502, 0.561, 0.200, 1)
+olive = Color(0.565, 0.596, 0.137, 1)
+base_tone = Color(0.647, 0.639, 0.110, 1)
+light = Color(0.745, 0.698, 0.188, 1)
+sun = Color(0.827, 0.773, 0.267, 1)
+flower = Color(0.914, 0.890, 0.690, 1)
